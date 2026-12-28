@@ -8,7 +8,7 @@
 # part. Avec -Envoyer, la source (branche main) et l'étiquette vX.Y.Z partent
 # sur GitHub, puis les fichiers, et GitHub crée la version tout seul (voir
 # .github/workflows/publier.yml). Les launchers la proposent ensuite au
-# démarrage.
+# démarrage. Si le dépôt n'existe pas encore, la page pour le créer s'ouvre.
 param(
     [Parameter(Mandatory)][string]$Dossier,
     [Parameter(Mandatory)][string]$Notes,
@@ -73,7 +73,8 @@ try {
     }
 } finally { $lecture.Dispose() }
 New-Item -ItemType Directory -Path (Join-Path $envoi '.github\workflows') | Out-Null
-Copy-Item -LiteralPath (Join-Path $source '.github\workflows\publier.yml') -Destination (Join-Path $envoi '.github\workflows\publier.yml')
+$recette = [IO.File]::ReadAllText((Join-Path $source '.github\workflows\publier.yml')) -replace "`r`n", "`n"
+[IO.File]::WriteAllText((Join-Path $envoi '.github\workflows\publier.yml'), $recette, $sansBom)
 Write-Host "$nom : $([math]::Round((Get-Item -LiteralPath $zip).Length / 1MB)) Mo, SHA-256 $empreinte"
 
 # 3. L'envoi.
@@ -84,6 +85,24 @@ if (-not $Envoyer) {
 if (& git -C $source status --porcelain) { throw 'La source a des changements non enregistrés.' }
 $adresses = @(& git -C $source log '--format=%ae%n%ce' HEAD | Sort-Object -Unique | Where-Object { $_ -notlike '*@users.noreply.github.com' -and $_ -notlike 'noreply@*' })
 if ($adresses) { throw "Une adresse mail partirait en public avec l'historique : $($adresses -join ', ')" }
+
+# Premier envoi : la page de création s'ouvre dans le navigateur, déjà remplie.
+$page = $Depot -replace '\.git$', ''
+function Test-Depot {
+    try { (Invoke-WebRequest -Uri $page -Method Head -UseBasicParsing -TimeoutSec 15).StatusCode -eq 200 } catch { $false }
+}
+if (-not (Test-Depot)) {
+    $qui, $quoi = ($page -split '/')[-2, -1]
+    Start-Process "https://github.com/new?owner=$qui&name=$quoi&visibility=public"
+    Write-Host "Le dépôt $page n'existe pas encore. Une page GitHub vient de s'ouvrir, déjà remplie :"
+    Write-Host 'vérifie que « Public » est choisi, ne coche rien d''autre, et clique sur « Create repository ».'
+    Write-Host 'La suite part toute seule dès que le dépôt existe.'
+    $fin = (Get-Date).AddMinutes(30)
+    while (-not (Test-Depot)) {
+        if ((Get-Date) -gt $fin) { throw 'Toujours pas de dépôt après 30 minutes. Relance quand il existe.' }
+        Start-Sleep -Seconds 5
+    }
+}
 $auteur = @('-c', "user.name=$(& git -C $source log -1 --format=%an)", '-c', "user.email=$(& git -C $source log -1 --format=%ae)", '-c', 'core.hooksPath=/dev/null')
 Invoke-Git $source @('push', $Depot, 'HEAD:refs/heads/main')
 if (-not (& git -C $source tag --list "v$version")) { Invoke-Git $source ($auteur + @('tag', '-a', "v$version", '-m', "Satella Launcher $version")) }

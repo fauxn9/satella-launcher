@@ -1093,6 +1093,28 @@ fn launching_hides_on_window_ready_and_restores_on_exit() -> Result<()> {
 }
 
 #[test]
+fn the_backdrop_rests_from_play_until_the_game_closes() -> Result<()> {
+    let d = tempfile::tempdir()?;
+    let mut a = app(d.path())?;
+    a.smoke = false;
+    let start = Instant::now();
+    let after = |seconds| start + Duration::from_secs(seconds);
+    a.step_backdrop(start);
+    assert!(a.step_backdrop(after(1)) && a.step_backdrop(after(2)));
+    assert!(a.backdrop_wait(after(2)).is_some());
+
+    let (code, _) = launch(&mut a);
+    assert!(!a.step_backdrop(after(3)) && !a.step_backdrop(after(4)));
+    assert_eq!(a.backdrop_wait(after(4)), None);
+
+    *code.lock().unwrap() = Some(0);
+    assert_eq!(poll_now(&mut a)?, Action::Restore);
+    a.step_backdrop(after(5));
+    assert!(a.step_backdrop(after(6)));
+    Ok(())
+}
+
+#[test]
 fn cancel_stops_the_supervisor() -> Result<()> {
     let d = tempfile::tempdir()?;
     let mut a = app(d.path())?;
