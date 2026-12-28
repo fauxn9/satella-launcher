@@ -1,10 +1,26 @@
-# Satella Launcher
+<p align="center"><img src="launcher/apps/larp-launcher/assets/satella.png" width="110" alt=""></p>
 
-Une version modifiée de [LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) 0.9.1 : launcher en français, réglages prêts pour les petites cartes, et mises à jour depuis le launcher.
+<h1 align="center">Satella Launcher</h1>
 
-**[Télécharger la dernière version (Windows x64)](https://github.com/fauxn9/satella-launcher/releases/latest)** · [Ce qui change](MODIFICATIONS.md) · [Crédits](CREDITS.md) · [Licence GPL-3.0](LICENSE)
+<p align="center">
+  <a href="https://github.com/larp-more-better/larp-more-better">LarpMoreBetter</a> 0.9.1 en français, déjà réglé, avec les mises à jour depuis le launcher.
+</p>
+
+<p align="center">
+  <b><a href="https://github.com/fauxn9/satella-launcher/releases/latest">Télécharger la dernière version (Windows x64)</a></b><br>
+  <a href="MODIFICATIONS.md">Ce qui change</a> · <a href="CREDITS.md">Crédits</a> · <a href="LICENSE">Licence GPL-3.0</a>
+</p>
+
+![La page d'accueil du launcher : le bouton Jouer, l'état du PC et les cartes de qualité, avec LOW SPEC choisie](docs/images/accueil.png)
 
 > **Aucun fichier de jeu n'est fourni, ni ici ni dans les téléchargements.** Il faut avoir les siens, obtenus légalement. Les demandes de fichiers ou de liens sont fermées sans réponse.
+
+## Ce qu'il y a dedans
+
+- **Tout en français**, avec un nouveau look et un fond animé qui s'arrête quand tu lances le jeu.
+- **LOW SPEC choisi d'office** : tous les réglages graphiques sont déjà faits pour une petite carte. Les autres cartes de qualité restent là si ton PC a de la marge.
+- **Des blocages et des bugs d'affichage corrigés** : le détail est dans [MODIFICATIONS.md](MODIFICATIONS.md).
+- **Les mises à jour depuis le launcher** : il te prévient quand une version sort ici, et tu l'installes en un clic.
 
 ## Installer
 
@@ -13,8 +29,6 @@ Une version modifiée de [LarpMoreBetter](https://github.com/larp-more-better/la
 3. Ouvre `larp-launcher.exe`. La préparation s'ouvre toute seule.
 4. Choisis le dossier de tes fichiers, vérifie la place libre, puis lance la préparation. Elle se fait une seule fois : compte environ 70 Go, presque tout pour les textures. Tu peux la mettre en pause.
 5. Quand c'est fini : **Jouer**.
-
-La carte **LOW SPEC** est choisie d'office. Elle met tous les réglages graphiques d'un coup. Les autres cartes restent là si ton PC a de la marge.
 
 ### Windows affiche « Windows a protégé votre ordinateur »
 
