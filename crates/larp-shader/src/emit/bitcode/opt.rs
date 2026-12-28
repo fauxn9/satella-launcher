@@ -52,6 +52,7 @@ mod blackwell_reg;
 mod bounded_loops;
 mod cbv_remat;
 mod certain_loads;
+mod count_less_one;
 mod finite_legacy_mul;
 mod flm3;
 mod flm_bounds;

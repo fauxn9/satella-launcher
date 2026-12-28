@@ -155,7 +155,7 @@ fn link(id: SettingId) -> Link {
         },
         SettingId::KbmEnabled => Link::KbmEnabled,
         SettingId::KeyboardDriving => Link::KeyboardDriving,
-        SettingId::HeatHaze => Link::Kept { key: "heatwave", var: None, values: &["0", "1"], takes: Takes::Now },
+        SettingId::HeatHaze => Link::Kept { key: "heatwave", var: Some("LARP_HEATWAVE"), values: &["0", "1"], takes: Takes::Now },
         SettingId::DepthOfField => Link::Kept { key: "depth_of_field", var: Some("LARP_DOF"), values: &["off", "on"], takes: Takes::Now },
         SettingId::Vignette => Link::Kept { key: "vignette", var: Some("LARP_VIGNETTE"), values: &["0", "1"], takes: Takes::Start },
         SettingId::Resolution => Link::Opt {

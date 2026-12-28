@@ -1371,8 +1371,13 @@ impl Shader {
             self.m.optimise_cleanup(cleanup);
             self.m.verify_after("early_mesh_counts");
         }
+        let count_asked = self.m.ask_count_of_next();
+        if count_asked {
+            self.m.optimise_cleanup(passes & super::bitcode::opt::DEAD);
+            self.m.verify_after("ask_count_of_next");
+        }
         super::lower::set_split_barriers(self.m.splits_at_group_barriers(&ctx));
-        (passes, stripped_lds || preloaded || mesh_folded)
+        (passes, stripped_lds || preloaded || mesh_folded || count_asked)
     }
 
     fn elide_pc_view_clamps(&mut self) {

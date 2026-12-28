@@ -1478,6 +1478,87 @@ mod gpu {
         assert!(ran > 0, "no SM 6.6 device");
     }
 
+    /// A loop ends where the title's code ends it, whatever the count: past the 128, 256 and 4,096
+    /// rounds translations used to stop at, and past 2^20. The count comes from the root
+    /// constants, so nothing in the program bounds it.
+    #[test]
+    fn a_loop_runs_to_its_own_end_however_long() {
+        // The way back is the branch at the loop's end.
+        let branch_latched = [
+            s_mov_b32(16, 0x80),
+            0x8010_8110, // s_add_u32 s16, s16, 1
+            0xBF0A_0010, // s_cmp_lt_u32 s16, s0
+            0xBF85_FFFD, // s_cbranch_scc1 (to the add)
+            vop1(0x001, 0, sgpr(16)),
+        ];
+        // The way back is a plain jump, the test at the loop's head.
+        let jump_latched = [
+            s_mov_b32(16, 0x80),
+            0xBF09_0010, // s_cmp_ge_u32 s16, s0
+            0xBF85_0002, // s_cbranch_scc1 (past the jump)
+            0x8010_8110, // s_add_u32 s16, s16, 1
+            0xBF82_FFFC, // s_branch (to the compare)
+            vop1(0x001, 0, sgpr(16)),
+        ];
+        // The same loop on a lane's own count, left by the lane mask.
+        let lane_masked = [
+            0xBE8E_037E, // s_mov_b32 s14, exec_lo
+            vop1(0x001, 5, 0x80),
+            0x7D82_0305, // v_cmp_lt_u32 vcc_lo, v5, v1
+            0x877E_6A7E, // s_and_b32 exec_lo, exec_lo, vcc_lo
+            0xBF88_0002, // s_cbranch_execz (past the jump)
+            0x4A0A_0A81, // v_add_nc_u32 v5, 1, v5
+            0xBF82_FFFB, // s_branch (to the compare)
+            0xBEFE_030E, // s_mov_b32 exec_lo, s14
+            vop1(0x001, 0, vgpr(5)),
+        ];
+        let cases = [1, 128, 129, 256, 257, 4_096, 4_097, 10_000, 65_537, (1 << 20) + 1].map(|n| [n, 0, 0, 0]);
+        for (name, body) in [("branch", &branch_latched[..]), ("jump", &jump_latched), ("lane", &lane_masked)] {
+            let shader = build_cs_with(body, false, [1, 1, 1], false, true);
+            run_cases(&shader, &cases, |label, case, got| assert_eq!(got, case[0], "{name} on {label}: rounds"));
+        }
+    }
+
+    /// `for (i = 0; i < count - 1; i++)` makes `count - 1` rounds, and none of a count of 0, where
+    /// `count - 1` wraps: only data the host does not have yet reads as one. (The loops here also
+    /// end at 64 rounds, so that a translation that gets it wrong fails instead of hanging the card.)
+    #[test]
+    fn a_loop_over_a_count_less_one_makes_no_round_of_none() {
+        let by_scalar = [
+            s_mov_b32(16, 0x80),
+            0x8011_C100, // s_add_u32 s17, s0, -1
+            0xBF09_1110, // s_cmp_ge_u32 s16, s17
+            0xBF85_0004, // s_cbranch_scc1 (past the jump)
+            0xBF09_C010, // s_cmp_ge_u32 s16, 64
+            0xBF85_0002, // s_cbranch_scc1 (past the jump)
+            0x8010_8110, // s_add_u32 s16, s16, 1
+            0xBF82_FFFA, // s_branch (to the first compare)
+            vop1(0x001, 0, sgpr(16)),
+        ];
+        let by_lane = [
+            0xBE8E_037E, // s_mov_b32 s14, exec_lo
+            vop1(0x001, 5, 0x80),
+            0x4A0C_02C1, // v_add_nc_u32 v6, -1, v1
+            0x7D82_0D05, // v_cmp_lt_u32 vcc_lo, v5, v6
+            0x877E_6A7E, // s_and_b32 exec_lo, exec_lo, vcc_lo
+            0xBF88_0005, // s_cbranch_execz (past the jump)
+            0x7D88_0AC0, // v_cmp_gt_u32 vcc_lo, 64, v5
+            0x877E_6A7E, // s_and_b32 exec_lo, exec_lo, vcc_lo
+            0xBF88_0002, // s_cbranch_execz (past the jump)
+            0x4A0A_0A81, // v_add_nc_u32 v5, 1, v5
+            0xBF82_FFF8, // s_branch (to the first compare)
+            0xBEFE_030E, // s_mov_b32 exec_lo, s14
+            vop1(0x001, 0, vgpr(5)),
+        ];
+        let cases = [0, 1, 2, 3, 40, 64].map(|n| [n, 0, 0, 0]);
+        for (name, body) in [("scalar", &by_scalar[..]), ("lane", &by_lane)] {
+            let shader = build_cs_with(body, false, [1, 1, 1], false, true);
+            run_cases(&shader, &cases, |label, case, got| {
+                assert_eq!(got, case[0].saturating_sub(1), "{name} on {label}: rounds of a count of {}", case[0]);
+            });
+        }
+    }
+
     /// Codes of the normalized formats sampled below: every code of up to
     /// 10 bits; for 16 bits a stride, the RX 6700 XT's division misses
     /// (257, 261, ...) and the ends.
@@ -3589,6 +3670,55 @@ mod lane_loop_exit_tests {
             rpo[b] = n;
         }
         rpo
+    }
+
+    /// [`jump_latched_loop`] on a scalar, its way back a branch: `s16` counts to `s0`.
+    fn branch_latched_loop() -> Vec<u32> {
+        vec![
+            0xBE90_0380, // s_mov_b32 s16, 0
+            0x8010_8110, // s_add_u32 s16, s16, 1
+            0xBF0A_0010, // s_cmp_lt_u32 s16, s0
+            0xBF85_FFFD, // s_cbranch_scc1 (to the add)
+            0x7E00_0210, // v_mov_b32 v0, s16
+        ]
+    }
+
+    /// The joins, compares and returns of a module, and whether it has the integer `n`.
+    fn made_of(dxil: &[u8], n: u64) -> (usize, usize, usize, bool) {
+        let (mut joins, mut compares, mut returns, mut has) = (0, 0, 0, false);
+        lower::cube_least_level_tests::dxil_records(dxil, |blk, code, ops| match (blk, code) {
+            (Some(12), 16) => joins += 1,
+            (Some(12), 28) => compares += 1,
+            (Some(12), 10) => returns += 1,
+            (Some(11), 4) => has |= ops[0] == n << 1,
+            _ => {}
+        });
+        (joins, compares, returns, has)
+    }
+
+    /// No limit on a loop's rounds unless a test asks for one: no counter joined at the header, no
+    /// compare of it, no block to leave the program from. (With one there are, so the test sees
+    /// what it looks for.)
+    #[test]
+    fn a_loop_has_only_the_titles_own_end() {
+        const LIMIT: u32 = 4_093;
+        assert_eq!((super::super::DEFAULT_LOOP_LIMIT, super::super::loop_limit()), (0, 0));
+        for body in [jump_latched_loop(), branch_latched_loop()] {
+            let native = program(&body);
+            let p = ir::build(&native.code, native.wave64, native.vgprs).expect("IR");
+            let st = structure::structure(&p).expect("structure");
+            let res = resource::track(&p, &native.layout, native.stage, Some(&st)).expect("resource::track");
+            let io = io::raise(&p, &native).expect("IO");
+            let parts = |limit: Option<u32>| {
+                super::super::TEST_LOOP_LIMIT.set(limit);
+                let shader = super::super::emit(&EMPTY, &native, &p, &st, &io, &res);
+                super::super::TEST_LOOP_LIMIT.set(None);
+                made_of(&shader.expect("emit").dxil, LIMIT.into())
+            };
+            let (joins, compares, returns, limited) = parts(None);
+            assert_eq!((joins, compares, returns, limited), (1, 1, 1, false));
+            assert_eq!(parts(Some(LIMIT)), (joins + 1, compares + 1, returns, true));
+        }
     }
 
     #[test]

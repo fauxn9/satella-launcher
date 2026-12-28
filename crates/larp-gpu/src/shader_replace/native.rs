@@ -1,8 +1,9 @@
 //! Programs for the native root signature that take the place of the translations.
 //!
 //! - [`STEADY`], the steady resolve of indirect light, where it is asked for (`LARP_GI_STEADY`).
-//! - [`REWRITTEN`] (`LARP_REWRITTEN_SHADERS`, default ON; `LARP_SHADER_REPLACE=0` runs every shader as translated and
-//!   `LARP_SHADER_REPLACE_SKIP` leaves out those it names): five of the title's own computes written again by hand,
+//! - [`REWRITTEN`] (off by default, on where `LARP_SHADER_REPLACE` asks for replacements or `LARP_REWRITTEN_SHADERS=1`
+//!   for these alone; `LARP_SHADER_REPLACE=0` runs every shader as translated and `LARP_SHADER_REPLACE_SKIP` leaves out
+//!   those it names): five of the title's own computes written again by hand,
 //!   which find the same with less work of the card. The translation of a program written for the console's card keeps
 //!   that card's way of doing: textures read one texel at a time where one read brings four, products checked for a
 //!   zero that must win over an infinity where neither can be, bytes put together from words. The bodies are those of

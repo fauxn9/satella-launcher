@@ -109,13 +109,6 @@ fn lds_index(rest: &str) -> Option<&str> {
         .flatten()
 }
 
-fn uses<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
-    text.lines()
-        .map(str::trim_start)
-        .filter(|l| operands(l.split_once(" = ").map_or(*l, |(_, r)| r)).contains(&name))
-        .collect()
-}
-
 #[test]
 #[ignore = "requires LARP_TEST_LDS_RACE_DIR with the title's containers and dxc on PATH"]
 fn the_sorts_scan_their_histograms_with_host_wave_operations_behind_a_meeting() {
@@ -199,7 +192,7 @@ fn the_first_thread_fills_the_classification_table_in_a_few_blocks() {
 
 #[test]
 #[ignore = "requires LARP_TEST_LDS_RACE_DIR with the title's containers and dxc on PATH"]
-fn a_scan_past_a_loop_whose_limit_is_folded_leaves_lds() {
+fn a_scan_past_the_titles_loop_leaves_lds() {
     let hash = "7168dd781ca7efb9";
     let (fast, through_lds) = (listing(hash), listing_with(hash, false));
     assert!(fast.contains("@lds = external addrspace(3) global [161 x i32]"), "{hash}: LDS size");
@@ -225,22 +218,18 @@ fn the_sorts_scan_their_histograms_through_lds_when_asked() {
 
 #[test]
 #[ignore = "requires LARP_TEST_LDS_RACE_DIR with the title's containers and dxc on PATH"]
-fn the_sorts_loop_limits_leave_through_the_loops_exits() {
+fn the_sorts_loops_have_no_limit_but_the_titles() {
     for (hash, _, _, _) in SORTS {
         let text = listing(hash);
-        let defs = definitions(&text);
-        let limits: Vec<&str> = defs
-            .iter()
+        // (what translations once stopped a compute program's loops at)
+        let limits: Vec<&str> = definitions(&text)
+            .into_iter()
             .filter(|(_, rest)| {
                 rest.starts_with("icmp ") && (rest.ends_with(", 4096") || rest.ends_with(", 4095")) && rest.contains(" i32 %")
             })
-            .map(|(name, _)| *name)
+            .map(|(name, _)| name)
             .collect();
-        assert!(!limits.is_empty(), "{hash}: no loop limit");
-        for limit in limits {
-            let branches: Vec<&str> = uses(&text, limit).into_iter().filter(|l| l.starts_with("br ")).collect();
-            assert!(branches.is_empty(), "{hash}: {limit} branches on its own: {branches:?}");
-        }
+        assert!(limits.is_empty(), "{hash}: {limits:?}");
     }
 }
 

@@ -32,7 +32,7 @@ pub(super) const LAUNCHER_UI_ONLY: &[&str] = &["updates.check_on_startup", "upda
 /// Genuine metadata/preset-selector rows: selecting one in F10 stamps the preset's
 /// quality keys, whereas on boot the individual quality keys drive engine state.
 pub(super) const METADATA_SELECTOR_ROWS: &[&str] = &["meta.profile"];
-pub(super) const VALUES_WITHOUT_A_RUNTIME_EFFECT: &[&str] = &["graphics.shader_replace=on", "graphics.sm86_fg_hud=true"];
+pub(super) const VALUES_WITHOUT_A_RUNTIME_EFFECT: &[&str] = &["graphics.sm86_fg_hud=true"];
 
 const NR_ON: &[(&str, &str, &str)] = &[("graphics", "dlss_nr", "true")];
 
@@ -189,7 +189,6 @@ pub(super) fn observe(text: &str) -> Observation {
         };
         seen.insert(format!("env {var}"), value);
     }
-    seen.insert("plan heatwave_off".into(), plan.heatwave_off.to_string());
     seen.insert("plan auto_vrr".into(), plan.auto_vrr.to_string());
     seen.insert("plan stream_budget_mb".into(), format!("{:?}", plan.stream_budget_mb));
     seen.insert("plan card_budget_mb".into(), format!("{:?}", plan.card_budget_mb));

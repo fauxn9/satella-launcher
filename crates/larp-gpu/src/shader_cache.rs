@@ -364,9 +364,9 @@ pub fn host_profile() -> &'static [u8; 32] {
     PROFILE.get_or_init(|| {
         let limit = larp_shader::emit::loop_limit();
         if limit != larp_shader::emit::DEFAULT_LOOP_LIMIT {
-            tracing::info!(
+            tracing::warn!(
                 limit,
-                "LARP_SHADER_LOOP_LIMIT: translated loops stop sooner"
+                "LARP_SHADER_LOOP_LIMIT: translated loops stop after this many rounds (none does without it)"
             );
         }
         let mut hash = blake3::Hasher::new();

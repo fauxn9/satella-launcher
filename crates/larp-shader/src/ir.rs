@@ -18,6 +18,8 @@
 use crate::ShaderError;
 use crate::gfx10::{self, Fields, Flow, Instruction, Operand};
 
+pub(crate) mod idle_loops;
+
 /// One register dword. Scalar codes as in [`Operand::Scalar`]: 0-105 SGPRs,
 /// 106/107 VCC, 108-123 trap temporaries, 124 M0, 126/127 EXEC. Codes from
 /// [`PARKED`] up are scalars the compiler parked in VGPR lanes (`unspill`):
@@ -1009,12 +1011,27 @@ pub(crate) fn thread_edges(
 /// A program too long for the branch to reach its end has the other form of the same
 /// early-out: `s_cbranch_execnz` over a far jump to that end ([`early_out_continuation`]).
 /// That one has no mark: the instruction goes, as it did before the marks.
-/// `None` if the program has no such branch.
+/// `None` if the program has no such branch, or only ones that keep a wave without a lane out of a loop it would not
+/// leave ([`idle_loops`]).
 pub(crate) fn without_early_outs(p: &Program) -> Option<Program> {
+    let loops = idle_loops::Loops::new(p);
     let which = (0..p.blocks.len())
         .filter_map(|b| Some((b, early_out_continuation(p, b)?)))
+        .filter(|&(b, after)| !loops.need(p, b, &all_after(p, after)))
         .collect();
     strip(p, which)
+}
+
+/// Block `b` and those it leads to.
+fn all_after(p: &Program, b: usize) -> Vec<bool> {
+    let mut inside = vec![false; p.blocks.len()];
+    let mut stack = vec![b];
+    while let Some(x) = stack.pop() {
+        if !std::mem::replace(&mut inside[x], true) {
+            stack.extend(p.blocks[x].exit.successors());
+        }
+    }
+    inside
 }
 
 pub(crate) fn reconverge_entry_barrier(program: &Program) -> Option<Program> {
@@ -1212,7 +1229,14 @@ pub(crate) fn without_stall_guard<R>(f: impl FnOnce() -> R) -> (R, bool) {
     })
 }
 
-/// The program translated under [`without_stall_guard`] is left at 64 lanes all the same.
+/// Runs `f` with [`gone_on`], for a program whose stripped forms were refused without the marks (a loop of theirs is one
+/// a wave with no lane does not leave: [`unfit`] has the marks take it out of every loop behind them, or puts the branch
+/// back); says whether the program was still left at 64 lanes ([`note_still_wide`]).
+pub(crate) fn with_marks<R>(f: impl FnOnce() -> R) -> (R, bool) {
+    with_gone(true, || crate::with_translation_setting(&STILL_WIDE, false, || (f(), STILL_WIDE.get())))
+}
+
+/// The program translated under [`without_stall_guard`] or [`with_marks`] is left at 64 lanes all the same.
 pub(crate) fn note_still_wide() {
     STILL_WIDE.set(true);
 }
@@ -1364,7 +1388,7 @@ pub(crate) fn ways(p: &Program) -> Vec<Option<Way>> {
 ///   branch would not be known there);
 /// - one whose region holds a loop a wave with no lane left could go round ([`ways`] sends
 ///   it out of the region's loops at conditional branches; a way round a loop that passes
-///   none of those would be walked to the iteration limit).
+///   none of those would never be left).
 fn unfit(p: &Program) -> Vec<usize> {
     let n = p.blocks.len();
     let sites = left(p);
@@ -1837,17 +1861,23 @@ use crate::det::HashSet;
         }
         Some(inside)
     };
+    // Scalar code has no effects, but it takes its time: a skip stays that keeps a wave without a lane out of a loop it
+    // would not leave.
+    let loops = idle_loops::Loops::new(p);
     let which = (0..n)
         .filter_map(|b| {
             let Exit::Branch { taken, not_taken } = p.blocks[b].exit else {
                 return None;
             };
-            let skip = || {
-                p.blocks[b].insts.last().is_some_and(|i| i.name() == "s_cbranch_execz")
-                    && skipped(b, taken, not_taken).is_some()
+            // (an early-out leaves out everything after it)
+            let (next, inside) = match early_out_continuation(p, b) {
+                Some(next) => (next, all_after(p, next)),
+                None if p.blocks[b].insts.last().is_some_and(|i| i.name() == "s_cbranch_execz") => {
+                    (not_taken, skipped(b, taken, not_taken)?)
+                }
+                None => return None,
             };
-            let next = early_out_continuation(p, b).or_else(|| skip().then_some(not_taken))?;
-            Some((b, next))
+            (!loops.need(p, b, &inside)).then_some((b, next))
         })
         .collect();
     strip(p, which)

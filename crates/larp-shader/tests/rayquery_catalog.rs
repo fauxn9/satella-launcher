@@ -39,10 +39,11 @@ fn check(validator: &Path, compiler: &Path, output: &Path, raw: &[u8], hash: u64
     }
     let dump = Command::new(compiler).arg("-dumpbin").arg(&path).output().map_err(|e| e.to_string())?;
     let asm = String::from_utf8_lossy(&dump.stdout);
-    if !dump.status.success() || !asm.contains("@dx.op.rayQuery_Abort(i32 181,")
-        || !(asm.contains(", 4095") || asm.contains(", 4094"))
-    {
-        return Err("compiled traversal lacks the candidate cap or Abort".into());
+    if !dump.status.success() || !asm.contains("@dx.op.rayQuery_Proceed.i1(i32 180,") {
+        return Err("compiled traversal lacks Proceed".into());
+    }
+    if asm.contains("@dx.op.rayQuery_Abort") {
+        return Err("a limit cuts the traversal short".into());
     }
     if asm.contains("@dx.op.rayQuery_CommittedTriangleObjectPosition.f32(i32 320,") != (minor == 10) {
         return Err("triangle-position intrinsic does not match the shader model".into());

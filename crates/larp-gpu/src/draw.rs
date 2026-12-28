@@ -3832,10 +3832,28 @@ pub(crate) fn dropped_total() -> u64 {
     DROPPED_TOTAL.0.load(Ordering::Relaxed)
 }
 
+/// Counts a draw or dispatch that did not run on the host: apart ([`LEFT_OUT`]) where a setting leaves its effect out
+/// (depth of field or heat haze off, a pipeline the user skips), else as dropped, which must stay 0.
 #[inline]
-fn note_dropped() {
+fn note_dropped(pipeline: usize) {
+    if crate::pipeline::is_skipped(pipeline as This) {
+        note_left_out();
+        return;
+    }
     DROPPED.0.fetch_add(1, Ordering::Relaxed);
     DROPPED_TOTAL.0.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Draws and dispatches of effects that are turned off, since the last [`take_left_out`].
+static LEFT_OUT: PaddedU64 = PaddedU64(AtomicU64::new(0));
+
+#[inline]
+pub(crate) fn note_left_out() {
+    LEFT_OUT.0.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(crate) fn take_left_out() -> u64 {
+    LEFT_OUT.0.swap(0, Ordering::Relaxed)
 }
 /// A root SRV's dynamic slot in a list, and the host copy it shows.
 type RootSlot = (u32, Option<std::sync::Arc<crate::shadow::Shadow>>);
@@ -8910,7 +8928,7 @@ impl State {
         }
         self.window_mask_synced = 0;
         if crate::pipeline::is_skipped(self.pipeline as This) {
-            note_dropped();
+            note_dropped(self.pipeline);
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
             return;
@@ -8918,7 +8936,7 @@ impl State {
         // The console's structure builder never runs (`crate::bvh`): reached only with its
         // calls not hooked.
         if crate::pipeline::is_builder(self.pipeline as This) {
-            note_dropped();
+            note_dropped(self.pipeline);
             once!("ray-tracing structure builder: a stage of the console's is dispatched (its calls are not hooked), not run");
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_why_of(
@@ -8940,7 +8958,7 @@ impl State {
                 pipeline = format_args!("{:#x}", self.pipeline),
                 "dispatch: dropped, no host pipeline"
             );
-            note_dropped();
+            note_dropped(self.pipeline);
             #[cfg(feature = "diagnostics")]
             {
                 crate::pipeline::note_drop(self.pipeline as This);
@@ -8973,7 +8991,7 @@ impl State {
         let dispatch_start = if crate::mini_pix::active() { crate::host::mini_pix_qpc() } else { 0 };
         let bound = self.bind_with_dispatch_scope(list, p, true, resource_free);
         if !self.post_bind_vignette_cb(list, p, true, bound) {
-            note_dropped();
+            note_dropped(self.pipeline);
             return;
         }
         let flicker_enabled = crate::flicker::enabled();
@@ -9966,10 +9984,27 @@ impl State {
         out
     }
 
+    /// A mesh dispatch whose group counts are in the title's memory, at `arguments`.
+    pub(crate) fn dispatch_mesh_indirect(&mut self, list: &HostList, arguments: u64) {
+        const MESH: u32 = 10;
+        if list.refuse_graphics_on_compute(crate::queues::FALLBACK_DRAW) {
+            return;
+        }
+        let ran = self.execute_indirect_with_rect_wave(list, (MESH, 12, 1), (arguments, arguments), None, None);
+        self.queried(list, ran);
+        if !ran {
+            if self.left_out() {
+                note_left_out();
+            } else {
+                crate::list::note_indirect_lost();
+            }
+        }
+    }
+
     pub(crate) fn dispatch_mesh(&mut self, list: &HostList, groups: [u32; 3]) {
         if !self.try_dispatch_mesh(list, groups) {
             self.queried(list, false);
-            note_dropped();
+            note_dropped(self.pipeline);
             #[cfg(feature = "diagnostics")]
             dropped(self.pipeline);
         }
@@ -13617,7 +13652,7 @@ impl State {
                 };
                 self.mini_pix_record_draw(list, "di", None, st, [vertices, instances, 1], false, None);
             }
-            note_dropped();
+            note_dropped(self.pipeline);
             #[cfg(feature = "diagnostics")]
             dropped(self.pipeline);
         }
@@ -14130,7 +14165,7 @@ impl State {
                 };
                 self.mini_pix_record_draw(list, "di", None, st, [indices, instances, 1], false, None);
             }
-            note_dropped();
+            note_dropped(self.pipeline);
             #[cfg(feature = "diagnostics")]
             dropped(self.pipeline);
         }
@@ -14265,6 +14300,11 @@ impl State {
             reset_epoch: crate::pt::current_epoch(),
             own_memory: heap.owns_memory(),
         });
+    }
+
+    /// Whether a setting leaves the bound pipeline's work out.
+    pub(crate) fn left_out(&self) -> bool {
+        crate::pipeline::is_skipped(self.pipeline as This)
     }
 
     pub(crate) fn indirect_drop_identity(&self) -> (Option<u128>, Option<u64>) {

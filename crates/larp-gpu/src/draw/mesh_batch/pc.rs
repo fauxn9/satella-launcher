@@ -89,11 +89,13 @@ impl State {
             return true;
         }
         if crate::pipeline::is_skipped(pipeline) {
+            crate::draw::note_dropped(self.pipeline);
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(pipeline);
             return true;
         }
         let Some(p) = crate::pipeline::host_pipeline(pipeline) else {
+            crate::draw::note_dropped(self.pipeline);
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(pipeline);
             record_batch(batch.items.len(), &Err(Refusal::Dropped), &MeshRunStats::default(), &Progress::default());

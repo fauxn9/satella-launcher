@@ -1984,7 +1984,6 @@ pub struct LmbStartupPlan {
     pub overrides: Vec<(String, Option<String>)>,
     /// Normal `lmb.toml` settings applied WITH `set_by_menu` (F10 rows stay 100% unlocked).
     pub menu_vars: Vec<(&'static str, String)>,
-    pub heatwave_off: bool,
     pub auto_vrr: bool,
     pub stream_budget_mb: Option<u64>,
     pub card_budget_mb: Option<u64>,
@@ -2322,8 +2321,8 @@ pub fn build_startup_plan(doc: &LmbDocument, bench: bool) -> LmbStartupPlan {
     if let Some(avig) = doc.get_bool("graphics", "aim_vignette") {
         push("LARP_AIM_VIGNETTE", if avig { "1" } else { "0" }.to_owned());
     }
-    if doc.get_bool("graphics", "heatwave") == Some(false) {
-        plan.heatwave_off = true;
+    if let Some(haze) = doc.get_bool("graphics", "heatwave") {
+        push("LARP_HEATWAVE", if haze { "1" } else { "0" }.to_owned());
     }
     if doc.get("graphics", "water_disturber_order").and_then(LmbValue::as_bool) == Some(false) {
         push("LARP_WATER_DISTURBER_ORDER", "0".to_owned());
@@ -2392,8 +2391,9 @@ pub fn build_startup_plan(doc: &LmbDocument, bench: bool) -> LmbStartupPlan {
     }
     if let Some(sr) = doc.get_str("graphics", "shader_replace") {
         match sr.trim().to_ascii_lowercase().as_str() {
-            // Enabled uses automatic discovery. A nonzero value names a folder.
             "off" | "0" => push("LARP_SHADER_REPLACE", "0".to_owned()),
+            // Asked for: the runtime looks for its folder. Any other value would name one.
+            "auto" | "on" | "1" => push("LARP_SHADER_REPLACE", "auto".to_owned()),
             _ => {}
         }
     }
@@ -2977,7 +2977,8 @@ vignette = true
 
         let plan = build_startup_plan(&doc, false);
         assert!(!plan.skodar_at_start, "skodar is retired and aliases unified Streamline");
-        assert!(plan.heatwave_off);
+        assert!(plan.menu_vars.contains(&("LARP_HEATWAVE", "0".to_owned())));
+        assert!(!plan.menu_vars.iter().any(|(var, _)| *var == "LARP_SKIP_PIPELINES"));
         assert_eq!(
             plan.overrides,
             vec![
@@ -4005,14 +4006,14 @@ frame_rate = 90
         sections.into_iter().map(|(section, body)| format!("[{section}]\n{body}\n")).collect()
     }
 
-    type Startup = (Vec<(&'static str, String)>, Vec<(String, Option<String>)>, (bool, bool, Option<u64>, Option<u64>, bool));
+    type Startup = (Vec<(&'static str, String)>, Vec<(String, Option<String>)>, (bool, Option<u64>, Option<u64>, bool));
 
     fn planned(text: &str, bench: bool) -> Startup {
         let plan = build_startup_plan(&LmbDocument::from_file_text(text), bench);
         let (mut menu, mut overrides) = (plan.menu_vars, plan.overrides);
         menu.sort();
         overrides.sort();
-        (menu, overrides, (plan.heatwave_off, plan.auto_vrr, plan.stream_budget_mb, plan.card_budget_mb, plan.skodar_at_start))
+        (menu, overrides, (plan.auto_vrr, plan.stream_budget_mb, plan.card_budget_mb, plan.skodar_at_start))
     }
 
     fn game(text: &str) -> BTreeMap<String, String> {
@@ -4070,10 +4071,12 @@ frame_rate = 90
 
     #[test]
     fn shader_replace_enabled_leaves_folder_discovery_to_the_runtime() {
-        for (value, expected) in [("on", None), ("1", None), ("off", Some("0")), ("0", Some("0"))] {
+        for (value, expected) in [("on", "auto"), ("1", "auto"), ("auto", "auto"), ("off", "0"), ("0", "0")] {
             let startup = planned(&format!("[graphics]\nshader_replace = \"{value}\"\n"), false);
-            assert_eq!(menu_var(&startup, "LARP_SHADER_REPLACE").as_deref(), expected, "{value}");
+            assert_eq!(menu_var(&startup, "LARP_SHADER_REPLACE").as_deref(), Some(expected), "{value}");
         }
+        let unset = planned("[graphics]\n", false);
+        assert_eq!(menu_var(&unset, "LARP_SHADER_REPLACE").as_deref(), Some("0"), "unset: nothing is replaced");
     }
 
     #[test]

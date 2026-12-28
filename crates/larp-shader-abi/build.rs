@@ -38,6 +38,7 @@ const SOURCES: &[&str] = &[
     "emit/bitcode/opt/bounded_loops.rs",
     "emit/bitcode/opt/cbv_remat.rs",
     "emit/bitcode/opt/certain_loads.rs",
+    "emit/bitcode/opt/count_less_one.rs",
     "emit/bitcode/opt/finite_legacy_mul.rs",
     "emit/bitcode/opt/flm3.rs",
     "emit/bitcode/opt/flm_bounds.rs",
@@ -101,10 +102,12 @@ const SOURCES: &[&str] = &[
     "gfx10/sp3.rs",
     "io.rs",
     "ir.rs",
+    "ir/idle_loops.rs",
     "lib.rs",
     "resource.rs",
     "spill.rs",
     "structure.rs",
+    "structure/stragglers.rs",
     "tile_alloc.rs",
 ];
 

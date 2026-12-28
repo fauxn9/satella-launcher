@@ -22,6 +22,9 @@ Upstream & Community Open-Source Attribution
   shader-translator improvements, including the submerged-volume
   column-partition fix for #90 from moistman7 (GPL-3.0-or-later).
 
+- Earlier base lineage, inherited underneath larp-frontier: VIctory
+  (Marvisak), XCL (ivall), and larp / CNF (roystonfernz21, larpcity/larp).
+
 - skodar: NVIDIA Streamline Frame Generation integration and testing.
 
 - Beer (GPL-3.0-or-later): varied weather module (crates\larp-weather, ported

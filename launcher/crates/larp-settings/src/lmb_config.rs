@@ -296,7 +296,7 @@ impl Default for GraphicsConfig {
             prewarm_tier: "smart".into(),
             compile_speed: default_compile_speed(),
             vram_limit: "off".into(),
-            shader_replace: "auto".into(),
+            shader_replace: "off".into(),
             stream_budget: 0,
             card_budget: 0,
             game: Map::new(),

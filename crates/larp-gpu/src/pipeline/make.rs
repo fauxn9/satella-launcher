@@ -896,7 +896,9 @@ fn parse_wait_budget(raw: Option<&str>) -> Option<Duration> {
 }
 
 /// Opt-in per-frame wait budget (`LARP_PIPELINE_WAIT_MS=<ms>`) for
-/// non-lasting graphics pipelines. Unset or 0 keeps the default wait path.
+/// non-lasting graphics pipelines: past it, the frame's draws whose pipeline
+/// is still being made are left out. Unset or 0, the default: they wait for
+/// it, however long, and nothing is left out ([`waits_for_all`]).
 fn pipeline_wait_budget() -> Option<Duration> {
     static BUDGET: OnceLock<Option<Duration>> = OnceLock::new();
     *BUDGET.get_or_init(|| {
@@ -4827,12 +4829,11 @@ mod tests {
         crate::cardmem::isolated_gpu_test_env(
             concat!(module_path!(), "::heat_haze_off_at_the_start_comes_back_on_live"),
             None,
-            &[("LARP_SKIP_PIPELINES", None)],
+            &[("LARP_SKIP_PIPELINES", None), ("LARP_HEATWAVE", Some("0"))],
             || {
                 let keep = crate::dof::Action::Keep;
                 let haze = super::super::HEATWAVE_HASHES.map(|hash| test_pipeline(pending("pixel", hash), keep));
                 let other = test_pipeline(pending("pixel", "0123456789abcdef"), keep);
-                set_heatwave_enabled(false);
                 assert_eq!(haze.each_ref().map(|p| is_skipped(p.as_this())), [true; 3]);
                 assert!(!is_skipped(other.as_this()));
                 set_heatwave_enabled(true);

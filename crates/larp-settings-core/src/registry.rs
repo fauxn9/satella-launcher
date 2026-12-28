@@ -226,7 +226,7 @@ registry! {
         DepthOfField, "graphics", "depth_of_field", "Depth of field", Live, UserPersonal, Kind::Bool, "on", Engine("LARP_DOF");
         Vignette, "graphics", "vignette", "Screen vignette", Live, UserPersonal, Kind::Bool, "on", Engine("LARP_VIGNETTE");
         AimVignette, "graphics", "aim_vignette", "Aim vignette", Restart, UserPersonal, Kind::Bool, "on", Engine("LARP_AIM_VIGNETTE");
-        Heatwave, "graphics", "heatwave", "Heatwave", Live, Quality, Kind::Bool, "on", Engine("LARP_SKIP_PIPELINES");
+        Heatwave, "graphics", "heatwave", "Heatwave", Live, Quality, Kind::Bool, "on", Engine("LARP_HEATWAVE");
         ViewDistance, "graphics", "view_distance", "View distance", Live, Quality, floats(&[0.75, 1.0, 1.25, 1.5]), "1", Engine("LARP_LOD_SCALE_DEFAULT");
         SoftShadows, "graphics", "soft_shadows", "Soft shadows", FrameReset, Quality, INHERITED_QUALITY, "default", block(0x5AC, I32);
         LodScale, "graphics", "lod_scale", "Object detail distance", Live, Quality, LOD_SCALE, "default", block(0x524, F32);
@@ -322,7 +322,7 @@ registry! {
         PrewarmTier, "graphics", "prewarm_tier", "Shader prewarm", Live, UserPersonal, choices!("full", "smart", "essential", "fast", "off"), "smart", Backend::LauncherOnly;
         CompileSpeed, "graphics", "compile_speed", "Compile threads", Live, UserPersonal, choices!("auto", "max", "high", "low"), "auto", Backend::LauncherOnly;
         VramLimit, "graphics", "vram_limit", "VRAM cap", Live, Quality, choices!("off", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95"), "off", Engine("LARP_CARD_BUDGET_PERCENT");
-        ShaderReplace, "graphics", "shader_replace", "Shader replacements", Restart, UserPersonal, choices!("auto", "on", "off"), "auto", Backend::LauncherOnly;
+        ShaderReplace, "graphics", "shader_replace", "Shader replacements", Restart, UserPersonal, choices!("auto", "on", "off"), "off", Backend::LauncherOnly;
         Sm86Fg, "graphics", "sm86_fg", "SM86 frame generation", Restart, UserPersonal, choices!("off", "on"), "off", Engine("LARP_SM86_FG");
         Sm86FgEngine, "graphics", "sm86_fg_engine", "SM86 engine", Restart, UserPersonal, choices!("xess", "dlss"), "xess", Engine("LARP_SM86_FG_ENGINE");
         Sm86FgHud, "graphics", "sm86_fg_hud", "SM86 debug HUD", Restart, UserPersonal, Kind::Bool, "off", Engine("LARP_SM86_FG_HUD");

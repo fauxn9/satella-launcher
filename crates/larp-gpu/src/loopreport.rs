@@ -1,6 +1,7 @@
 //! The loop report (diagnostics builds, `LARP_LOOP_REPORT=1`): which
 //! translated loops end at the translator's iteration limit and not by
-//! their own test (`larp_shader::emit::loop_report`).
+//! their own test (`larp_shader::emit::loop_report`). Loops have a limit only
+//! where `LARP_SHADER_LOOP_LIMIT` names one: without it nothing is reported.
 //!
 //! A translation made with the switch stores, where the limit stops a
 //! lane, its program's hash and the loop header's console offset into a

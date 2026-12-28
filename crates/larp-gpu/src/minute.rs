@@ -197,6 +197,8 @@ struct Before {
     lists: [u64; 3],
     /// `crate::rt::top_levels_so_far`.
     tops: [u64; 4],
+    /// `crate::rt::views_so_far`.
+    views: [u64; 7],
     phases: larp_core::phase::Minute,
 }
 
@@ -209,6 +211,7 @@ impl Before {
             maps: crate::sparse::mapped_so_far(),
             lists: crate::allocators::take_held(),
             tops: crate::rt::top_levels_so_far(),
+            views: crate::rt::views_so_far(),
             phases: larp_core::phase::take_minute(),
         }
     }
@@ -313,6 +316,15 @@ fn lines(sum: &Sum, busy: Option<[f64; 2]>, before: &Before, now: &Before) -> Ve
         lines.push(format!(
             "  minute, ray tracing's top levels a frame: {refitted:.2} refitted, {built:.2} built in full, of which {count:.2} \
              for another count of objects and {list:.2} for another list of as many"
+        ));
+    }
+    let views: [u64; 7] = std::array::from_fn(|i| now.views[i].saturating_sub(before.views[i]));
+    if views.iter().any(|&n| n > 0) {
+        let [built, null, named, nowhere, dropped, written, left_out] = views;
+        lines.push(format!(
+            "  minute, ray tracing's structure views: {built} of a built top level, {named} by the name of one whose first \
+             build was not recorded yet ({written} of those had none when sent), {null} null in the title, {nowhere} naming \
+             no structure memory; dispatches dropped {dropped}; structures and geometries left out {left_out}"
         ));
     }
     lines
@@ -484,10 +496,10 @@ mod tests {
         sum.settles[15] = 3600;
         let at = Instant::now();
         let phases = larp_core::phase::Minute::default();
-        let before = Before { at, threads: [(1, 0), (2, 5)].into(), stages: Default::default(), maps: [0; 3], lists: [0; 3], tops: [10, 5, 1, 1], phases };
+        let before = Before { at, threads: [(1, 0), (2, 5)].into(), stages: Default::default(), maps: [0; 3], lists: [0; 3], tops: [10, 5, 1, 1], views: [100, 0, 1, 0, 0, 1, 0], phases };
         let threads = [(1, 300_000_000), (2, 5)].into();
         let mut after =
-            Before { at: at + Duration::from_secs(60), threads, stages: Default::default(), maps: [3600, 1800, 1200], lists: [720_000, 900, 60], tops: [3610, 1805, 901, 451], phases };
+            Before { at: at + Duration::from_secs(60), threads, stages: Default::default(), maps: [3600, 1800, 1200], lists: [720_000, 900, 60], tops: [3610, 1805, 901, 451], views: [20_100, 0, 3, 0, 0, 2, 0], phases };
         after.stages = ([0; _], 0);
         let said = lines(&sum, Some([70.0, 40.0]), &before, &after);
         assert!(said[0].contains("30.0 frames a second, 33.3 ms each: 6.0 preparing, 10.0 waiting for the card, 17.3 the rest; 3000 draws"), "{}", said[0]);
@@ -498,6 +510,13 @@ mod tests {
         assert!(
             said.iter().any(|l| l.contains(
                 "top levels a frame: 2.00 refitted, 1.00 built in full, of which 0.50 for another count of objects and 0.25 for another list of as many"
+            )),
+            "{said:?}"
+        );
+        assert!(
+            said.iter().any(|l| l.contains(
+                "structure views: 20000 of a built top level, 2 by the name of one whose first build was not recorded yet \
+                 (1 of those had none when sent), 0 null in the title, 0 naming no structure memory; dispatches dropped 0;"
             )),
             "{said:?}"
         );

@@ -119,7 +119,7 @@ $envNames = @(
     'LARP_AUDIO_PRIORITY', 'LARP_SKIP_PIPELINES',
     'LARP_VIGNETTE', 'LARP_HDR_VIGNETTE', 'LARP_AIM_VIGNETTE',
     'LARP_CONTROLS', 'LARP_VSYNC', 'LARP_NO_TEARING', 'LARP_UNFOCUSED_FPS', 'LARP_OWNED',
-    'LARP_FRAME_PACING', 'LARP_FRAME_PACING_FPS', 'LARP_FRAME_CAP', 'LARP_CORES', 'LARP_MIXED_INPUT', 'LARP_DOF',
+    'LARP_FRAME_PACING', 'LARP_FRAME_PACING_FPS', 'LARP_FRAME_CAP', 'LARP_CORES', 'LARP_MIXED_INPUT', 'LARP_DOF', 'LARP_HEATWAVE',
     'LARP_RECOMP', 'LARP_TTAS_SPINFIX', 'LARP_TTAS_SPIN_CAP', 'LARP_TEXTURE_BIAS', 'LARP_HDR_SHOTS', 'LARP_FRAME_GENERATOR', 'LARP_XESS_FG', 'LARP_MFG_UNLOCKER_DLL',
     'LARP_HDR', 'LARP_HDR_AUTO', 'LARP_HDR_PAPER_WHITE', 'LARP_HDR_MAX_NITS', 'LARP_HDR_TONEMAP',
     'LARP_STREAMLINE_DIR', 'LARP_DLSS_PATH',
@@ -662,42 +662,36 @@ try {
         }
     }
 
-    Test-Case 'heat haze off adds its three shaders to LARP_SKIP_PIPELINES after env.ini and keeps the hashes already there' {
+    Test-Case 'heat haze defaults to on and off sets LARP_HEATWAVE=0 without touching LARP_SKIP_PIPELINES' {
         $applyHeat = Get-TestStatement $launch '^if \(\$opt\[''launcher_heatwave''\]'
-        $environmentOverrides = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        . (Get-TestFunction $launch 'Add-SkipPipelines')
-        $heat = '0ae87df57872cddb,a9f81cb27f8acf70,731a39171b568298'
         try {
-            foreach ($case in @(
-                    @('', $null, $null),
-                    @('launcher_heatwave = on', 'deadbeef00000001', 'deadbeef00000001'),
-                    @('launcher_heatwave = off', $null, $heat),
-                    @('launcher_heatwave = off', 'deadbeef00000001', "deadbeef00000001,$heat"),
-                    @('launcher_heatwave = off', ' deadbeef00000001 , A9F81CB27F8ACF70,DEADBEEF00000001 ', 'deadbeef00000001,a9f81cb27f8acf70,0ae87df57872cddb,731a39171b568298'))) {
-                [IO.File]::WriteAllText($optsIni, $case[0])
-                $opt = (Read-TestOptions $optsIni).Values
-                [Environment]::SetEnvironmentVariable('LARP_SKIP_PIPELINES', $case[1])
-                . $applyHeat
-                Assert-Equal $case[2] $env:LARP_SKIP_PIPELINES
+            foreach ($listed in @($null, 'deadbeef00000001')) {
+                foreach ($line in @('', 'launcher_heatwave = on', 'launcher_heatwave = off')) {
+                    [Environment]::SetEnvironmentVariable('LARP_HEATWAVE', $null)
+                    [Environment]::SetEnvironmentVariable('LARP_SKIP_PIPELINES', $listed)
+                    [IO.File]::WriteAllText($optsIni, $line)
+                    $opt = (Read-TestOptions $optsIni).Values
+                    . $applyHeat
+                    Assert-Equal $listed $env:LARP_SKIP_PIPELINES
+                    if ($line -like '*off') { Assert-Equal '0' $env:LARP_HEATWAVE } else { Assert-Equal $null $env:LARP_HEATWAVE }
+                }
             }
             Assert-Equal 'on' (Read-TestOptions $bundled).Values['launcher_heatwave']
+            # The shell's value is respected; env.ini still has final precedence.
+            $env:LARP_HEATWAVE = '1'
             [IO.File]::WriteAllText($optsIni, 'launcher_heatwave = off')
             $opt = (Read-TestOptions $optsIni).Values
-            [IO.File]::WriteAllText($envIni, 'LARP_SKIP_PIPELINES = deadbeef00000002')
-            Set-EnvIni $envIni $environmentOverrides
             . $applyHeat
-            Assert-Equal "deadbeef00000002,$heat" $env:LARP_SKIP_PIPELINES
-            . $applyHeat
-            Assert-Equal "deadbeef00000002,$heat" $env:LARP_SKIP_PIPELINES
-            [IO.File]::WriteAllText($envIni, 'LARP_SKIP_PIPELINES =')
-            Set-EnvIni $envIni $environmentOverrides
-            . $applyHeat
-            Assert-Equal $null $env:LARP_SKIP_PIPELINES
+            Assert-Equal '1' $env:LARP_HEATWAVE
             $text = $launch.Extent.Text
-            Assert-Equal $true ($text.IndexOf($applyHeat.ToString()) -gt $text.IndexOf('Set-EnvIni (Join-Path'))
+            Assert-Equal $true ($text.IndexOf($applyHeat.ToString()) -lt $text.IndexOf('Set-EnvIni (Join-Path'))
+            [IO.File]::WriteAllText($envIni, 'LARP_HEATWAVE =')
+            Set-EnvIni $envIni
+            Assert-Equal $null $env:LARP_HEATWAVE
             Assert-Equal $true ($launcher.Extent.Text.Contains("Add-Choice 'launcher_heatwave' 'Heat haze'"))
         } finally {
             [Environment]::SetEnvironmentVariable('LARP_SKIP_PIPELINES', $null)
+            [Environment]::SetEnvironmentVariable('LARP_HEATWAVE', $null)
         }
     }
 

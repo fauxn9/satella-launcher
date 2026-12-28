@@ -1,33 +1,26 @@
-//! Multi-frame grace for non-lasting graphics pipelines still being compiled by
-//! background workers (`VIKING_PIPELINE_DROP_MS`, default 3000 ms, 8 distinct
-//! title frames, 10x ceiling).
+//! A trial, off unless it is asked for by name (`VIKING_PIPELINE_DROP_MS=<ms>`): a draw whose graphics pipeline is
+//! still being compiled is left out until it is made, for that long at most (8 distinct title frames, 10x ceiling).
+//! Lasting pipelines (compute and bake draws) and `cullfirst` shaders wait in full even then.
 //!
-//! With a single-frame drop (`dropped_once`), an uncached graphics pipeline
-//! that missed the per-frame budget on frame 1 forced the render thread to
-//! stall and compile it synchronously on frame 2. Keeping it out of draws for
-//! up to the grace window lets background workers finish compiling without
-//! hitching the render thread, while lasting pipelines (compute and bake
-//! draws) and `cullfirst` shaders still wait in full.
+//! By default nothing is left out for a pipeline being made: the draw waits for it
+//! ([`crate::pipeline::make`], `waits_for_all`). (Local change; LarpMoreBetter 0.9.1 has it on, at 3000 ms.)
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-/// The switch (`0` restores single-frame drop / default wait).
+/// The switch: milliseconds, unset or `0` for none.
 pub(crate) const SWITCH: &str = "VIKING_PIPELINE_DROP_MS";
 
 /// Pipelines remembered at once; past it the oldest knowledge is dropped.
 const MOST: usize = 4096;
-
-/// Default grace window when the switch is unset.
-const GRACE_MS: u64 = 3000;
 
 /// Default per-frame worker wait budget when `LARP_PIPELINE_WAIT_MS` is unset
 /// and the grace window is active.
 const BUDGET_MS: &str = "1";
 
 fn parse(raw: Option<&str>) -> Option<Duration> {
-    let ms = raw.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(GRACE_MS);
+    let ms = raw?.trim().parse::<u64>().ok()?;
     (ms > 0).then(|| Duration::from_millis(ms))
 }
 
@@ -44,10 +37,10 @@ fn grace() -> Option<Duration> {
     *GRACE.get_or_init(|| {
         let grace = parse(std::env::var(SWITCH).ok().as_deref());
         if let Some(grace) = grace {
-            tracing::info!(
+            tracing::warn!(
                 switch = SWITCH,
                 ms = grace.as_millis() as u64,
-                "pipelines: a draw whose pipeline is being made stays out until it is made, for this long at most"
+                "pipelines: asked for, a draw whose pipeline is being made is LEFT OUT until it is made, for this long at most"
             );
         }
         grace
@@ -115,13 +108,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_grace_is_on_unless_the_switch_is_zero() {
-        let default = Some(Duration::from_millis(GRACE_MS));
-        assert_eq!(parse(None), default);
-        assert_eq!(parse(Some("")), default);
-        assert_eq!(parse(Some("on")), default);
-        assert_eq!(parse(Some("0")), None);
-        assert_eq!(parse(Some(" 0 ")), None);
+    fn nothing_is_left_out_unless_the_switch_names_a_time() {
+        for none in [None, Some(""), Some("on"), Some("0"), Some(" 0 ")] {
+            assert_eq!(parse(none), None, "{none:?}");
+        }
         assert_eq!(parse(Some(" 1500 ")), Some(Duration::from_millis(1500)));
     }
 

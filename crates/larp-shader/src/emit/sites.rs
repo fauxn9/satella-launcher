@@ -925,11 +925,10 @@ pub(crate) enum Kind {
 const VNOP: u32 = 0x7E00_0000;
 const MARK: u32 = 0x5254_4851;
 
-/// The shared registers hold the proceed flag, the candidate count, then the candidate fields
-/// in [`Field::slot`] order. The committed field blocks follow
-/// them.
+/// The shared registers hold the proceed flag, then the candidate fields in [`Field::slot`]
+/// order. The committed field blocks follow them.
 pub(crate) const PROCEED: u8 = 0;
-pub(crate) const CANDIDATE_FIELDS: u8 = 2;
+pub(crate) const CANDIDATE_FIELDS: u8 = 1;
 
 /// A synthetic instruction ([`Kind`]) of site `site` (ordinal), with the first of the
 /// program's shared spare registers and the first of the committed field registers it writes:
@@ -982,11 +981,6 @@ impl Synthetic {
         Reg::V(self.spare + PROCEED)
     }
 
-    /// Candidate count carried through the synthetic Proceed loop.
-    pub(crate) fn proceed_count(self) -> Reg {
-        Reg::V(self.spare + PROCEED + 1)
-    }
-
     /// The candidate's field registers.
     pub(crate) fn candidate_fields(self) -> Vec<Reg> {
         (0..FIELD_REGS).map(|k| Reg::V(self.spare + CANDIDATE_FIELDS + k)).collect()
@@ -999,7 +993,7 @@ impl Synthetic {
     }
 
     /// Of [`Kind::Init`]: the spare registers it sets, `fields` of them from [`Self::spare`]
-    /// (the shared flag, count and candidate fields, then the committed field blocks).
+    /// (the shared flag and candidate fields, then the committed field blocks).
     pub(crate) fn spares(self) -> Vec<Reg> {
         (0..self.fields).map(|k| Reg::V(self.spare + k)).collect()
     }
@@ -1022,9 +1016,8 @@ impl Synthetic {
             }
             // These definitions are unconditional. They never need their previous SSA value.
             Kind::Init => (Vec::new(), self.spares()),
-            Kind::Trace => (self.operand_reads(lanes), vec![self.proceed_count()]),
-            Kind::Commit => (self.operand_reads(lanes), Vec::new()),
-            Kind::Proceed => (reads_and(&[self.proceed()]), vec![self.proceed(), self.proceed_count()]),
+            Kind::Trace | Kind::Commit => (self.operand_reads(lanes), Vec::new()),
+            Kind::Proceed => (reads_and(&[self.proceed()]), vec![self.proceed()]),
             Kind::Candidate => {
                 let writes: Vec<_> = site.body.iter()
                     .flat_map(|b| b.candidates.iter().map(|c| Reg::V(c.0)).chain(b.scalars.iter().map(|c| Reg::S(c.0))))
@@ -1049,8 +1042,7 @@ impl Synthetic {
             Kind::Query => dedup(site.inputs().into_iter().chain(exec).collect()),
             Kind::Init => Vec::new(),
             Kind::Trace => dedup(site.ray_inputs().into_iter().chain(exec).collect()),
-            Kind::Proceed => exec.chain([self.proceed_count()]).collect(),
-            Kind::Candidate => exec.collect(),
+            Kind::Proceed | Kind::Candidate => exec.collect(),
             Kind::Commit => {
                 let decision = site.body.as_ref().map(|b| Reg::V(b.decision));
                 dedup(decision.into_iter().chain(exec).collect())
@@ -5386,7 +5378,7 @@ mod tests {
     }
 
     #[test]
-    fn builtin_inventory_and_candidate_counters() {
+    fn builtin_inventory_and_what_a_candidate_loop_writes() {
         assert_eq!(LISTED.len(), 64);
         assert_eq!(LISTED.iter().map(|entry| entry.sites.len()).sum::<usize>(), 397);
         assert_eq!(LISTED.iter().map(|entry| entry.hash).collect::<HashSet<_>>().len(), 64);
@@ -5397,11 +5389,11 @@ mod tests {
             }
             let trace = Synthetic { kind: Kind::Trace, site: ordinal as u32, spare: 128, fields: 160 };
             let step = Synthetic { kind: Kind::Proceed, ..trace };
-            assert!(!trace.candidate_fields().contains(&trace.proceed_count()));
-            assert_ne!(step.proceed(), step.proceed_count());
-            assert!(trace.effects(1).1.contains(&step.proceed_count()));
-            assert!(step.operand_reads(1).contains(&step.proceed_count()));
-            assert!(step.effects(1).1.contains(&step.proceed_count()));
+            // (no register counts the candidates: the query alone ends the loop)
+            assert!(!trace.candidate_fields().contains(&step.proceed()));
+            assert!(trace.effects(1).1.is_empty());
+            assert_eq!(step.operand_reads(1), [Reg::S(EXEC)]);
+            assert_eq!(step.effects(1).1, [step.proceed()]);
             count += 1;
         }
         assert!(count > 0 && count < 397);
@@ -5443,8 +5435,8 @@ mod tests {
         let many: Vec<Site> = (0..18).map(|k| site(0x1000 * (k + 1), if k % 3 == 0 { LOADS } else { &[] }, Some(BODY), &[])).collect();
         assert!(spares_of(&many, 88).is_ok());
         // Past v255: refused.
-        assert_eq!(spares_of(&many, 219).unwrap().1, SHARED_SPARES + 6 * FIELD_REGS);
-        assert!(spares_of(&many, 220).is_err());
+        assert_eq!(spares_of(&many, 220).unwrap().1, SHARED_SPARES + 6 * FIELD_REGS);
+        assert!(spares_of(&many, 221).is_err());
         // No body: no spares.
         let plain = [site(0x1000, &[], None, &[])];
         assert_eq!(spares_of(&plain, 100).unwrap().1, 0);

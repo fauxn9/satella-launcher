@@ -110,6 +110,7 @@ use crate::host::{HostList, QueueFence, host, transition};
 use crate::sparse::{Class, Span, Sparse};
 
 pub(crate) mod async_blas;
+pub(crate) mod named;
 mod opt;
 mod ptlas;
 mod scratch;
@@ -184,6 +185,8 @@ struct Ready {
     /// and its cached GPU virtual address.
     empty: ID3D12Resource,
     empty_gpu: u64,
+    /// Its bytes: what a copy of it needs ([`named`]).
+    empty_bytes: u64,
     /// Persistent TLAS (`LARP_PTLAS=1`) layer-owned inert stand-in BLAS (`None` when off).
     ptlas_inert_blas: Option<(ID3D12Resource, u64)>,
     /// The sites' counters (`larp_shader::emit::sites::RT_COUNTS` dwords), then the
@@ -309,7 +312,7 @@ fn make_ready() -> Option<Ready> {
         CountsHeap::CpuShared => unreachable!(),
     };
     crate::host::name(&counts, || "host ray tracing counts".into());
-    let empty = make_empty(host, &device)?;
+    let (empty, empty_bytes) = make_empty(host, &device)?;
     let ptlas_inert_blas = if ptlas::enabled() {
         let built = ptlas::build_inert_blas(host, &device);
         if built.is_none() {
@@ -329,6 +332,7 @@ fn make_ready() -> Option<Ready> {
         positions,
         empty,
         empty_gpu,
+        empty_bytes,
         ptlas_inert_blas,
         counts,
         counts_gpu,
@@ -711,7 +715,7 @@ const X_ARRAYS_MOVED: usize = 9;
 static POS: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
 
 /// The empty top level, built on a list of ours and run now.
-fn make_empty(host: &'static crate::host::Host, device: &ID3D12Device5) -> Option<ID3D12Resource> {
+fn make_empty(host: &'static crate::host::Host, device: &ID3D12Device5) -> Option<(ID3D12Resource, u64)> {
     let inputs = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS {
         Type: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL,
         DescsLayout: D3D12_ELEMENTS_LAYOUT_ARRAY,
@@ -744,7 +748,7 @@ fn make_empty(host: &'static crate::host::Host, device: &ID3D12Device5) -> Optio
     list.keep(&scratch);
     list.close();
     host.execute(&[&list]);
-    Some(structure)
+    Some((structure, info.ResultDataMaxSizeInBytes))
 }
 
 /// A device-local buffer that shaders may write, starting in `state`; `what` it is for, as
@@ -1039,14 +1043,32 @@ pub(crate) fn driving_counts() -> [u64; 9] {
 }
 
 /// Per program of the site table (`larp_shader::emit::sites::program`): its structure
-/// views bound to a host top level, to the empty one, its dispatches dropped before the host
-/// side was ready, and its dispatches bound with its walks.
+/// views bound to the host top level built there; bound to none, as the title's view names none
+/// (a null view, D3D12's rays all miss); its dispatches dropped (no host ray tracing, or a
+/// vendor's guard: [`held`], [`drops_unbuilt`]); its dispatches bound with its walks; its views
+/// bound by the name of a top level no build was recorded for yet ([`named`]); its views that
+/// name no structure memory of the title's, where nothing can be built.
 const P_BOUND_HOST: usize = 0;
-const P_BOUND_EMPTY: usize = 1;
+const P_NULL_VIEW: usize = 1;
 const P_DROPPED: usize = 2;
 const P_WALKS_BOUND: usize = 3;
-static P: [[AtomicU64; 4]; crate::pipeline::sites::PROGRAMS] =
-    [const { [const { AtomicU64::new(0) }; 4] }; crate::pipeline::sites::PROGRAMS];
+const P_BOUND_NAMED: usize = 4;
+const P_NO_MEMORY: usize = 5;
+static P: [[AtomicU64; 6]; crate::pipeline::sites::PROGRAMS] =
+    [const { [const { AtomicU64::new(0) }; 6] }; crate::pipeline::sites::PROGRAMS];
+/// The same counts of all programs together, since the start.
+static P_ALL: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+
+/// Structure views and dispatches of the run so far, of all programs ([`P`]'s counts but the walks'), then the top
+/// levels with no instances written ahead of a first build ([`named::write`]) and the descriptions a call named that
+/// the host did not take ([`left_out`]).
+pub(crate) fn views_so_far() -> [u64; 7] {
+    let all = |k: usize| P_ALL[k].load(Ordering::Relaxed);
+    [
+        all(P_BOUND_HOST), all(P_NULL_VIEW), all(P_BOUND_NAMED), all(P_NO_MEMORY), all(P_DROPPED),
+        named::written(), LEFT_OUT.load(Ordering::Relaxed),
+    ]
+}
 
 /// The same counts (the first three) for each program outside the table whose structure
 /// views its replacement declares (`shader_replace`, `<hash>.<stage>.views`), by hash, since
@@ -1058,6 +1080,7 @@ static DECLARED: Mutex<Vec<(String, [u64; 3])>> = Mutex::new(Vec::new());
 /// table, else (diagnostics builds) in [`DECLARED`]: a structure slot outside the table is
 /// one a replacement declares.
 fn count(hash: &str, what: usize) {
+    P_ALL[what].fetch_add(1, Ordering::Relaxed);
     if let Some(k) = u64::from_str_radix(hash, 16).ok().and_then(crate::pipeline::sites::program) {
         P[k][what].fetch_add(1, Ordering::Relaxed);
         return;
@@ -2287,8 +2310,8 @@ fn warn_dropped_before_ready() {
     if !DONE.load(Ordering::Relaxed) {
         ONCE.call_once(|| {
             tracing::warn!(
-                "host ray tracing: a program translated with ray queries is dispatched before the host side is ready \
-                 (no builder call yet, the builder not hooked, or the tier refused): its dispatches are dropped until it is"
+                "host ray tracing: a program translated with ray queries is dispatched without host ray tracing (the \
+                 builder not hooked, or the tier refused): its dispatches are dropped"
             );
         });
         DONE.store(true, Ordering::Relaxed);
@@ -2296,16 +2319,19 @@ fn warn_dropped_before_ready() {
 }
 
 /// The host GPU address of the top level a structure view names, for a translated query
-/// (`draw.rs`): the host structure mapped at `title`, else our empty one; kept alive with
-/// what it holds until `list` is reset. `None` before [`Ready`] is made, and on AMD/Intel
-/// while the named top level is not built ([`drops_unbuilt`]): the dispatch is dropped.
+/// (`draw.rs`): the host structure mapped at `title`, kept alive with what it holds until
+/// `list` is reset; where no build of it is recorded yet, the same name, at which it will be
+/// built ([`named`]). A view that names none (a null one) is bound as D3D12 defines it, every ray
+/// misses: by a top level with no instances, since a null root address is not one every driver
+/// takes. `None` without host ray tracing, and on AMD/Intel while the named top level is not
+/// built ([`drops_unbuilt`]): the dispatch is dropped.
 /// Counted for the program `hash` (as logs name it), whose structure view `view`
 /// (its slot: `sites::view_slot` for a program of the table, the `k` a replacement's
 /// declaration gives otherwise) this is.
 ///
 /// Beside it, from the same look-up, the address of that top level's instance array
-/// ([`SLOT_INSTANCES`]): for the empty top level, or one with no instances, the pool's start
-/// (a top level with no instances has no hit, so it is not read).
+/// ([`SLOT_INSTANCES`]): for a view that names none, or a top level with no instances, the pool's
+/// start (a top level with no instances has no hit, so it is not read).
 pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u32) -> Option<(u64, u64)> {
     #[cfg(test)]
     if let Some((pool, gpu, offset)) = TEST_TOP.with_borrow(Clone::clone) {
@@ -2319,8 +2345,7 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
     }
     #[cfg(not(feature = "diagnostics"))]
     let _ = view;
-    let ready = made();
-    let Some(ready) = ready else {
+    let Some(ready) = ready() else {
         count(hash, P_DROPPED);
         warn_dropped_before_ready();
         return None;
@@ -2356,14 +2381,43 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
         count(hash, P_BOUND_HOST);
         return Some((s.gpu, array));
     }
-    if resolve_structure_action(false, title, drops_unbuilt()) == StructureAction::DropUnbuilt {
-        count(hash, P_DROPPED);
-        return None;
+    match resolve_structure_action(title, drops_unbuilt()) {
+        StructureAction::DropUnbuilt => {
+            count(hash, P_DROPPED);
+            return None;
+        }
+        StructureAction::BindNamed(name) => {
+            if let Some(top) = named::top(name, ready) {
+                list.note_rt_read();
+                list.keep(&top.block);
+                keep_span(list, &top.span);
+                let array = top.array.as_ref().map_or(pool, |range| pool + range.at);
+                list.names_top(top);
+                count(hash, P_BOUND_NAMED);
+                return Some((name, array));
+            }
+            count(hash, P_NO_MEMORY);
+            warn_no_structure_memory(name, hash);
+        }
+        StructureAction::NullView => count(hash, P_NULL_VIEW),
     }
     list.note_rt_read();
     list.keep(&ready.empty);
-    count(hash, P_BOUND_EMPTY);
     Some((ready.empty_gpu, pool))
+}
+
+#[cold]
+#[inline(never)]
+fn warn_no_structure_memory(name: u64, hash: &str) {
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    if SAID.fetch_add(1, Ordering::Relaxed) < 8 {
+        tracing::warn!(
+            name = format_args!("{name:#x}"),
+            hash,
+            "host ray tracing: a view names a top level where the title was given no structure memory, or the host has \
+             none for it: nothing can be built there, its rays miss (the first 8 are said)"
+        );
+    }
 }
 
 /// What [`structure`] would give a program that traces `title` now; the list is told nothing.
@@ -2379,29 +2433,28 @@ pub(crate) fn structure_now(title: Option<u64>) -> Option<(u64, u64)> {
     {
         return Some((s.gpu, pool + s.range.as_ref().map_or(0, |range| range.at)));
     }
-    let dropped = resolve_structure_action(false, title, drops_unbuilt()) == StructureAction::DropUnbuilt;
-    (!dropped).then_some((ready.empty_gpu, pool))
+    match resolve_structure_action(title, drops_unbuilt()) {
+        StructureAction::DropUnbuilt => None,
+        StructureAction::BindNamed(name) if let Some(top) = named::top(name, ready) => {
+            Some((name, pool + top.array.as_ref().map_or(0, |range| range.at)))
+        }
+        StructureAction::BindNamed(_) | StructureAction::NullView => Some((ready.empty_gpu, pool)),
+    }
 }
 
+/// What a structure view with no build recorded where it names a top level is bound to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum StructureAction {
-    BindHost,
     DropUnbuilt,
-    BindEmpty,
+    BindNamed(u64),
+    NullView,
 }
 
-/// Whether a view names a top level (asked once none was found built there), not none.
-fn names_unbuilt(title: Option<u64>) -> bool {
-    title.is_some_and(|at| at != 0)
-}
-
-fn resolve_structure_action(has_built_tlas: bool, title: Option<u64>, drop_unbuilt: bool) -> StructureAction {
-    if has_built_tlas {
-        StructureAction::BindHost
-    } else if names_unbuilt(title) && drop_unbuilt {
-        StructureAction::DropUnbuilt
-    } else {
-        StructureAction::BindEmpty
+fn resolve_structure_action(title: Option<u64>, drop_unbuilt: bool) -> StructureAction {
+    match title {
+        None | Some(0) => StructureAction::NullView,
+        Some(_) if drop_unbuilt => StructureAction::DropUnbuilt,
+        Some(name) => StructureAction::BindNamed(name),
     }
 }
 
@@ -2414,7 +2467,7 @@ fn drops_unbuilt_for(raw: Option<&str>, vendor: Option<u32>) -> bool {
 }
 
 /// Whether a program bound to a top level that is not built yet is dropped instead of
-/// running over the empty one: auto-enabled on AMD (`0x1002`) and Intel (`0x8086`),
+/// running over it ([`named`]): auto-enabled on AMD (`0x1002`) and Intel (`0x8086`),
 /// where pre-TLAS world-entry dispatches hang or remove the device; off by default
 /// on NVIDIA (`0x10de`). `LARP_RT_DROP_UNBUILT=0/1` overrides.
 fn drops_unbuilt() -> bool {
@@ -2675,7 +2728,7 @@ fn ended_tlas_generations_release_their_holds_after_direct_and_compute_readers()
             let host = host().unwrap();
             let ready = ready().unwrap();
             let device = host.device.cast::<ID3D12Device5>().unwrap();
-            let resource = make_empty(host, &device).unwrap();
+            let resource = make_empty(host, &device).unwrap().0;
             let lease = Arc::new(Lease::take(256).unwrap());
             let weak_lease = Arc::downgrade(&lease);
             let holds = Arc::new(Holds {
@@ -4714,7 +4767,7 @@ struct Job {
 pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
     let Some(ready) = ready() else { return };
     C[C_CALL_BUILDS].fetch_add(1, Ordering::Relaxed);
-    let count = u64::from(count.min(4096));
+    let count = described(descs as u64, count, 80);
     // The call's descriptions in one read ([`Records`]).
     let records = Records::read(descs as u64, count);
     // Every description's scratch address (+0x28): each build's range ends where the next of
@@ -4887,6 +4940,49 @@ fn scratch_range(sorted: &[u64], at: u64, left: u64) -> u64 {
     sorted.get(after).map_or(left, |&next| (next - at).min(left))
 }
 
+/// Descriptions a call named that the host did not take: past the end of the memory they lie in ([`described`]), or
+/// geometries past D3D12's limit ([`geometries_taken`]).
+static LEFT_OUT: AtomicU64 = AtomicU64::new(0);
+
+#[cold]
+#[inline(never)]
+fn left_out(count: u32, taken: u64, what: &str) {
+    LEFT_OUT.fetch_add(u64::from(count) - taken, Ordering::Relaxed);
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    if SAID.fetch_add(1, Ordering::Relaxed) < 8 {
+        tracing::warn!(count, taken, "host ray tracing: {what} (the first 8 are said)");
+    }
+}
+
+/// How many of a call's `count` descriptions of `bytes` each at `at` lie in memory that is there: every one of a real
+/// call's. A long call is asked for region by region before anything is allocated for it, so that a count that is none
+/// costs nothing.
+fn described(at: u64, count: u32, bytes: u64) -> u64 {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, PAGE_GUARD, PAGE_NOACCESS};
+    const ASKED_FROM: u32 = 4096;
+    if count <= ASKED_FROM {
+        return u64::from(count);
+    }
+    let end = at.saturating_add(u64::from(count) * bytes);
+    let mut to = at;
+    while to < end {
+        let Some(region) = crate::watch::region(to as usize) else { break };
+        if region.State != MEM_COMMIT || region.Protect & (PAGE_NOACCESS | PAGE_GUARD) != 0 {
+            break;
+        }
+        let next = (region.BaseAddress as u64).saturating_add(region.RegionSize as u64);
+        if next <= to {
+            break;
+        }
+        to = next;
+    }
+    let taken = (to.min(end) - at) / bytes;
+    if taken < u64::from(count) {
+        left_out(count, taken, "a call names more structures than its descriptions' memory holds");
+    }
+    taken
+}
+
 /// A call's 80-byte build descriptions at `at`, read in one go: their fields are taken from
 /// those bytes, or, where the whole could not be read, each read alone as it is wanted.
 struct Records {
@@ -5029,10 +5125,6 @@ fn static_compaction_respects_explicit_overrides() {
 #[cfg(test)]
 #[test]
 fn pre_tlas_guard_vendor_defaults_and_state_transitions() {
-    assert!(names_unbuilt(Some(0x3_b214_0000)));
-    assert!(!names_unbuilt(Some(0)));
-    assert!(!names_unbuilt(None));
-
     // Vendor defaults: ON for AMD (0x1002) and Intel (0x8086); OFF for NVIDIA (0x10de), WARP, unknown.
     for unset in [None, Some(""), Some("auto"), Some(" AUTO "), Some("typo")] {
         assert!(drops_unbuilt_for(unset, Some(AMD_VENDOR_ID)), "AMD {unset:?}");
@@ -5051,15 +5143,15 @@ fn pre_tlas_guard_vendor_defaults_and_state_transitions() {
         }
     }
 
-    // State transition: before TLAS is built, AMD/Intel drop named views; null views keep empty TLAS;
-    // once TLAS is built, all vendors bind the host TLAS.
-    let tlas = Some(0x3_b214_0000);
-    assert_eq!(resolve_structure_action(false, tlas, true), StructureAction::DropUnbuilt);
-    assert_eq!(resolve_structure_action(false, tlas, false), StructureAction::BindEmpty);
-    assert_eq!(resolve_structure_action(false, Some(0), true), StructureAction::BindEmpty);
-    assert_eq!(resolve_structure_action(false, None, true), StructureAction::BindEmpty);
-    assert_eq!(resolve_structure_action(true, tlas, true), StructureAction::BindHost);
-    assert_eq!(resolve_structure_action(true, tlas, false), StructureAction::BindHost);
+    // Before its top level is built, AMD/Intel drop a view that names one; the others bind it by its name, never a
+    // stand-in. A view that names none is a null view on every vendor.
+    let tlas = 0x3_b214_0000;
+    assert_eq!(resolve_structure_action(Some(tlas), true), StructureAction::DropUnbuilt);
+    assert_eq!(resolve_structure_action(Some(tlas), false), StructureAction::BindNamed(tlas));
+    for none in [None, Some(0)] {
+        assert_eq!(resolve_structure_action(none, true), StructureAction::NullView);
+        assert_eq!(resolve_structure_action(none, false), StructureAction::NullView);
+    }
 }
 
 #[cfg(test)]
@@ -5553,7 +5645,7 @@ pub(crate) fn rehydrated(list: usize, count: u32, descs: *const u8, cpu: *const 
     let _ = cpu;
     let mut jobs = Vec::new();
     // (the description's index, its address, its destination)
-    let dests: Vec<(u64, u64, u64)> = (0..u64::from(count.min(4096)))
+    let dests: Vec<(u64, u64, u64)> = (0..described(descs as u64, count, 48))
         .filter_map(|i| {
             let d = descs as u64 + i * 48;
             read::<u64>(d).filter(|&a| a != 0).map(|dest| (i, d, dest))
@@ -5952,7 +6044,7 @@ fn job(dest: u64, inputs: u64) -> Option<Job> {
         return Some(job);
     }
     let mut copies = Vec::new();
-    for i in 0..u64::from(count.min(MOST_GEOMETRIES)) {
+    for i in 0..geometries_taken(count) {
         match geometry(at + i * 56, &mut copies) {
             Ok((g, decode, positions, transform, seen)) => {
                 if let Some((source, triangles, swap, ib, indices, header)) = decode {
@@ -6086,9 +6178,18 @@ type Seen = Source;
 #[cfg(not(feature = "diagnostics"))]
 type Seen = ();
 
-/// Geometries of one bottom level the host builds and sizes at most (the rest of a longer
-/// list are not built).
-const MOST_GEOMETRIES: u32 = 1 << 16;
+/// Geometries of one bottom level the host builds and sizes at most: D3D12's own limit
+/// (`D3D12_RAYTRACING_MAX_GEOMETRIES_PER_BOTTOM_LEVEL_ACCELERATION_STRUCTURE`).
+const MOST_GEOMETRIES: u32 = 1 << 24;
+
+/// The geometries taken of a list of `count`: all of them, up to [`MOST_GEOMETRIES`].
+fn geometries_taken(count: u32) -> u64 {
+    let taken = u64::from(count.min(MOST_GEOMETRIES));
+    if count > MOST_GEOMETRIES {
+        left_out(count, taken, "a bottom level names more geometries than D3D12 builds");
+    }
+    taken
+}
 
 /// The 24-byte D3D12 inputs at `at` (type, flags, count, layout, pointer) as the host takes
 /// them: the level, the D3D12 build flags (the title's bits above them dropped), the count, the
@@ -6360,7 +6461,7 @@ pub(crate) fn prebuild(inputs: u64, stream: u64) -> Option<[u64; 3]> {
     let sized = header(inputs).and_then(|h| {
         let mut geometries = Vec::new();
         if !h.top {
-            for i in 0..u64::from(h.count.min(MOST_GEOMETRIES)) {
+            for i in 0..geometries_taken(h.count) {
                 geometries.push(describe(h.descs + i * 56, stand_in)?.desc);
             }
         }
@@ -6939,7 +7040,10 @@ fn record_jobs(
             crate::host::retire(saved_committed);
             for (_, k, _) in &descs {
                 invalidate_post_slots(&jobs[*k].posts);
-                if jobs[*k].top { invalidate_refused_tlas(jobs[*k].dest); }
+                if jobs[*k].top {
+                    invalidate_refused_tlas(jobs[*k].dest);
+                    named::built(jobs[*k].dest);
+                }
             }
             if let Some(scratch) = scratch { l.hold(Box::new(scratch)); }
             if let Some(post) = post { l.hold(Box::new(post)); }
@@ -6961,6 +7065,7 @@ fn record_jobs(
     }
     let mut pending_tokens: Vec<(u64, u64)> = Vec::new();
     for ((dest, resource, gpu, span, holds, build_gen), &top_k) in tops.iter().zip(&top_job_indices) {
+        named::built(*dest);
         if last_tlas_refusal.get(dest).is_none_or(|&rk| top_k > rk)
             && let Some(token) = shown_built(l, *dest, resource, *gpu, span, holds, *build_gen)
         {
@@ -8965,8 +9070,8 @@ fn top_asks() -> std::sync::MutexGuard<'static, BTreeMap<u64, u32>> {
     TOP_ASKS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The top levels' instance arrays by the structure's name, from its first build until the
-/// title gives the memory at that name back ([`arrays_end`]). Taken with no other lock of this
+/// The top levels' instance arrays by the structure's name, from its first build, or the first view
+/// that names it ([`named`]), until the title gives the memory at that name back ([`arrays_end`]). Taken with no other lock of this
 /// module held but the pool's inside it.
 static ARRAYS: Mutex<BTreeMap<u64, Arc<Range>>> = Mutex::new(BTreeMap::new());
 
@@ -8984,6 +9089,7 @@ fn arrays_end(at: u64, len: u64) {
         names.into_iter().filter_map(|n| a.remove(&n)).collect()
     };
     drop(ended);
+    named::ended(at, len);
 }
 
 /// The range of top-level `job`'s instance array: one for the structure's name, at one place
@@ -8998,25 +9104,38 @@ fn arrays_end(at: u64, len: u64) {
 /// (counted): the top level gets no host structure.
 #[inline(never)]
 fn instance_array(job: &Job) -> Option<Arc<Range>> {
-    let len = u64::from(job.count) * 4;
-    if let Some(r) = arrays().get(&job.dest).filter(|r| r.len >= len) {
-        return Some(r.clone());
-    }
-    // (the title's arena entries take a lock of its own: with none of ours held)
-    let given = range_at(job.dest).map_or(0, |r| r.1);
-    let most = top_asks().range(..=given).map(|(_, &count)| count).max().unwrap_or(0);
-    let made = allocate(u64::from(most.max(job.count)) * 4, 0, true);
-    match &made {
-        Some(r) => {
-            if arrays().insert(job.dest, r.clone()).is_some() {
-                POS[X_ARRAYS_MOVED].fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        None => {
-            map().as_mut().and_then(|m| gone(m, job.dest));
-        }
+    let made = array_at(job.dest, job.count);
+    if made.is_none() {
+        map().as_mut().and_then(|m| gone(m, job.dest));
     }
     made
+}
+
+/// [`instance_array`] of the top level named `name`, for a build of `count` instances, or ahead of its first build
+/// (`count` 0, [`named`]): `None` then also where the title asked no size of a top level that fits there.
+fn array_at(name: u64, count: u32) -> Option<Arc<Range>> {
+    let len = u64::from(count) * 4;
+    let standing = |arrays: &BTreeMap<u64, Arc<Range>>| arrays.get(&name).filter(|r| r.len >= len).cloned();
+    if let Some(r) = standing(&arrays()) {
+        return Some(r);
+    }
+    // (the title's arena entries take a lock of its own: with none of ours held)
+    let given = range_at(name).map_or(0, |r| r.1);
+    let most = top_asks().range(..=given).map(|(_, &count)| count).max().unwrap_or(0).max(count);
+    if most == 0 {
+        return None;
+    }
+    let made = allocate(u64::from(most) * 4, 0, true)?;
+    let mut arrays = arrays();
+    // Another thread's ask for the same name may have come between: the array has one place.
+    if let Some(r) = standing(&arrays) {
+        drop(arrays);
+        return Some(r);
+    }
+    if arrays.insert(name, made.clone()).is_some() {
+        POS[X_ARRAYS_MOVED].fetch_add(1, Ordering::Relaxed);
+    }
+    Some(made)
 }
 
 /// Records [`TRIANGLES`] for each bottom level of `writes` (its job in `jobs`, its range):
@@ -11260,11 +11379,13 @@ pub(crate) fn report(frames: f64) {
         }
         let per = |i: usize| n[i] as f64 / frames;
         programs.push(format!(
-            "{hash:016x}: structure views bound to a host top level {:.2}, to the empty one {:.2}, dispatches \
-             dropped before the host side was ready {:.2}, bound with its walks {:.2}; sites with a candidate \
-             body (lanes over these frames): {}",
+            "{hash:016x}: structure views bound to a host top level {:.2}, by the name of one not built yet {:.2}, \
+             to none {:.2} (null views) and {:.2} (no structure memory there), dispatches dropped {:.2}, bound with its \
+             walks {:.2}; sites with a candidate body (lanes over these frames): {}",
             per(P_BOUND_HOST),
-            per(P_BOUND_EMPTY),
+            per(P_BOUND_NAMED),
+            per(P_NULL_VIEW),
+            per(P_NO_MEMORY),
             per(P_DROPPED),
             per(P_WALKS_BOUND),
             if sites.is_empty() { "none".to_owned() } else { sites.join("; ") }
@@ -11274,9 +11395,9 @@ pub(crate) fn report(frames: f64) {
         let per = |i: usize| n[i] as f64 / frames;
         programs.push(format!(
             "{hash}: (a replacement with declared structure views) structure views bound to a host top level \
-             {:.2}, to the empty one {:.2}, dispatches dropped before the host side was ready {:.2}",
+             {:.2}, to none (null views) {:.2}, dispatches dropped {:.2}",
             per(P_BOUND_HOST),
-            per(P_BOUND_EMPTY),
+            per(P_NULL_VIEW),
             per(P_DROPPED),
         ));
     }

@@ -351,8 +351,8 @@ pub(super) enum Rule {
     /// Not `emit`'s own wave-wide form, which starts from the program with its skips left
     /// out: there a wave with no lane in EXEC walks into loops the console never enters with
     /// EXEC empty, and a loop left by a VCC test (`s_cbranch_vccz` back while no lane's compare
-    /// holds) never ends, since no lane's compare can hold. It runs to the iteration limit
-    /// with every group barrier inside it, which is what stood on the card in four runs
+    /// holds) never ends, since no lane's compare can hold. It ran to the iteration limit of
+    /// the time with every group barrier inside it, which is what stood on the card in four runs
     /// (`ptfx_CS_lightAtlas_Sprite`, 0x3898..0x612c, entered with the skip at 0x377c gone).
     WaveWideMade,
     /// A console wave64 compute program on a host of 32-lane waves whose only wave-wide values

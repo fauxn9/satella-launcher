@@ -1,6 +1,6 @@
 use super::settings::{CsBank0, cs_bank0, cs_bank0_override};
 
-/// Whether a lane stopped by the iteration limit ([`loop_limit`]) says so:
+/// Whether a lane stopped by the iteration limit (`LARP_SHADER_LOOP_LIMIT`: no loop has one without it) says so:
 /// with the `diagnostics` feature and `LARP_LOOP_REPORT` set (not `0`),
 /// the back edge that stops it stores the program's hash and the loop
 /// header's console offset into the host's report buffer

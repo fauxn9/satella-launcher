@@ -4,6 +4,35 @@ Satella Launcher est une **version modifiée de LarpMoreBetter 0.9.1**. Ce n'est
 
 Les temps donnés ici viennent d'une RTX 2060 6 Go. « Hors du jeu » veut dire mesuré avec un petit programme d'essai, pas pendant une partie.
 
+## 1.0.1 (dans le code depuis le 28 décembre 2026)
+
+Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui changeaient ce que le jeu dessine ou calcule. Tout est vérifié hors du jeu sur une RTX 2060. Rien n'a été essayé sur une carte AMD ou Intel.
+
+### Objets
+
+- **Plus rien n'est laissé de côté pendant qu'un shader se compile.** LarpMoreBetter 0.9.1 ne dessinait pas les objets dont le shader n'était pas prêt, pendant 3 secondes au plus. Ici, le dessin attend. Le journal compte à part ce qu'un réglage coupe (flou de profondeur, vagues de chaleur) et ce qui manque vraiment, qui doit rester à 0.
+- Les **vagues de chaleur** ont leur propre réglage (`LARP_HEATWAVE`). Elles ne passent plus par `LARP_SKIP_PIPELINES`, qui est vide d'office et ne sert qu'aux essais.
+- Les **shaders réécrits à la main sont coupés d'office** : ceux du jeu tournent, traduits tels quels. Pour les remettre : page Lancement, « Remplacement de shaders » sur Auto.
+
+### Ray tracing
+
+- Une structure prend toutes ses géométries, jusqu'à la limite de DirectX 12 (16 777 216). Avant, celles au-delà de 65 536 n'étaient pas construites.
+- Un appel du jeu construit toutes les structures qu'il demande. Avant, celles au-delà de 4 096 étaient oubliées.
+- Quand une vue demande le plan de la scène avant qu'il soit construit, elle reçoit ce plan-là, à sa vraie adresse, et le voit dès qu'il est fait. Avant, elle recevait un plan vide à la place.
+- Un rayon traverse toutes les surfaces qu'il trouve. Avant, il s'arrêtait après 4 095.
+- Sur AMD et Intel, la protection de LarpMoreBetter reste : le calcul est sauté tant que son plan n'est pas construit.
+
+### Boucles des shaders
+
+- **Plus aucune limite de tours.** Avant, une boucle s'arrêtait à 128, 256 ou 4 096 tours selon le type de shader. Ici, elle finit quand le jeu le dit. `LARP_SHADER_LOOP_LIMIT` ne marche plus que dans les versions de diagnostic.
+- La limite cachait un défaut : sur PC, un groupe de pixels ou de calculs qui n'a plus rien à faire pouvait tourner sans fin dans une boucle que la console lui fait sauter. Il en sort maintenant tout seul, ou n'y entre pas. La méthode vient de [qfv](https://github.com/lewisdoesstuff/qfv), adaptée.
+- Une boucle sur « nombre moins un » ne fait aucun tour quand ce nombre est 0. Le jeu en a toujours au moins un : 0 veut dire que la donnée n'est pas encore arrivée, et la carte tournerait sans fin (33 shaders, surtout les cheveux).
+- Tous les shaders de mon installation (18 917) ont été traduits puis simulés avec des données vides. Quatre peuvent encore tourner sans fin si leur donnée manque, comme ils le feraient sur la console : un reflet d'objectif, le calcul du feu et les deux qui rangent la mémoire des effets.
+
+### Crédits
+
+- Les projets d'avant larp-frontier sont nommés : VIctory, XCL et larp / CNF.
+
 ## 1.0.0 (28 décembre 2026)
 
 ### Le launcher
@@ -87,7 +116,7 @@ Dans `lmb.toml`, sous `[overrides]`, ajouter la ligne voulue :
 | `LARP_CARD_TABLES = "0"` | petites tables dans la carte |
 | `LARP_PTLAS_SAME_LIST = "0"` | plan du ray tracing refait |
 | `LARP_ZERO_STORES = "0"` | remises à zéro par la carte |
-| `LARP_REWRITTEN_SHADERS = "0"` | calculs réécrits |
+| `LARP_REWRITTEN_SHADERS = "0"` | calculs réécrits (déjà coupés d'office depuis la 1.0.1) |
 | `LARP_DSTORAGE_BARRIER_PRIO = "0"` | ordre de lecture des textures |
 | `LARP_STALL_WATCH = "0"` | témoin de blocage |
 | `LARP_MINUTE_REPORT = "0"` | bilan chaque minute |

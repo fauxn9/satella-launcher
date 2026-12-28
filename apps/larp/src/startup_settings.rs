@@ -304,9 +304,6 @@ fn menu_choices_with_probe(
         if !applied_lmb_vars.is_empty() {
             larp_gpu::bug_bundle::note_lmb_vars(applied_lmb_vars);
         }
-        if plan.heatwave_off {
-            larp_gpu::pipeline::set_heatwave_enabled(false);
-        }
         let pacing = std::env::var("LARP_FRAME_PACING").ok();
         if plan.auto_vrr
             && !plan.clears("LARP_FRAME_PACING")

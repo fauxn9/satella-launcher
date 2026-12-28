@@ -735,8 +735,7 @@ fn launcher_prewarm_respects_frontier_precedence() -> Result<()> {
 #[test]
 fn heatwave_precedence() -> Result<()> {
     let dir = tempfile::tempdir()?;
-    let key = "LARP_SKIP_PIPELINES";
-    let trio = "0ae87df57872cddb,a9f81cb27f8acf70,731a39171b568298";
+    let (key, skip) = ("LARP_HEATWAVE", "LARP_SKIP_PIPELINES");
     let l = legacy::load()?;
     let run = |choice: &str, shell: &str, ini: &str| -> Result<Map<String>> {
         let mut o = l.plan.shipped.clone();
@@ -752,20 +751,17 @@ fn heatwave_precedence() -> Result<()> {
     };
     assert_eq!(run("", "", "")?, run("on", "", "")?);
     assert!(!run("", "", "")?.contains_key(key));
-    assert_eq!(run("off", "", "")?[key], trio);
-    assert_eq!(
-        run("off", "", "LARP_SKIP_PIPELINES = 1111222233334444")?[key],
-        format!("1111222233334444,{trio}")
-    );
-    assert_eq!(
-        run(
-            "off",
-            "AAAA222233334444,0AE87DF57872CDDB",
-            "larp_skip_pipelines=aaaa222233334444,BBBB222233334444"
-        )?[key],
-        "aaaa222233334444,0ae87df57872cddb,bbbb222233334444,a9f81cb27f8acf70,731a39171b568298"
-    );
-    assert!(!run("off", trio, "LARP_SKIP_PIPELINES =")?.contains_key(key));
+    // The setting has its own switch and leaves the diagnostic list alone, empty or filled by the user.
+    let off = run("off", "", "")?;
+    assert_eq!(off[key], "0");
+    assert!(!off.contains_key(skip));
+    let listed = run("off", "", "LARP_SKIP_PIPELINES = 1111222233334444")?;
+    assert_eq!((listed[key].as_str(), listed[skip].as_str()), ("0", "1111222233334444"));
+    // The shell wins over the setting, env.ini over both, and an empty line there leaves the variable unset.
+    assert_eq!(run("off", "1", "")?[key], "1");
+    assert_eq!(run("on", "0", "")?[key], "0");
+    assert_eq!(run("off", "0", "LARP_HEATWAVE = 1")?[key], "1");
+    assert!(!run("off", "0", "LARP_HEATWAVE =")?.contains_key(key));
     Ok(())
 }
 

@@ -25,7 +25,7 @@ LarpMoreBetter est notre base. Par-dessus, on a retravaillé le moteur là où i
 - **Cinématiques et foules** : les visages et les corps des personnages restent dans la mémoire de la carte graphique. Avant, elle relisait toutes leurs données dans la RAM du PC à chaque image. Cette étape va 14 à 20 fois plus vite.
 - **Gros blocages** : le chargement se réveille dès que le jeu attend une texture. Avant, tout pouvait se figer de 0,5 à 2 secondes.
 - **Sable, boue et herbe** : le jeu relit les traces au sol sans arrêter le reste. Avant, il attendait à chaque image que la carte graphique ait fini tout son travail.
-- **Lumière** : trois gros calculs réécrits à la main, qui prennent 32 à 42 % de temps en moins.
+- **Lumière** : trois gros calculs réécrits à la main, qui prennent 32 à 42 % de temps en moins. Dès la 1.0.1, ils sont coupés d'office : pour les activer, mets « Remplacement de shaders » sur Auto dans la page Lancement.
 - **Ray tracing** : le plan de la scène est refait quand les objets changent, au lieu d'être rafistolé. Un plan rafistolé pouvait rendre les rayons jusqu'à 10 fois plus lents.
 - **Textures et décor** : ils arrivent à côté du dessin, et la carte graphique ne s'arrête plus pour les attendre.
 - **Génération d'images FSR** : la recherche des mouvements est réécrite et prend un tiers de temps en moins. La voiture ne bave plus sur la route.
@@ -36,6 +36,7 @@ LarpMoreBetter est notre base. Par-dessus, on a retravaillé le moteur là où i
 - **Textures floues** : la réserve de textures grandit tant que ton PC a de la place, et les textures redeviennent nettes plus tôt.
 - **Objets lointains qui clignotent sur NVIDIA** : le pilote peut mélanger les données de deux objets, on l'en empêche. Cette correction est toute neuve : dis-nous si tu en vois encore.
 - **Ta voiture** garde des textures nettes, stickers compris.
+- **Rien n'est sauté** (dès la 1.0.1) : un objet n'est plus laissé de côté pendant que son shader se compile, les calculs du jeu vont jusqu'au bout, et le ray tracing prend toute la scène.
 
 ### Le launcher
 
@@ -105,6 +106,6 @@ Les textes français du launcher sont dans [`launcher/locales/fr.tsv`](launcher/
 
 ## Licence et crédits
 
-Tout le code est sous [GPL-3.0-or-later](LICENSE), comme LarpMoreBetter et larp-frontier dont il vient. La source complète de chaque version est dans ce dépôt, au tag du même nom. Les auteurs sont dans [CREDITS.md](CREDITS.md), et les bibliothèques livrées telles quelles (Microsoft, NVIDIA, AMD, Intel, SDL) dans [THIRD-PARTY.txt](packaging/frontier-launcher/THIRD-PARTY.txt).
+Tout le code est sous [GPL-3.0-or-later](LICENSE), comme LarpMoreBetter et larp-frontier dont il vient. Plus loin encore, la base vient de VIctory (Marvisak), de XCL (ivall), et de larp / CNF (roystonfernz21, larpcity/larp). La source complète de chaque version est dans ce dépôt, au tag du même nom. Les auteurs sont dans [CREDITS.md](CREDITS.md), et les bibliothèques livrées telles quelles (Microsoft, NVIDIA, AMD, Intel, SDL) dans [THIRD-PARTY.txt](packaging/frontier-launcher/THIRD-PARTY.txt).
 
 L'image animée du fond n'est pas sous cette licence : elle appartient à son auteur.

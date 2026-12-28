@@ -1,11 +1,16 @@
 //! Our own compiled shaders in place of the translator's output, chosen by
 //! the title program's hash (the binding contract: `shaders/replace/README.md`).
 //!
-//! The folder ([`folder`]) is `LARP_SHADER_REPLACE=<folder>` when that is
-//! set, else the first that exists of `shader-replace` in the executable's
-//! folder (a distribution's layout), then the build tree's
-//! `target\shader-replace`, where the build compiles the replacements
-//! ([`candidates`] lists them).
+//! Nothing is replaced unless `LARP_SHADER_REPLACE` asks for it
+//! ([`asked_for`]): by default every shader is the translation of the
+//! title's own program. (Local change; LarpMoreBetter 0.9.1 looks for
+//! replacements when the variable is unset.)
+//!
+//! The folder ([`folder`]) is `LARP_SHADER_REPLACE=<folder>` when it names
+//! one; with `1`, `on`, `true` or `auto`, the first that exists of
+//! `shader-replace` in the executable's folder (a distribution's layout),
+//! then the build tree's `target\shader-replace`, where the build compiles
+//! the replacements ([`candidates`] lists them).
 //! `larp run` and `translate` stop at their start, with the folders
 //! they looked for, when none is found or it cannot be read ([`open`]):
 //! the programs the layer runs are those with their replacements.
@@ -340,7 +345,7 @@ pub fn open() -> Result<(), String> {
     FOLDER
         .get_or_init(|| {
             let _ = sig_guard_enabled();
-            let off = switched_off();
+            let off = !asked_for();
             let mut files = if off {
                 HashMap::new()
             } else {
@@ -349,16 +354,16 @@ pub fn open() -> Result<(), String> {
                     None => HashMap::new(),
                 }
             };
-            let inserted = install_embedded_into(&mut files, gi_steady::enabled(off))?;
+            let inserted = install_embedded_into(&mut files, gi_steady::enabled(switched_off()))?;
             if off {
                 if files.is_empty() {
                     tracing::info!(
-                        "shader replacements: off (LARP_SHADER_REPLACE=0), every shader is the translation's"
+                        "shader replacements: off (the default, LARP_SHADER_REPLACE=auto asks for them), every shader is the translation's"
                     );
                 } else {
                     tracing::info!(
                         embedded = files.len(),
-                        "shader replacements: folder off (LARP_SHADER_REPLACE=0); embedded steady temporal GI explicitly enabled"
+                        "shader replacements: folder off; embedded steady temporal GI explicitly enabled"
                     );
                 }
             } else if inserted {
@@ -461,9 +466,20 @@ fn install_embedded_into(
     Ok(true)
 }
 
-/// Disable replacements unless the embedded steady resolve is explicitly enabled.
+/// Whether `LARP_SHADER_REPLACE` says no in so many words: nothing is replaced then, whatever else is asked for but
+/// the embedded steady resolve by its `1`.
 pub(crate) fn switched_off() -> bool {
     std::env::var("LARP_SHADER_REPLACE").is_ok_and(|v| off_value(&v))
+}
+
+/// Whether replacements are asked for: `LARP_SHADER_REPLACE` names a folder or says `1`, `on`, `true` or `auto`.
+/// Unset, blank or an off value, every shader is the translation's.
+pub(crate) fn asked_for() -> bool {
+    asks(std::env::var_os("LARP_SHADER_REPLACE").as_deref())
+}
+
+fn asks(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_some_and(|value| value.to_str().is_none_or(|text| !text.trim().is_empty() && !off_value(text)))
 }
 
 /// Whether a `LARP_SHADER_REPLACE` value is an off value: `0`, `off` or
@@ -477,8 +493,7 @@ fn off_value(value: &str) -> bool {
 /// The folder a `LARP_SHADER_REPLACE` value names, the spaces around it
 /// left out: a cmd line's `set X=<folder> && ...` keeps the one before
 /// `&&`, no Windows name ends in a space, and the folder with it could not
-/// be read, which stopped `larp run` at the start. Spaces alone name none
-/// (the default folders are looked for, as when it is unset).
+/// be read, which stopped `larp run` at the start. Spaces alone name none.
 fn named_folder(value: &std::ffi::OsStr) -> Option<PathBuf> {
     match value.to_str() {
         Some(text) => Some(text.trim()).filter(|t| !t.is_empty() && !switch_value(t)).map(PathBuf::from),
@@ -508,7 +523,7 @@ pub(crate) fn identity() -> [u8; 32] {
             hash.update(stage.as_bytes());
             file_identity(&mut hash, Some(file));
         }
-        if !switched_off()
+        if asked_for()
             && let Ok(Some(dir)) = folder()
         {
             listing_identity(&mut hash, &dir, &dir);
@@ -573,9 +588,8 @@ pub(super) fn missing_wide_variants() -> usize {
         .map_or(0, |files| files.values().filter(|file| file.wide.is_none()).count())
 }
 
-/// The replacements' folder: `LARP_SHADER_REPLACE` when set (and not
-/// [`switched_off`]), else the
-/// first that exists of [`candidates`].
+/// The replacements' folder where they are [`asked_for`]: the one
+/// `LARP_SHADER_REPLACE` names, else the first that exists of [`candidates`].
 fn folder() -> Result<Option<PathBuf>, String> {
     if let Some(dir) = std::env::var_os("LARP_SHADER_REPLACE").as_deref().and_then(named_folder) {
         return Ok(Some(dir));
@@ -2223,7 +2237,7 @@ mod identity_tests {
 
 #[cfg(test)]
 mod env_tests {
-    use super::{named_folder, off_value};
+    use super::{asks, named_folder, off_value};
     use std::ffi::OsStr;
     use std::path::PathBuf;
 
@@ -2243,8 +2257,18 @@ mod env_tests {
         // before `&&`; Windows names never end in a space.
         assert_eq!(named_folder(OsStr::new(r"D:\larp\shader-replace ")), Some(PathBuf::from(r"D:\larp\shader-replace")));
         assert_eq!(named_folder(OsStr::new(r"D:\larp\shader-replace")), Some(PathBuf::from(r"D:\larp\shader-replace")));
-        // Only spaces: as if unset, the default folders are looked for.
         assert_eq!(named_folder(OsStr::new("  ")), None);
+    }
+
+    #[test]
+    fn nothing_is_replaced_unless_it_is_asked_for() {
+        assert!(!asks(None), "unset: every shader is the translation's");
+        for v in ["", "  ", "0", "off", "OFF", "none", " None "] {
+            assert!(!asks(Some(OsStr::new(v))), "{v:?}");
+        }
+        for v in ["1", "on", "true", "auto", " Auto ", r"D:\larp\shader-replace"] {
+            assert!(asks(Some(OsStr::new(v))), "{v:?}");
+        }
     }
 
     #[test]
@@ -3163,7 +3187,7 @@ pub(crate) fn lookup_replace_file(hash: &str, stage: &str, native_pipeline: bool
 }
 
 pub(crate) fn snapshot() -> ShaderReplaceSnapshot {
-    let off = switched_off();
+    let off = !asked_for();
     let dir_exists = !off && folder().ok().flatten().is_some_and(|d| d.is_dir());
     let mut loaded = Vec::new();
     let identity_hex = if let Some(Ok(map)) = FOLDER.get() {

@@ -57,7 +57,7 @@ Download and extract the `larp-more-better-v0.6.0-universal.zip` release asset. 
 - **Stutters / frame drops in new areas:**
   - Keep the runtime and `cache-v06\` on an SSD. The shader and pipeline packs are `shaders.data`, `shaders.index`, `blobs.data` and `blobs.index`. Leave older `cache-w5-experimental\` data behind when upgrading.
   - Under **Performance → Memory mode** in the desktop launcher, **Auto** uses full prewarming and tiers memory use. **Low RAM** warms essential pipelines and trims caches when system RAM is tight.
-  - To test `LARP_PIPELINE_WAIT_MS=8` or `LARP_KEPT_MIPS_MB=512`, add the variable to `env.ini` and restart.
+  - To test `LARP_KEPT_MIPS_MB=512`, add the variable to `env.ini` and restart. `LARP_PIPELINE_WAIT_MS=8` shortens the hitches of a first visit by leaving out the objects whose shaders are still being compiled: they are missing for some frames, so it is off by default.
 
 ---
 

@@ -1,6 +1,8 @@
 # Crédits
 
-Satella Launcher est une version modifiée de [LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) 0.9.1. Presque tout le travail est le leur, et celui de [larp-frontier](https://git.gtahub.st/cuddlyblanket/larp-frontier) (CuddlyBlanket), dont LarpMoreBetter part. Leur page de crédits est gardée telle quelle plus bas.
+Satella Launcher est une version modifiée de [LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) 0.9.1. Presque tout le travail est le leur, et celui de [larp-frontier](https://git.gtahub.st/cuddlyblanket/larp-frontier) (CuddlyBlanket), dont LarpMoreBetter part. Leur page de crédits est gardée telle quelle plus bas, avec nos ajouts signalés.
+
+Encore avant larp-frontier, la base vient de VIctory (Marvisak), de XCL (ivall), et de larp / CNF (roystonfernz21, larpcity/larp). Merci à eux aussi.
 
 Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf mention contraire :
 
@@ -9,6 +11,7 @@ Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf
 | Densité de la foule et du trafic, fenêtres lointaines la nuit, ordre de lecture des textures | skuza-oss/vodka |
 | Un seul arrêt de la carte pour toutes les fenêtres | recompdev/tequila |
 | Cinq calculs réécrits | InternalEXE/coroq 1.5.1, adaptés |
+| Boucles des shaders sans limite de tours (`structure/stragglers.rs`, `ir/idle_loops.rs`) | [lewisdoesstuff/qfv](https://github.com/lewisdoesstuff/qfv), adapté |
 | Un cadrage par fil d'éclairage | bugs trouvés par skuza-oss/vodka (3051 et 5123), corrigés aussi par recompdev/tequila et DKSus17/Suspect 2.3.0 |
 | Génération d'images FSR | sazory28/vodka-nomesh-lowspec et cgz12345/vodka-legacy, sur les sources d'AMD FidelityFX SDK 2.4.0 (licence MIT, en tête de chaque fichier) |
 | Garde des constantes sur NVIDIA | LarpMoreBetter 0.8.0 : PoPoGH (constat) et alfredhermesthethird |
@@ -22,6 +25,8 @@ L'image animée du fond appartient à son auteur (signature « SENJOUGAHARA » d
 ## Upstream foundation
 
 This project is a branch from [larp-frontier](https://git.gtahub.st/cuddlyblanket/larp-frontier) from CuddlyBlanket on Forgejo (not on github, but it is GPL-3.0-or-later). It is specifically on the 0.6 branch and is trying to be compatible with the 0.6 launcher specifically from larp-frontier (`3355eda`). It includes the Xbox Series GDK loader, some host modules, a d3d12 translation layer and a shader compiler.
+
+Earlier base lineage, inherited underneath larp-frontier: VIctory (Marvisak), XCL (ivall), and larp / CNF (roystonfernz21, larpcity/larp). (Added by Satella Launcher, not in LarpMoreBetter's releases.)
 
 ## Release chain from `larp-frontier` (`3355eda`) to `v0.6.3`
 

@@ -27,7 +27,8 @@ const TITLE_OWNS_AN_UNSET_GAMMA: &[&str] = &[
     "display.gamma left out: f10 Gamma",
     "display.gamma left out: game gamma",
 ];
-const PINNED_LAW2: &[&str] = &[];
+/// (`on` is another word for `auto`.)
+const PINNED_LAW2: &[&str] = &["graphics.shader_replace: auto and on have the same effect"];
 const PINNED_F10_DISPLAY: &[&str] = &[];
 const PINNED_F10_SAVES: &[&str] = &[];
 const PINNED_UNOFFERED: &[&str] = &[];

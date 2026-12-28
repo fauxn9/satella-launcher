@@ -3596,6 +3596,8 @@ pub(crate) struct HostList {
     rt_read: std::sync::atomic::AtomicBool,
     rt_write: std::sync::atomic::AtomicBool,
     rt_write_epoch: std::sync::atomic::AtomicU64,
+    /// The top levels its views name that no build was recorded for (`crate::rt::named`).
+    named_tops: Mutex<Vec<std::sync::Arc<crate::rt::named::Top>>>,
     root_data_writes: Mutex<Vec<(u64, u64)>>,
     root_data_log: std::sync::atomic::AtomicU64,
     root_data_len: std::sync::atomic::AtomicU64,
@@ -12108,6 +12110,7 @@ impl Host {
                 rt_read: std::sync::atomic::AtomicBool::new(false),
                 rt_write: std::sync::atomic::AtomicBool::new(false),
                 rt_write_epoch: std::sync::atomic::AtomicU64::new(0),
+                named_tops: Mutex::default(),
                 root_data_writes: Mutex::default(),
                 root_data_log: std::sync::atomic::AtomicU64::new(HostList::next_root_data_log()),
                 root_data_len: std::sync::atomic::AtomicU64::new(0),
@@ -16857,6 +16860,8 @@ impl Host {
         let mut t4_packets = Vec::new();
         let mut uber_card_writes = Vec::new();
         let mut direct_pre_brackets = Vec::new();
+        // First of all, where a list traces a top level that nothing was built at yet.
+        let tops_written = self.record_named_tops(runs, queue, this_submission, &mut lists);
         self.prepare_submission_lists(
             runs, stages, &mut batch, &mut settled, this_submission, queue, own, late,
             &mut lists, &mut noted, &mut firsts, &mut ends, &mut groups_of, &mut budget_primes,
@@ -16933,7 +16938,7 @@ impl Host {
             false
         };
         let compute_floor = if late && queue == crate::queues::GRAPHICS
-            && !own && compaction.is_none()
+            && !own && compaction.is_none() && !tops_written
         {
             self.live_flight_floor(crate::queues::COMPUTE, floor)
         } else {
@@ -16947,9 +16952,9 @@ impl Host {
         // submission lock: the next on `queue` is this submission's first.)
         let touch = if late {
             let from = submitted[queue];
-            if own || compaction.is_some() || compute_floor.is_some() {
+            if own || compaction.is_some() || tops_written || compute_floor.is_some() {
                 let mut t = Box::new(Touch::of(runs, card.as_ref(), &noted, from));
-                t.rt_write |= compaction.is_some();
+                t.rt_write |= compaction.is_some() || tops_written;
                 if queue == crate::queues::GRAPHICS {
                     self.graphics_lists(&t, floor);
                 } else {
@@ -17724,6 +17729,46 @@ impl Host {
         // graphics queue ahead of them.
         crate::sparse::send(self);
         crate::poolheap::send(self);
+    }
+
+    /// Ahead of the lists `runs` of a submission: one of ours with the top levels they trace where nothing stands yet
+    /// (`crate::rt::named`). Whether there is one.
+    fn record_named_tops(
+        &self, runs: &[&HostList], queue: usize, this_submission: u64, lists: &mut Vec<Option<ID3D12CommandList>>,
+    ) -> bool {
+        let mut named = Vec::new();
+        for run in runs.iter().filter(|run| run.rt_read.load(Ordering::Relaxed)) {
+            named.extend(run.named_tops.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned());
+        }
+        if named.is_empty() {
+            return false;
+        }
+        let tops = crate::rt::named::before(named);
+        if tops.is_empty() {
+            return false;
+        }
+        let kind = if queue == crate::queues::COMPUTE {
+            crate::queues::compute_allocator_kind()
+        } else {
+            crate::allocators::DIRECT
+        };
+        let recorded = self.small_list_kind(kind).and_then(|(lease, list)| {
+            crate::cardzones::layer(&list, false, "layer: top levels named before their first build");
+            let written = crate::rt::named::write(&tops, &list).is_ok();
+            if written {
+                crate::cardzones::layer_close(&list);
+            }
+            // SAFETY: an open list of ours; closed also where nothing was recorded, as a list kept is.
+            let closed = unsafe { list.Close() }.is_ok();
+            let out = if written && closed { list.cast().ok() } else { None };
+            keep_small_kind(kind, this_submission, (lease, list), Vec::new());
+            out
+        });
+        let Some(list) = recorded else {
+            fail(format_args!("no command list for a top level that rays are traced over before its first build"));
+        };
+        lists.push(Some(list));
+        true
     }
 
     #[inline(never)]
@@ -19281,6 +19326,7 @@ impl HostList {
         self.card_reads.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.rt_read.store(false, Ordering::Relaxed);
         self.rt_write.store(false, Ordering::Relaxed);
+        self.named_tops.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.forget_root_data_writes();
         self.repeat.store(0, Ordering::Relaxed);
         self.hudless.forget();
@@ -19297,6 +19343,14 @@ impl HostList {
     pub(crate) fn note_rt_read(&self) {
         self.rt_read.store(true, Ordering::Relaxed);
         self.dirty.store(true, Ordering::Relaxed);
+    }
+
+    /// Notes a top level the list traces by name ahead of its first build.
+    pub(crate) fn names_top(&self, top: std::sync::Arc<crate::rt::named::Top>) {
+        let mut named = self.named_tops.lock().unwrap_or_else(|e| e.into_inner());
+        if !named.iter().any(|t| std::sync::Arc::ptr_eq(t, &top)) {
+            named.push(top);
+        }
     }
 
     #[cfg(test)]
@@ -24206,6 +24260,7 @@ impl Meter {
             COPY_BACK[i].swap(0, Ordering::Relaxed) as f64 / [1e3, 1e6][i] / frames
         });
         let dropped = crate::draw::take_dropped() as f64 / frames;
+        let left_out = crate::draw::take_left_out() as f64 / frames;
         self.plots.taken(&TAKEN_EACH_SECOND);
         let indirect = crate::list::take_indirect() as f64 / frames;
         if let Some(summary) = crate::list::indirect_drops::take_summary() {
@@ -24324,6 +24379,7 @@ impl Meter {
                 back_mb,
                 draws,
                 dropped,
+                left_out,
                 indirect,
                 busy,
                 picked,
@@ -30176,6 +30232,7 @@ struct MeterReport {
     back_mb: f64,
     draws: f64,
     dropped: f64,
+    left_out: f64,
     indirect: f64,
     busy: Option<f64>,
     picked: f64,
@@ -30330,6 +30387,13 @@ impl MeterReport {
             making = crate::pipeline::making(),
             busy = busy_text(self.busy),
         );
+        if self.left_out != 0.0 {
+            tracing::info!(
+                "  effects turned off in the settings (depth of field, heat haze, skipped pipelines): {:.1} draws and \
+                 dispatches left out per frame, not counted as dropped",
+                self.left_out
+            );
+        }
         if aborted.load(Ordering::SeqCst) {
             return;
         }

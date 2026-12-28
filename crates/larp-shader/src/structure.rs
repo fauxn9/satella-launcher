@@ -27,6 +27,15 @@
 use crate::det::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
+mod stragglers;
+
+#[cfg(test)]
+thread_local! {
+    /// How many ways out of loops the last [`Structured`] made on this thread lets lanes outside EXEC go by
+    /// (`stragglers`).
+    pub(crate) static LEFT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 use crate::ShaderError;
 use crate::gfx10::{Fields, NULL, Operand};
 use crate::ir::{EXEC, Exit, Inst, Program, Reg, VCC, Value};
@@ -1226,6 +1235,14 @@ pub struct Structured {
     /// in EXEC at the branch: after the region a wave the console took past it would have
     /// lanes it does not have on the console.
     pub leaks: HashSet<usize>,
+    /// Loops (by header) a lane that comes there outside EXEC may never leave: nothing that ends them does so for
+    /// it, nor can be told to (`stragglers`).
+    pub stuck: Vec<usize>,
+    /// Loops such a lane leaves along with a wave that has a lane in EXEC, by a branch of [`Self::wide`] or a test of
+    /// what a lane's register holds: a wave without one never does. The console's skips keep those out.
+    pub needs_a_lane: Vec<usize>,
+    /// Whether a wave with no lane in EXEC may come to any block ([`structure_stripped`]).
+    empty: bool,
     joins: Joins,
 }
 
@@ -1242,6 +1259,12 @@ impl Joins {
 }
 
 impl Structured {
+    /// How many loops a lane, or a wave without one in EXEC that may come there, may never leave: what a form of the
+    /// program that sends lanes to more code than the console does must not have more of.
+    pub(crate) fn traps(&self) -> usize {
+        self.stuck.len() + if self.empty { self.needs_a_lane.len() } else { 0 }
+    }
+
     fn same_lanes(&self, other: &Structured) -> bool {
         let mut pairs = Paired::default();
         let mut alike = |a: Bool, b: Bool| pairs.alike(&self.bools, a, &other.bools, b);
@@ -1313,6 +1336,14 @@ pub fn structure(program: &Program) -> Result<Structured, ShaderError> {
     structure_wide(program, &HashSet::default())
 }
 
+/// [`structure`] of a program without some of its skips (`ir::without_skips`): a wave none of whose lanes is in EXEC
+/// may come to any block, unless the program keeps the marks of the branches it leaves out (`ir::gone_on`), which take
+/// such a wave out of every loop behind them. What a loop waits for may then never come (`stragglers`).
+pub(crate) fn structure_stripped(program: &Program) -> Result<Structured, ShaderError> {
+    let _zone = larp_tracy::zone!("shader: structurise");
+    Lanes::over(program, &HashSet::default(), true)?.settle()
+}
+
 /// [`structure`], with the branches that close the blocks of `wide` kept as the console has
 /// them: one decision for the whole wave (`s_cbranch_execz` and `vccz`: taken when no lane's
 /// bit is set; `execnz` and `vccnz`: when some lane's is; SCC of a mask operation likewise,
@@ -1323,7 +1354,7 @@ pub fn structure(program: &Program) -> Result<Structured, ShaderError> {
 /// inside the branch.
 pub fn structure_wide(program: &Program, wide: &HashSet<usize>) -> Result<Structured, ShaderError> {
     let _zone = larp_tracy::zone!("shader: structurise");
-    Lanes::over(program, wide)?.settle()
+    Lanes::over(program, wide, false)?.settle()
 }
 
 /// Structures the original walks for the RT site proof, with capacity sized for the
@@ -1342,9 +1373,10 @@ pub(crate) fn structure_wide_tests(
     program: &Program,
     wide: &HashSet<usize>,
     tests: &HashSet<usize>,
+    stripped: bool,
 ) -> Result<Structured, ShaderError> {
     let _zone = larp_tracy::zone!("shader: structurise");
-    let mut lanes = Lanes::over(program, wide)?;
+    let mut lanes = Lanes::over(program, wide, stripped)?;
     lanes.tests.clone_from(tests);
     lanes.settle()
 }
@@ -1354,34 +1386,36 @@ pub(crate) fn structure_wide_after(
     wide: &HashSet<usize>,
     earlier: &Joins,
 ) -> Result<Structured, ShaderError> {
-    structure_wide_reusing(program, wide, earlier, None)
+    structure_wide_reusing(program, wide, earlier, None, false)
 }
 
 pub(crate) fn structure_reusing(program: &Program, table: Bools) -> Result<Structured, ShaderError> {
-    structure_wide_reusing(program, &HashSet::default(), &Joins::default(), Some(table))
+    structure_wide_reusing(program, &HashSet::default(), &Joins::default(), Some(table), false)
 }
 
+/// `stripped`: of a program without some of its skips, as [`structure_stripped`] takes it.
 pub(crate) fn structure_wide_reusing(
     program: &Program,
     wide: &HashSet<usize>,
     earlier: &Joins,
     table: Option<Bools>,
+    stripped: bool,
 ) -> Result<Structured, ShaderError> {
     let _zone = larp_tracy::zone!("shader: structurise");
     let mut seeded = None;
     if let Some(table) = table {
-        let mut lanes = Lanes::over(program, wide)?;
+        let mut lanes = Lanes::over(program, wide, stripped)?;
         lanes.b = table.recycled();
         seeded = lanes.settled_from(earlier);
     }
     if seeded.is_none() && !earlier.is_empty() {
-        seeded = Lanes::over(program, wide)?.settled_from(earlier);
+        seeded = Lanes::over(program, wide, stripped)?.settled_from(earlier);
     }
     let Some(seeded) = seeded else {
-        return Lanes::over(program, wide)?.settle();
+        return Lanes::over(program, wide, stripped)?.settle();
     };
     if checking_seeds() {
-        let plain = Lanes::over(program, wide)?.settle()?;
+        let plain = Lanes::over(program, wide, stripped)?.settle()?;
         assert!(
             plain.joins.unresolved == seeded.joins.unresolved && plain.joins.derived == seeded.joins.derived,
             "joins settled otherwise from an earlier structure"
@@ -1458,6 +1492,10 @@ struct Lanes<'a> {
     quad_sources: HashSet<Value>,
     /// For branches: SCC of a kill ([`Atom::QuadLive`]), in place of [`Self::scc_lane`]'s.
     scc_quad: Map<Value, Bool>,
+    /// Branches out of loops that let lanes outside EXEC out (`stragglers`), carried across resets.
+    leave: Map<usize, Vec<stragglers::Leave>>,
+    /// Whether a wave with no lane in EXEC may come to any block ([`structure_stripped`]).
+    empty: bool,
 }
 
 /// A mask join taken as `value` in every lane that reaches `block`: each
@@ -1543,11 +1581,15 @@ impl<'a> Lanes<'a> {
             left: vec![None; blocks.len()],
             quad_sources: if LIVE_QUADS.get() { live_quad_sources(p) } else { HashSet::default() },
             scc_quad: Map::default(),
+            leave: Map::default(),
+            empty: false,
         })
     }
 
-    fn over(p: &'a Program, wide: &HashSet<usize>) -> Result<Self, ShaderError> {
+    /// `stripped`: a wave with no lane in EXEC may come to any block ([`structure_stripped`]).
+    fn over(p: &'a Program, wide: &HashSet<usize>, stripped: bool) -> Result<Self, ShaderError> {
         let mut l = Lanes::new(p)?;
+        l.empty = stripped && !crate::ir::gone_on();
         l.wide = wide.clone();
         for &b in wide {
             if let Some(slot) = l.wide_bits.get_mut(b) {
@@ -1566,7 +1608,16 @@ impl<'a> Lanes<'a> {
                 return Err(TOO_LARGE);
             }
             if wrong.is_empty() && new_derived.is_empty() {
-                return self.finish(&execs, &cond);
+                let found = self.stragglers(&cond);
+                if self.b.overflow {
+                    return Err(TOO_LARGE);
+                }
+                if found.leave.is_empty() {
+                    return self.finish(&execs, &cond, found);
+                }
+                for (b, how) in found.leave {
+                    self.leave.entry(b).or_default().push(how);
+                }
             }
             self.unresolved.extend(wrong);
             self.derived_phis.extend(new_derived);
@@ -1583,7 +1634,12 @@ impl<'a> Lanes<'a> {
         if self.b.overflow || self.b.reordered || !wrong.is_empty() || !new_derived.is_empty() {
             return None;
         }
-        self.finish(&execs, &cond).ok().filter(|st| !st.bools.reordered)
+        // (a program whose loops let lanes out is settled from the start, `settle`)
+        let found = self.stragglers(&cond);
+        if self.b.overflow || self.b.reordered || !found.leave.is_empty() {
+            return None;
+        }
+        self.finish(&execs, &cond, found).ok().filter(|st| !st.bools.reordered)
     }
 
     fn reset(&mut self) {
@@ -1653,7 +1709,8 @@ impl<'a> Lanes<'a> {
             if let Exit::Branch { .. } = p.blocks[b].exit
                 && let Some(last) = p.blocks[b].insts.last()
             {
-                self.when[b] = Some(self.branch(b, last));
+                let when = self.branch(b, last);
+                self.when[b] = Some(self.let_out(b, last, when));
                 self.wave_any[b] = self.wave_kind(last);
             }
             // A branch a stripped form left out: the block only goes on, and the lane's
@@ -1742,7 +1799,10 @@ impl<'a> Lanes<'a> {
         mut self,
         execs: &[Vec<Option<Bool>>],
         cond: &[Bool],
+        found: stragglers::Found,
     ) -> Result<Structured, ShaderError> {
+        #[cfg(test)]
+        LEFT.set(self.leave.values().map(Vec::len).sum());
         let phi_joins = std::mem::take(&mut self.phi_joins);
         let mut phi_masks = HashMap::with_capacity_and_hasher(phi_joins.len(), Default::default());
         // (per joined mask: its block, and what each edge brings where the edge is taken;
@@ -1939,6 +1999,9 @@ impl<'a> Lanes<'a> {
             left,
             revived,
             leaks,
+            empty: self.empty,
+            stuck: found.stuck,
+            needs_a_lane: found.needs_a_lane,
             bools: self.b,
             exits,
             guards,

@@ -1800,7 +1800,14 @@ fn skipped_shader_hashes() -> &'static [String] {
     static HASHES: OnceLock<Vec<String>> = OnceLock::new();
     HASHES.get_or_init(|| {
         let value = std::env::var("LARP_SKIP_PIPELINES").unwrap_or_default();
-        parse_skip_hashes(&value)
+        let hashes = parse_skip_hashes(&value);
+        if !hashes.is_empty() {
+            tracing::warn!(
+                count = hashes.len(),
+                "LARP_SKIP_PIPELINES: what these programs draw is LEFT OUT, as asked (a diagnostic list, empty by default)"
+            );
+        }
+        hashes
     })
 }
 
@@ -1841,16 +1848,34 @@ const HEATWAVE_HASHES: [&str; 3] = [
 ];
 
 static HEATWAVE_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+static HEATWAVE_INIT: std::sync::Once = std::sync::Once::new();
 
+/// Reads `LARP_HEATWAVE`, once: the haze is drawn unless it says `0`, `off`, `false` or `no`. The setting has its own
+/// switch, as depth of field has `LARP_DOF`: it never goes through `LARP_SKIP_PIPELINES`, a diagnostic list that is
+/// empty unless the user fills it. (Local change; LarpMoreBetter 0.9.1 puts the setting on that list.)
+fn heatwave_init() {
+    HEATWAVE_INIT.call_once(|| {
+        let on = crate::perf_flags::flag_on_default_on(std::env::var("LARP_HEATWAVE").ok().as_deref());
+        HEATWAVE_ENABLED.store(on, std::sync::atomic::Ordering::Release);
+        if !on {
+            tracing::info!("heat haze: disabled at startup (LARP_HEATWAVE=0)");
+        }
+    });
+}
+
+/// Turns the haze on or off live (the F10 menu).
 pub fn set_heatwave_enabled(enabled: bool) {
+    heatwave_init();
     HEATWAVE_ENABLED.store(enabled, std::sync::atomic::Ordering::Release);
 }
 
+/// Whether the user's own diagnostic list names the haze's programs: the menu then shows it off, as it is.
 pub fn heatwave_pinned_off() -> bool {
     skipped_shader_hashes().iter().any(|hash| HEATWAVE_HASHES.contains(&hash.as_str()))
 }
 
 pub fn heatwave_enabled() -> bool {
+    heatwave_init();
     HEATWAVE_ENABLED.load(std::sync::atomic::Ordering::Acquire)
 }
 

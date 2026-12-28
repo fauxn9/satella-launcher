@@ -632,10 +632,23 @@ pub(crate) fn chargraph_near() -> bool {
 }
 
 /// Five of the title's computes run as we wrote them again, not as they are translated
-/// ([`crate::shader_replace::native`]; `LARP_REWRITTEN_SHADERS`, default ON).
+/// ([`crate::shader_replace::native`]; `LARP_REWRITTEN_SHADERS`): off by default, and where it is unset on with the other
+/// replacements (`LARP_SHADER_REPLACE`).
 pub(crate) fn rewritten_shaders() -> bool {
+    #[cfg(test)]
+    if let Some(on) = forced_flag(REWRITTEN_SHADERS) {
+        return on;
+    }
     static ON: OnceLock<bool> = OnceLock::new();
-    env_bool_default_on(&ON, REWRITTEN_SHADERS, "light and sort programs written again for the PC's card")
+    *ON.get_or_init(|| {
+        let own = std::env::var(REWRITTEN_SHADERS).ok();
+        let on = flag_on_with_default(own.as_deref(), crate::shader_replace::asked_for());
+        tracing::info!(
+            on,
+            "perf: light and sort programs written again for the PC's card ({REWRITTEN_SHADERS}, by default as LARP_SHADER_REPLACE, which is off)"
+        );
+        on
+    })
 }
 
 /// Once a minute, where the frames spent their time ([`crate::minute`];
@@ -1348,7 +1361,7 @@ pub(crate) fn snapshot() -> Vec<PerfFlagEntry> {
         PerfFlagEntry { name: MAPS_ON_COPY_QUEUE, label: "new tile mappings on the copy queue", default_on: true, value: maps_on_copy_queue() },
         PerfFlagEntry { name: UNMAPS_ON_COPY_QUEUE, label: "idle tiles taken out on the copy queue", default_on: true, value: unmaps_on_copy_queue() },
         PerfFlagEntry { name: TEXTURES_ON_COPY_QUEUE, label: "texture bytes on the copy queue", default_on: true, value: textures_on_copy_queue() },
-        PerfFlagEntry { name: REWRITTEN_SHADERS, label: "computes written again by hand", default_on: true, value: rewritten_shaders() },
+        PerfFlagEntry { name: REWRITTEN_SHADERS, label: "computes written again by hand", default_on: false, value: rewritten_shaders() },
         PerfFlagEntry { name: MINUTE_REPORT, label: "minute report", default_on: true, value: minute_report() },
         PerfFlagEntry { name: INLINE_GFX_PIECES, label: "pieces copies on graphics queue", default_on: false, value: inline_gfx_pieces() },
         PerfFlagEntry { name: PLANE_MAIN_HEAP, label: "depth plane pass views in bound view heap", default_on: true, value: plane_main_heap() },

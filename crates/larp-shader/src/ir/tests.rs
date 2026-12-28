@@ -167,7 +167,7 @@ fn far_early_out_over_a_counted_loop() -> Program {
 }
 
 /// A far early-out whose region loads SMEM and loops for ever: a wave with no lane left
-/// would walk it to the iteration limit.
+/// would walk it for ever too.
 fn far_early_out_over_an_endless_loop() -> Program {
     let mut rest = Vec::new();
     rest.extend_from_slice(&s_load_dwordx4(20, 8));
@@ -334,8 +334,14 @@ fn a_skip_before_a_counted_loop_that_reads_a_lane_is_kept_even_as_a_mark() {
     );
     let marked = with_gone(true, || without_skips(&p, true));
     assert!(marked.is_none(), "marks do not open the guard");
-    let (open, _) = without_stall_guard(|| without_skips(&p, true));
-    assert!(open.is_some(), "the guard is what kept it");
+    // Without the guard the count is still a lane's, which a wave without one never made: it may
+    // never be reached (`idle_loops`).
+    let open = || without_stall_guard(|| without_skips(&p, true)).0;
+    assert!(open().is_none(), "a loop a lane's number ends keeps its skip");
+    idle_loops::TEST_ON.set(Some(false));
+    let without_the_rule = open();
+    idle_loops::TEST_ON.set(None);
+    assert!(without_the_rule.is_some(), "the guard is what kept it");
 }
 
 /// `v_writelane_b32 vN, sX, K`.

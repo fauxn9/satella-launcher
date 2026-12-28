@@ -56,7 +56,9 @@ fn switches_init() -> &'static Switches {
             memo: enabled("LARP_OPT_RT_PREBUILD_MEMO"),
             kept: enabled("LARP_OPT_RT_KEPT_PLACE"),
             lean: enabled("LARP_OPT_RT_LIVE_LEAN"),
-            no_positions: enabled("LARP_OPT_RT_NO_POSITIONS"),
+            // By name only: the replacements are off by default here, and the pool stays filled as it was while they
+            // were looked for.
+            no_positions: crate::perf_flags::flag_on_default_off(std::env::var_os("LARP_OPT_RT_NO_POSITIONS").as_deref()),
             one_read: enabled("LARP_OPT_RT_ONE_READ"),
             said_local: enabled("LARP_OPT_RT_SAID_LOCAL"),
             replace_off: crate::shader_replace::switched_off(),

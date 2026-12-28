@@ -4767,7 +4767,7 @@ extern "system" fn ignored_state(_: This) {}
 /// The title's draw state (decision 0007, step 3), kept for its draws or
 /// set on the host list at once. Without a host GPU these do nothing.
 mod state {
-    use super::{This, indirect_drops, with_state};
+    use super::{This, with_state};
     use crate::draw::{IndexView, VertexView};
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Direct3D12::D3D12_VIEWPORT;
@@ -5018,9 +5018,9 @@ mod state {
             s.dispatch_mesh(list, [x, y, z])
         });
     }
-    /// `DispatchMeshX(x, flags, indirect arguments, payload)`.
-    /// shortcut: dispatches whose group count is in GPU memory (indirect)
-    /// are dropped; make them ExecuteIndirect when the title uses them.
+    /// `DispatchMeshX(x, flags, indirect arguments, payload)`: with the address of
+    /// its arguments, run as one record of the title's mesh signatures
+    /// ([`super::execute_indirect`]: type 10, stride 12, the three group counts).
     pub(super) extern "system" fn dispatch_mesh_x(
         this: This,
         x: u32,
@@ -5031,9 +5031,7 @@ mod state {
         let _zone = larp_tracy::zone_fine!("list: mesh dispatch");
         super::count_draw();
         if indirect != 0 {
-            super::note_indirect_drop(this, Some(10), indirect_drops::Reason::MeshIndirectUnsupported);
-            static ONCE: std::sync::Once = std::sync::Once::new();
-            ONCE.call_once(|| tracing::warn!("mesh dispatches: an indirect one dropped (said once)"));
+            with_state(this, |list, s| s.dispatch_mesh_indirect(list, indirect));
             return;
         }
         with_state(this, |list, s| s.dispatch_mesh(list, [x, 1, 1]));
@@ -5117,14 +5115,20 @@ extern "system" fn execute_indirect(
         } else {
             false
         };
-        let mut ran = false;
+        let (mut ran, mut left_out) = (false, false);
         with_state_and_rect_wave(this, use_wave, |list, s, wave| {
             ran = s.execute_indirect_with_rect_wave(list, (kind, stride, max), address, counter, wave);
+            left_out = !ran && s.left_out();
             if kind != DISPATCH {
                 s.queried(list, ran);
             }
         });
         if ran {
+            return;
+        }
+        // An effect that is turned off, not a loss.
+        if left_out {
+            crate::draw::note_left_out();
             return;
         }
         // State records its own drops. A command without a host list never reached it.
@@ -5146,7 +5150,7 @@ extern "system" fn execute_indirect(
             count.is_null() || counter.is_some()
         ));
     }
-    INDIRECT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    note_indirect_lost();
     static SEEN: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     if !seen.contains(&(signature as usize)) {
@@ -5184,6 +5188,11 @@ fn note_indirect_drop(this: This, kind: Option<u32>, reason: indirect_drops::Rea
 /// known signatures, independently of the detailed debug summary.
 pub(crate) fn take_indirect() -> u64 {
     INDIRECT.swap(0, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Counts an indirect execution that was asked for and did not run.
+pub(crate) fn note_indirect_lost() {
+    INDIRECT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 static INDIRECT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 fn count_dispatch() {

@@ -2828,8 +2828,7 @@ fn translate(list: This, stream: &[u64], abandoned: &AtomicBool) -> (u64, bool) 
                 counts.draws += 1;
                 let (x, indirect) = (word(w, 0) as u32, word(w, 2));
                 if indirect != 0 {
-                    static ONCE: std::sync::Once = std::sync::Once::new();
-                    ONCE.call_once(|| tracing::warn!("mesh dispatches: an indirect one dropped (said once)"));
+                    super::with_back_state(list, |host, s| s.dispatch_mesh_indirect(host, indirect));
                 } else {
                     super::with_back_state(list, |host, s| s.dispatch_mesh(host, [x, 1, 1]));
                 }

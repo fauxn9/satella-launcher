@@ -1219,12 +1219,13 @@ struct Lower<'a> {
     /// The program's constant table (the code from the first byte read
     /// through `s_getpc_b64` on): global, first byte, dwords.
     code_table: Option<(V, u32, u32)>,
-    /// Loop headers' iteration counters (see [`LOOP_LIMIT`]): the phi by
-    /// IR block, and its incoming (value, DXIL block) pairs.
+    /// Loop headers' iteration counters, where a limit is asked for (see
+    /// [`LOOP_LIMIT`]; none by default): the phi by IR block, and its
+    /// incoming (value, DXIL block) pairs.
     counters: HashMap<usize, (V, Vec<(V, usize)>)>,
     folds: HashMap<usize, Vec<(usize, usize)>>,
     fold_next: HashMap<usize, V>,
-    /// The block a loop stopped by [`LOOP_LIMIT`] leaves the program from.
+    /// The block a loop stopped by a limit ([`LOOP_LIMIT`]) leaves the program from.
     abort: Option<usize>,
     /// What is overridden for this one program ([`super::by_hash`]).
     rules: super::by_hash::Rules,
@@ -1398,14 +1399,11 @@ struct Span {
     written: Vec<(Value, V)>,
 }
 
-/// Iterations after which a loop is left (per entry into it), unless
-/// [`super::loop_limit`] says otherwise. The console runs a loop as long as
-/// its data says; data the host has not mirrored yet (a null view reads
-/// zeros) can make that four billion iterations, which hangs the host GPU
-/// until the driver resets it. A lane that reaches the limit leaves the
-/// program as killed (a pixel discards).
-// shortcut: a genuine loop of more iterations than this is cut short too.
-pub(super) const LOOP_LIMIT: u32 = 1 << 20;
+/// Iterations after which a loop is left (per entry into it): 0, none. A loop runs until its own
+/// test ends it, as on the console, and nothing counts its rounds. Where [`super::loop_limit`] names
+/// a number (diagnostics builds), a lane that reaches it leaves by the loop's own exit where a test
+/// of the loop can take it there, else the program as killed (a pixel discards).
+pub(super) const LOOP_LIMIT: u32 = 0;
 
 /// Lane masks read as numbers (`s_bcnt1`, `s_ff1`, `v_mbcnt`, scalar
 /// compares, bit tests) are ballots of the lanes' booleans, taken where the
@@ -7084,21 +7082,23 @@ impl<'a> Lower<'a> {
                 self.s.m.new_block()
             });
         }
-        // Loop headers count iterations (`LOOP_LIMIT`), but those of loops
-        // that count to a literal (`super::counted`): they end by what
-        // the code states.
-        let mut counted = None;
-        for &b in &order {
-            let back = |q: usize| self.block[q].is_some() && self.rpo[b] <= self.rpo[q];
-            let ray_proceed = self.rt_site.is_some() && p.blocks[b].insts.iter().any(|i| {
-                super::sites::Synthetic::of(&i.machine).is_some_and(|s| s.kind == super::sites::Kind::Proceed)
-            });
-            let header = !ray_proceed && p.blocks[b].preds.iter().any(|&q| back(q))
-                && counted.get_or_insert_with(|| super::counted::Counted::new(p, self.x.st)).passes(b, back).is_none();
-            if header {
-                let blk = self.block[b].expect("reachable");
-                let phi = self.s.m.phi(blk, self.s.t.i32);
-                self.counters.insert(b, (phi, Vec::new()));
+        // Loop headers count iterations only where a limit is asked for (`super::loop_limit`: none
+        // is by default), and then not those of loops that count to a literal (`super::counted`):
+        // they end by what the code states.
+        if super::loop_limit() != 0 {
+            let mut counted = None;
+            for &b in &order {
+                let back = |q: usize| self.block[q].is_some() && self.rpo[b] <= self.rpo[q];
+                let ray_proceed = self.rt_site.is_some() && p.blocks[b].insts.iter().any(|i| {
+                    super::sites::Synthetic::of(&i.machine).is_some_and(|s| s.kind == super::sites::Kind::Proceed)
+                });
+                let header = !ray_proceed && p.blocks[b].preds.iter().any(|&q| back(q))
+                    && counted.get_or_insert_with(|| super::counted::Counted::new(p, self.x.st)).passes(b, back).is_none();
+                if header {
+                    let blk = self.block[b].expect("reachable");
+                    let phi = self.s.m.phi(blk, self.s.t.i32);
+                    self.counters.insert(b, (phi, Vec::new()));
+                }
             }
         }
         if !super::loop_report() {
@@ -11494,7 +11494,7 @@ impl<'a> Lower<'a> {
     /// first lane's value, run the lanes with that value, take them out of EXEC) serves helper
     /// lanes too. On the host, wave operations leave helper lanes out: once only helper lanes
     /// are left in such a loop, `WaveReadLaneFirst` reads no lane, no lane matches, and the loop
-    /// runs to [`LOOP_LIMIT`] in every such lane: draws of 0.3 to 1.3 s each, then DEVICE_HUNG.
+    /// never ends in any such lane: DEVICE_HUNG.
     /// With its own value a helper lane matches in the first pass and leaves; what a helper lane
     /// computes only feeds derivatives, and its stores are dropped.
     fn helper_reads_own(&mut self, own: V, first: V) -> V {
@@ -23683,7 +23683,7 @@ impl<'a> Lower<'a> {
                     }
                     _ => cond,
                 };
-                // A back edge is taken only below the iteration limit.
+                // A back edge with a counter is taken only below the iteration limit.
                 let back =
                     |l: &Self, to: usize| l.counters.contains_key(&to) && l.rpo[to] <= l.rpo[b];
                 // (No `xor` of a compare: a loop exit testing one hung the
@@ -23750,7 +23750,7 @@ impl<'a> Lower<'a> {
 
     /// A back edge to header `to` (a back edge keeps its block, no
     /// critical-edge block): the count goes up; the result compares it with
-    /// [`LOOP_LIMIT`] by `p` (below: go on; at or above: stop).
+    /// [`super::loop_limit`] by `p` (below: go on; at or above: stop).
     fn count_iteration(&mut self, to: usize, p: u8) -> V {
         let c = self.cur;
         let (next, over) = self.count_compare(to, p);
@@ -23809,28 +23809,12 @@ impl<'a> Lower<'a> {
         (next, self.s.m.cmp(c, p, next, limit))
     }
 
+    /// The limit asked for ([`super::loop_limit`]). (No loop has a counter where none is.)
     fn iteration_limit(&mut self) -> V {
-        // Per stage unless the switch names one: a loop that never meets its
-        // exit (a count read from a buffer the host has not got yet, say)
-        // runs to the limit in every lane. A million iterations a pixel
-        // hung the GPU for seconds a draw until Windows reset it
-        // (PS_Textured_Eight).
-        // shortcut: a pixel loop past 128 iterations, a vertex or mesh loop
-        // past 256 or a compute loop past 4,096 is cut short. (They were
-        // 1,024, 4,096 and 65,536: the opening cutscene then lost the card
-        // 14-25 frames in, in a minimap or shadow mesh draw; with every
-        // loop cut at 64 it ran 90 frames. Raise them again once shaders
-        // stop reading data that is not there yet.)
-        let limit = match super::loop_limit() {
-            LOOP_LIMIT if self.s.pixel => 1 << 7,
-            LOOP_LIMIT if self.s.mesh.is_some() || self.s.threads.is_none() => 1 << 8,
-            LOOP_LIMIT => 1 << 12,
-            named => named,
-        };
-        self.s.m.i32(limit)
+        self.s.m.i32(super::loop_limit())
     }
 
-    /// The block a lane stopped by [`LOOP_LIMIT`] leaves through.
+    /// The block a lane stopped by a limit ([`super::loop_limit`]) leaves through.
     fn abort_block(&mut self) -> usize {
         if let Some(a) = self.abort {
             return a;
@@ -23870,7 +23854,7 @@ impl<'a> Lower<'a> {
     /// a lane can take on its way there: each step back adds the branch a lane took on that
     /// edge, and a contradiction (a lane that skipped an arm is not one that ran it) leaves
     /// the edge dead. A back edge forgets the branches (the loop redefines their
-    /// conditions); so does a loop's exit, taken at the iteration limit too. A branch the
+    /// conditions); so does a loop's exit, which a limit takes too where one is asked for. A branch the
     /// whole wave takes together (`wide`), and the way out a wave with no lane left takes
     /// behind a branch a stripped form left out ([`Self::exit`]), say nothing of the lane's
     /// own condition. Fewer conditions are weaker, so keeping only the last few stays sound.

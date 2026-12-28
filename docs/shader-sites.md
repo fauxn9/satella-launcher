@@ -118,7 +118,7 @@ Look at what the program draws with and without it: reflections for missing obje
 mask, cull flags), shadows for leaks or acne (t min, first-hit flag), foliage and fences (the
 body's alpha test and its loads).
 
-Both traversal forms abort after 4,095 candidates and retain the committed hit. Heap queries
+Both traversal forms go on for as long as the query has a candidate: no count ends them. Heap queries
 require a valid acceleration-structure marker before tracing. The triangle-only traversal
 flag is enabled by default. Set `LARP_RT_SKIP_PROCEDURAL=0` for debugging procedural geometry.
 

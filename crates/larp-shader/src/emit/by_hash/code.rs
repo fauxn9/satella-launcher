@@ -887,8 +887,7 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
     // loaded (each once, where the console's lanes load it up to 64 times over) and no
     // other dword of the heap, the same words to the same LDS dwords, the same final counts.
     // It keeps the console's rounds (an inner loop of 64, an outer one), so no loop runs
-    // more often than the console's, which matters where the translation cuts loops short
-    // (`lower::LOOP_LIMIT`). It has no cross-lane instruction, and it is itself valid console
+    // more often than the console's. It has no cross-lane instruction, and it is itself valid console
     // code with the same result. Registers: it writes v5..v12 and s2, s3, which the code after
     // 0x5dc sets before reading (the console's scan leaves v2, v5..v11, v14, v15 and
     // s2..s7, s14, s18..s25 behind as scratch too); it reads v0, v4, v24, v25 and the heap's
@@ -1399,8 +1398,9 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
     // where not every lane runs and is the host wave's own first lane; a host wave with no lane
     // of the region (the other one has them, or the region's lanes skip at 0x3028 when s0 is 0
     // while the others go round) reads a thread whose v105 the v_movs never wrote. Its s88
-    // then never changes, and unless that stale number has one bit set the loop goes to the
-    // iteration limit and the wave leaves the program before its stores at 0x5774-0x578c.
+    // then never changes, and unless that stale number has one bit set the loop never ends (it
+    // went to the iteration limit translations had then, and the wave left the program before its
+    // stores at 0x5774-0x578c).
     // The replacement moves the scalar itself: s_mov_b32 s88, s0 and s88, s6 in place of the
     // two v_movs, and no read at 0x3040. v105 is written again at 0x3054 under the same EXEC
     // before any other read (0x3058; 0x4880 on), so no lane's v105 changes for anything that

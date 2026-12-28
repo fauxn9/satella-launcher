@@ -36,7 +36,6 @@ use super::super::sites::{self, Kind, Meaning, RTAS_VIEWS, SLOT_RT_COUNTS, SLOT_
 use super::{Attr, Bin, Cast, Inst, Lower, Reg, Term, V, Why, pred};
 use crate::native::RootType;
 
-const RAY_QUERY_PROCEED_CAP: u32 = 4095;
 const RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES: u32 = 0x200;
 
 fn ray_flags(flags: u32, skip_procedural: bool) -> u32 {
@@ -195,19 +194,9 @@ impl<'a> Lower<'a> {
         let handle = target.handle(&mut self.s, trace);
         emit_trace_ray_inline(&mut self.s, trace, rq, handle, lane_flags, mask, origin, tmin, direction, tmax);
         self.s.m.terminate(trace, Term::Br(walk));
-        let (step, next, abort) = (self.s.m.new_block(), self.s.m.new_block(), self.s.m.new_block());
-        let count = self.s.m.phi(walk, i32t);
-        let at_cap = proceed_at_cap(&mut self.s, walk, count);
-        self.s.m.terminate(walk, Term::CondBr(at_cap, abort, step));
-        abort_query(&mut self.s, abort, rq);
-        self.s.m.terminate(abort, Term::Br(done));
-        let more = self.s.op(step, "rayQuery_Proceed.i1", Attr::NoUnwind, i1, 180, &[rq]);
-        self.s.m.terminate(step, Term::CondBr(more, next, done));
-        let one = self.s.m.i32(1);
-        let incremented = self.s.m.bin(next, Bin::Add, count, one);
-        self.s.m.terminate(next, Term::Br(walk));
-        let zero = self.s.m.i32(0);
-        self.s.m.set_phi(count, vec![(zero, trace), (incremented, next)]);
+        // (the query's own answer alone ends its traversal, however many candidates it has)
+        let more = self.s.op(walk, "rayQuery_Proceed.i1", Attr::NoUnwind, i1, 180, &[rq]);
+        self.s.m.terminate(walk, Term::CondBr(more, walk, done));
         let status = self.s.op(done, "rayQuery_StateScalar.i32", Attr::NoUnwind, i32t, 184, &[rq]);
         // (COMMITTED_TRIANGLE_HIT)
         let one = self.s.m.i32(1);
@@ -744,8 +733,6 @@ impl<'a> Lower<'a> {
         }
         self.s.m.terminate(trace, Term::Br(join));
         self.cur = join;
-        let zero = self.s.m.i32(0);
-        self.write_placed(inst, s.proceed_count(), zero, None);
         self.ray_queries.insert(s.site, OpenQuery { rq, traced, ray });
         Ok(())
     }
@@ -763,32 +750,18 @@ impl<'a> Lower<'a> {
         let (rq, traced, _) = self.open_query(s)?;
         let (i1, i32t) = (self.s.t.i1, self.s.t.i32);
         let c = self.cur;
-        let count = inst.read(s.proceed_count()).ok_or("an unread ray-query candidate count")?;
-        let count = self.i32_of(count)?;
-        let (check, abort, step, candidate, join) = (
-            self.s.m.new_block(), self.s.m.new_block(), self.s.m.new_block(),
-            self.s.m.new_block(), self.s.m.new_block(),
-        );
-        self.s.m.terminate(c, Term::CondBr(traced, check, join));
-        let at_cap = proceed_at_cap(&mut self.s, check, count);
-        self.s.m.terminate(check, Term::CondBr(at_cap, abort, step));
-        abort_query(&mut self.s, abort, rq);
-        self.s.m.terminate(abort, Term::Br(join));
+        let (step, candidate, join) = (self.s.m.new_block(), self.s.m.new_block(), self.s.m.new_block());
+        self.s.m.terminate(c, Term::CondBr(traced, step, join));
         let more = self.s.op(step, "rayQuery_Proceed.i1", Attr::NoUnwind, i1, 180, &[rq]);
         self.s.m.terminate(step, Term::CondBr(more, candidate, join));
-        let one = self.s.m.i32(1);
-        let next = self.s.m.bin(candidate, Bin::Add, count, one);
         if sites::counted() {
             self.body_count(candidate, s, 1);
         }
         self.s.m.terminate(candidate, Term::Br(join));
         self.cur = join;
-        let count_phi = self.s.m.phi(join, i32t);
-        self.s.m.set_phi(count_phi, vec![(count, c), (count, abort), (count, step), (next, candidate)]);
         let flag = self.s.m.phi(join, i32t);
-        let zero = self.s.m.i32(0);
-        self.s.m.set_phi(flag, vec![(zero, c), (zero, abort), (zero, step), (one, candidate)]);
-        self.write_placed(inst, s.proceed_count(), count_phi, None);
+        let (zero, one) = (self.s.m.i32(0), self.s.m.i32(1));
+        self.s.m.set_phi(flag, vec![(zero, c), (zero, step), (one, candidate)]);
         self.write_placed(inst, s.proceed(), flag, None);
         Ok(())
     }
@@ -1154,15 +1127,6 @@ fn heap_rtas_valid(s: &mut crate::emit::shader::Shader, block: usize, index: V, 
     s.m.bin(block, Bin::And, marked, bounded)
 }
 
-fn proceed_at_cap(s: &mut crate::emit::shader::Shader, block: usize, count: V) -> V {
-    let cap = s.m.i32(RAY_QUERY_PROCEED_CAP);
-    s.m.cmp(block, pred::IUGE, count, cap)
-}
-
-fn abort_query(s: &mut crate::emit::shader::Shader, block: usize, rq: V) {
-    s.op(block, "rayQuery_Abort", Attr::NoUnwind, s.t.void, 181, &[rq]);
-}
-
 /// Emits `dx.op.rayQuery_TraceRayInline` (op 179) in `block` with `(rq, handle, flags, mask,
 /// origin, clamped_tmin, direction, tmax)`.
 #[allow(clippy::too_many_arguments)]
@@ -1297,17 +1261,6 @@ mod ray_valid_tests {
             _ => unreachable!(),
         };
         (resolve(a), resolve(b))
-    }
-
-    #[test]
-    fn the_candidate_cap_is_4095() {
-        for (count, expected) in [(0, 0), (4094, 0), (4095, 1), (4096, 1)] {
-            assert_eq!(eval(false, |s, block| {
-                let count = s.m.i32(count);
-                let at_cap = proceed_at_cap(s, block, count);
-                (at_cap, at_cap)
-            }).0, expected);
-        }
     }
 
     #[test]

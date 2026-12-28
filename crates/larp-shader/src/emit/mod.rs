@@ -199,19 +199,31 @@ pub use pc_root_blob::{
 };
 pub use pc_uniform::{PcHeapHandleSite, PcUniformReason, PcUniformityReport};
 
-/// The loop limit without an override: 2^20.
+/// The loop limit without an override: none (0).
 pub const DEFAULT_LOOP_LIMIT: u32 = lower::LOOP_LIMIT;
 
+#[cfg(test)]
+thread_local! {
+    /// [`loop_limit`] for a test of what a limit does.
+    pub(crate) static TEST_LOOP_LIMIT: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
 /// The iteration count after which a translated loop is left, per lane and
-/// per entry into the loop: [`DEFAULT_LOOP_LIMIT`].
+/// per entry into the loop: 0, none ([`DEFAULT_LOOP_LIMIT`]). Loops run in
+/// full, until their own test ends them, and no translation has a counter, a
+/// compare or a way out that the title's code does not.
 ///
-/// With the `diagnostics` feature, `LARP_SHADER_LOOP_LIMIT` (decimal or
-/// `0x` hex, at least 1) sets it instead. A loop that hits the limit in
-/// every lane of a full-screen pass still runs for seconds (2^20 times a
-/// 4K screen is about 10^13 iterations); a much lower limit shows whether
-/// such loops are what makes a frame slow. The value is part of the
-/// translation, so the shader cache must key on it (`larp-gpu`'s does).
+/// Only with the `diagnostics` feature, `LARP_SHADER_LOOP_LIMIT` (decimal or
+/// `0x` hex) names one, to look for a loop that does not end when a card
+/// stops answering (with `LARP_LOOP_REPORT` the host says which): the loops
+/// the title means to run longer are cut short too, so it is for nothing
+/// else. The value is part of the translation, so the shader cache must key
+/// on it (`larp-gpu`'s does).
 pub fn loop_limit() -> u32 {
+    #[cfg(test)]
+    if let Some(n) = TEST_LOOP_LIMIT.get() {
+        return n;
+    }
     static LIMIT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *LIMIT.get_or_init(|| {
         if cfg!(feature = "diagnostics") {
@@ -738,8 +750,8 @@ fn parse_shader_opt(value: Option<&str>) -> u32 {
     parsed.map_or(bitcode::opt::ALL, |n| n & bitcode::opt::ALL)
 }
 
-/// `LARP_SHADER_LOOP_LIMIT`'s value; the default when it is unset,
-/// unreadable or 0.
+/// `LARP_SHADER_LOOP_LIMIT`'s value; the default (no limit) when it is unset
+/// or unreadable.
 fn parse_loop_limit(value: Option<&str>) -> u32 {
     let parsed = value
         .map(str::trim)
@@ -747,10 +759,7 @@ fn parse_loop_limit(value: Option<&str>) -> u32 {
             Some(hex) => u32::from_str_radix(hex, 16).ok(),
             None => v.parse().ok(),
         });
-    match parsed {
-        Some(n) if n > 0 => n,
-        _ => lower::LOOP_LIMIT,
-    }
+    parsed.unwrap_or(lower::LOOP_LIMIT)
 }
 
 
@@ -1496,10 +1505,17 @@ fn choose_form(
     // on its own)
     let exact_only = matches!(&original, Err(ShaderError::Unsupported { what, .. }) if *what == lower::MASK_ELSEWHERE);
     // The program in two other forms: without its early-outs, and
-    // without any branch that only skips code no lane is left for.
+    // without any branch that only skips code no lane is left for. (Not where that sends lanes, or a wave without
+    // one, into a loop they may never leave: nothing else ends it for them.)
+    let was = st.traps();
+    let trapped = std::cell::Cell::new(false);
     let form = |p: Option<ir::Program>| {
         p.and_then(|p| {
-            let st = structure::structure(&p).ok()?;
+            let st = structure::structure_stripped(&p).ok()?;
+            if st.traps() > was {
+                trapped.set(true);
+                return None;
+            }
             let io = io::raise(&p, native).ok()?;
             let res = resource::track(&p, &native.layout, native.stage, Some(&st)).ok()?;
             Some((p, st, io, res))
@@ -1546,6 +1562,20 @@ fn choose_form(
                 return again.map(|(form, _)| form);
             }
         }
+        // Once such a form was refused, and before one that is less exact or left at 64 lanes is taken: the same forms
+        // with the branches they leave out kept as marks ([`ir::gone_on`]), which have a wave with no lane left take
+        // the way out of every loop behind them.
+        let marked = || {
+            if !trapped.take() || ir::gone_on() {
+                return None;
+            }
+            let (again, wide) = ir::with_marks(|| {
+                lower::take_needs();
+                lower::take_live_quads();
+                choose_form(c, native, p, st, io, res)
+            });
+            again.ok().filter(|_| !wide)
+        };
         let mut forms = [None, None];
         for (n, f) in forms.iter_mut().enumerate() {
             *f = form(if n == 0 { ir::without_early_outs(p) } else { ir::without_skips(p, false) });
@@ -1571,6 +1601,9 @@ fn choose_form(
                     if done(&again) {
                         return again.map(|(form, _)| form);
                     }
+                }
+                if let Some(form) = marked() {
+                    return Ok(form);
                 }
                 // A program named in [`by_hash`]: as the console runs it. The branches around
                 // its wave-wide values are taken by the whole console wave ([`widen`], on the
@@ -1644,11 +1677,18 @@ fn choose_form(
             Some((p, st)),
         ];
         if let Some((base, base_st)) = bases.into_iter().flatten().next() {
-            let first = std::ptr::eq(base, p).then_some((st, io, res));
-            let again = widen_with(c, native, base, false, Vec::new(), Vec::new(), first, Some(base_st.joins()));
+            let whole = std::ptr::eq(base, p);
+            let first = whole.then_some((st, io, res));
+            let again = widen_with(c, native, base, !whole, false, Vec::new(), Vec::new(), first, Some(base_st.joins()));
             if done(&again) {
                 return again.map(|(form, _)| form);
             }
+            if matches!(&again, Err(ShaderError::Unsupported { what, .. }) if *what == IDLE_WAVE_LOOP) {
+                trapped.set(true);
+            }
+        }
+        if let Some(form) = marked() {
+            return Ok(form);
         }
         // Still at 64 lanes: the host refuses the pipeline (E_INVALIDARG) and the program
         // never runs. Once more without the cautious half of the stall guard of
@@ -1673,6 +1713,7 @@ fn choose_form(
                 if again.is_ok() && !wide {
                     return again;
                 }
+                ir::note_still_wide();
             }
         }
     }
@@ -1704,7 +1745,7 @@ fn choose_form(
             } else {
                 lower::branches_and_latches(p, st, res, &original_needs).unwrap_or_default()
             };
-            let again = widen_with(c, native, p, false, initial_wide, initial_latched, Some((st, io, res)), None);
+            let again = widen_with(c, native, p, false, false, initial_wide, initial_latched, Some((st, io, res)), None);
             match again {
                 Ok(_) => again,
                 Err(ShaderError::Unsupported { what: w, .. })
@@ -1748,7 +1789,7 @@ fn choose_form(
                     } else {
                         lower::branches_and_latches(&tp, &tst, &tres, &tneeds).unwrap_or_default()
                     };
-                    widen_with(c, native, &tp, false, twide, tlatched, Some((&tst, &tio, &tres)), None)
+                    widen_with(c, native, &tp, false, false, twide, tlatched, Some((&tst, &tio, &tres)), None)
                         .or_else(|_| lower::with_split_joins(|| emit_program(c, native, &tp, &tst, &tio, &tres)))
                 } else {
                     lower::with_split_joins(|| emit_program(c, native, &tp, &tst, &tio, &tres))
@@ -1873,16 +1914,22 @@ fn widen(
     per_lane_resources: bool,
     first: Option<(&structure::Structured, &io::Io, &resource::Resources)>,
 ) -> Result<(Form, Option<u32>), ShaderError> {
-    widen_with(c, native, p, per_lane_resources, Vec::new(), Vec::new(), first, None)
+    widen_with(c, native, p, false, per_lane_resources, Vec::new(), Vec::new(), first, None)
 }
+
+/// What [`widen_with`] refuses a program without some of its skips for.
+const IDLE_WAVE_LOOP: &str = "a loop a wave without a lane in EXEC does not leave";
 
 const SCALAR_TEST_ROUNDS: usize = 8;
 
+/// [`widen`], of a program some of whose skips may be left out (`stripped`): refused where a loop of it is one a wave
+/// without a lane in EXEC does not leave.
 #[allow(clippy::too_many_arguments)]
 fn widen_with(
     c: &Container,
     native: &NativeProgram,
     p: &ir::Program,
+    stripped: bool,
     per_lane_resources: bool,
     initial_wide: Vec<usize>,
     initial_latched: Vec<usize>,
@@ -1929,12 +1976,16 @@ fn widen_with(
             Some(f) => f,
             None => {
                 let mut st = match &settled {
-                    _ if !tests.is_empty() => structure::structure_wide_tests(p, &wide, &tests)?,
+                    _ if !tests.is_empty() => structure::structure_wide_tests(p, &wide, &tests, stripped)?,
                     joins => {
                         let table = spare.take().or_else(|| given.map(|st| st.bools.clone()));
-                        structure::structure_wide_reusing(p, &wide, joins.as_ref().unwrap_or(&Default::default()), table)?
+                        let none = Default::default();
+                        structure::structure_wide_reusing(p, &wide, joins.as_ref().unwrap_or(&none), table, stripped)?
                     }
                 };
+                if stripped && st.traps() > 0 {
+                    return Err(ShaderError::Unsupported { offset: 0, what: IDLE_WAVE_LOOP });
+                }
                 if several_waves && barrier_in_wide(p, &st, &wide) {
                     return Err(BARRIER_IN_WIDE);
                 }

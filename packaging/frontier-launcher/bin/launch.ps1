@@ -1081,7 +1081,7 @@ $coresFromShell = $env:LARP_CORES
 Get-ChildItem env:LARP_* | Where-Object {
     $_.Name -notin $runtimeDefaults.Keys -and $_.Name -notin @(
         'LARP_HDR_VIGNETTE', 'LARP_CONTROLS', 'LARP_OWNED', 'LARP_FRAME_PACING', 'LARP_FRAME_PACING_FPS', 'LARP_FRAME_CAP', 'LARP_CORES',
-        'LARP_MIXED_INPUT', 'LARP_DOF', 'LARP_SKIP_PIPELINES', 'LARP_RECOMP', 'LARP_TTAS_SPINFIX', 'LARP_TTAS_SPIN_CAP', 'LARP_TEXTURE_BIAS', 'LARP_HDR_SHOTS', 'LARP_HDR',
+        'LARP_MIXED_INPUT', 'LARP_DOF', 'LARP_HEATWAVE', 'LARP_SKIP_PIPELINES', 'LARP_RECOMP', 'LARP_TTAS_SPINFIX', 'LARP_TTAS_SPIN_CAP', 'LARP_TEXTURE_BIAS', 'LARP_HDR_SHOTS', 'LARP_HDR',
         'LARP_HDR_AUTO', 'LARP_HDR_PAPER_WHITE', 'LARP_HDR_MAX_NITS', 'LARP_HDR_TONEMAP',
         'LARP_MFG_UNLOCKER', 'LARP_MFG_UNLOCKER_DLL', 'LARP_FRAME_GENERATOR', 'LARP_FG_BACKEND', 'LARP_FG_CAMERA',
         'LARP_RESOLUTION', 'LARP_DLSS_RR_SCALE',
@@ -1256,6 +1256,9 @@ if (-not $env:LARP_RECOMP) { $env:LARP_RECOMP = '0' }
 $env:LARP_ANISO_16 = $(if ($opt['aniso_16'] -eq 'off') { '0' } else { '1' })
 if ($opt['depth_of_field'] -eq 'off') {
     if (-not $env:LARP_DOF) { $env:LARP_DOF = '0' }
+}
+if ($opt['launcher_heatwave'] -eq 'off') {
+    if (-not $env:LARP_HEATWAVE) { $env:LARP_HEATWAVE = '0' }
 }
 if ($opt['vignette'] -eq 'off') {
     $env:LARP_VIGNETTE = '0'
@@ -1651,12 +1654,6 @@ function Set-EnvIni([string]$Path, $Overrides = $null) {
         else { Remove-Item -LiteralPath "env:$name" -ErrorAction SilentlyContinue; Write-Host "env.ini: $name taken away" }
     }
 }
-function Add-SkipPipelines([string]$Current, [string[]]$Hashes) {
-    $kept = @(([string]$Current -split ',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique)
-    (@($kept) + @($Hashes | Where-Object { $kept -notcontains $_ })) -join ','
-}
-
-
 function Clear-ReportMainPrio([string]$EnvIni, [bool]$FromShell, $Overrides = $null) {
     if (($null -ne $Overrides -and $Overrides.Contains('LARP_MAIN_PRIO')) -or $FromShell -or
         ([string]$env:LARP_JOIN_WAKE).Trim() -cne 'report' -or (Get-EnvIniValue $EnvIni 'LARP_MAIN_PRIO')) { return }
@@ -1667,9 +1664,6 @@ function Clear-ReportMainPrio([string]$EnvIni, [bool]$FromShell, $Overrides = $n
 Set-EnvIni (Join-Path $here 'env.ini') $environmentOverrides
 Set-HdrEnvironment $opt
 Set-DlssNrEnvironment $opt $bin
-if ($opt['launcher_heatwave'] -eq 'off' -and -not ($environmentOverrides.Contains('LARP_SKIP_PIPELINES') -and -not $env:LARP_SKIP_PIPELINES)) {
-    $env:LARP_SKIP_PIPELINES = Add-SkipPipelines $env:LARP_SKIP_PIPELINES @('0ae87df57872cddb', 'a9f81cb27f8acf70', '731a39171b568298')
-}
 # Preserve the explicit recorder count or alias before supplying the CPU-based default.
 if (-not $env:LARP_SUBRENDER_WORKERS -and -not $env:LARP_RECORDER_WORKERS -and
     -not $environmentOverrides.Contains('LARP_SUBRENDER_WORKERS')) {

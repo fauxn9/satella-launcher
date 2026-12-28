@@ -37,9 +37,6 @@ pub const RESOLUTION_WHITELIST: &[&str] = &[
     "5120x2160",
 ];
 
-pub const HEATWAVE_PIPELINES: [&str; 3] =
-    ["0ae87df57872cddb", "a9f81cb27f8acf70", "731a39171b568298"];
-
 #[derive(Default)]
 pub struct Host {
     pub logical: usize,
@@ -974,7 +971,7 @@ pub fn guardrails_for_pipeline(
             id: "shader_replace.missing".into(),
             severity: GuardrailSeverity::Warning,
             title: "Shader Replace is On but bin/shader-replace is empty or missing".into(),
-            detail: "No .dxil files were found in bin/shader-replace. Switch to Auto to use translated shaders cleanly.".into(),
+            detail: "No .dxil files were found in bin/shader-replace. Auto runs the five compute programs written again by hand and translates the rest; Off translates every shader (the default).".into(),
             fixes: vec![GuardrailFix {
                 label: "Set Shader Replace to Auto".into(),
                 action: GuardrailFixAction::SetShaderReplace("auto".into()),
@@ -2227,15 +2224,6 @@ pub fn v07_env(root: &Path, cfg: &LmbConfig, host: &Host) -> Result<(Map<String>
         );
     }
     let effective = effective_pipeline(root, cfg, &host.gpu);
-    if cfg.graphics.shader_replace.trim().eq_ignore_ascii_case("on")
-        && !holds_dxil(&root.join("bin/shader-replace"))
-        && !cfg
-            .overrides
-            .keys()
-            .any(|k| k.trim().eq_ignore_ascii_case("LARP_SHADER_REPLACE"))
-    {
-        out.insert("LARP_SHADER_REPLACE".into(), "0".into());
-    }
     if cfg.graphics.prewarm_tier == "smart" {
         out.insert("LARP_PREWARM_TIER".into(), "smart".into());
     }
@@ -2510,27 +2498,17 @@ pub fn scoped_env(
     }
     core_placement_with_lpe(opt, env, &mut out, h.intel_hybrid, h.lpe_cores);
     v06::finish(root, h, (&o, &mfg), game, env, &mut out, xess);
-    const SKIP: &str = "LARP_SKIP_PIPELINES";
-    if opt
-        .get("launcher_heatwave")
-        .is_some_and(|v| v.eq_ignore_ascii_case("off"))
-        && !env.get(SKIP).is_some_and(String::is_empty)
+    // The heat haze has its own switch: the setting never touches the diagnostic list of skipped pipelines.
+    const HEATWAVE: &str = "LARP_HEATWAVE";
+    let shell = h.inherited.get(HEATWAVE).filter(|v| !v.trim().is_empty());
+    if !env.contains_key(HEATWAVE)
+        && let Some(value) = shell.cloned().or_else(|| {
+            opt.get("launcher_heatwave")
+                .is_some_and(|v| v.eq_ignore_ascii_case("off"))
+                .then(|| "0".to_owned())
+        })
     {
-        let mut hashes = Vec::new();
-        for item in h
-            .inherited
-            .get(SKIP)
-            .into_iter()
-            .chain(out.get(SKIP))
-            .flat_map(|v| v.split(','))
-            .chain(HEATWAVE_PIPELINES)
-        {
-            let hash = item.trim().to_ascii_lowercase();
-            if !hash.is_empty() && !hashes.contains(&hash) {
-                hashes.push(hash);
-            }
-        }
-        out.insert(SKIP.into(), hashes.join(","));
+        out.insert(HEATWAVE.into(), value);
     }
     Ok((out, warnings))
 }
@@ -4294,11 +4272,9 @@ fn v07_env_exports_only_paths_shader_controls_guards_and_overrides() -> Result<(
             "LARP_CACHE_DIR",
             "LARP_DATA_DIR",
             "LARP_PIPELINE_WORKERS",
-            "LARP_PREWARM_TIER",
-            "LARP_SHADER_REPLACE"
+            "LARP_PREWARM_TIER"
         ]
     );
-    assert_eq!(vars["LARP_SHADER_REPLACE"], "0");
     assert_eq!(vars["LARP_PIPELINE_WORKERS"], "max");
     assert_eq!(vars["LARP_PREWARM_TIER"], "smart");
     cfg.edit_document(|doc| {
@@ -4471,9 +4447,9 @@ fn stale_overlay_proxies_and_ignored_env_ini_emit_guardrails() -> Result<()> {
     assert!(guards.iter().any(|g| g.id == "overlay.stale_dxgi_proxy"));
     assert!(guards.iter().any(|g| g.id == "config.ignored_env_ini" && g.detail == crate::migrate::IGNORED_ENV_INI_WARNING));
 
-    // Belt-and-suspenders: v07_env suppresses broken LARP_SHADER_REPLACE=1 when no .dxil files exist.
+    // The engine reads the choice in lmb.toml and starts without a folder: nothing is exported over it.
     let (vars, _) = v07_env(root, &cfg, &Host::default())?;
-    assert_eq!(vars.get("LARP_SHADER_REPLACE").map(String::as_str), Some("0"));
+    assert!(!vars.contains_key("LARP_SHADER_REPLACE"));
 
     // Auto mfg_unlocker does not emit stale overlay warnings.
     cfg.graphics.mfg_unlocker = "auto".into();

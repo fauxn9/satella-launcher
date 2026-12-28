@@ -1865,7 +1865,12 @@ fn a_graphics_preset_moves_every_row_it_decides_live_from_f10_and_from_the_inbox
             lmb_config::flush_lmb_writes_sync().unwrap();
             super::super::load(dir.join("settings.ini"));
             let booted = rows(super::super::state().as_ref().unwrap());
-            assert_eq!(own.map(|(id, _)| super::shown(super::super::state().as_ref().unwrap(), id)), OMITTED, "{}", preset.name);
+            // (LOW SPEC names the grass and the level of detail itself.)
+            let omitted = match preset.name.as_str() {
+                "low_spec_8gb" => [OMITTED[0], OMITTED[1], Some(1), Some(1), OMITTED[4]],
+                _ => OMITTED,
+            };
+            assert_eq!(own.map(|(id, _)| super::shown(super::super::state().as_ref().unwrap(), id)), omitted, "{}", preset.name);
             let has_a_choice = |id: SettingId| {
                 id.canon().is_none_or(|canon| {
                     preset.settings.get(canon.section, canon.key).is_none_or(|value| super::token_index(canon, value).is_some())
