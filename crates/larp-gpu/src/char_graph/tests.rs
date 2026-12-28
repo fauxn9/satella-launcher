@@ -6,7 +6,7 @@ use windows::core::Interface;
 use super::plan::{self, Features, Step};
 use super::{Bound, Copying, Found, JOBS, Job, Key, Model, Models, Outcome, Pipelines, Range, Reserved, Slot, Stage, WIDE_GROUP};
 use crate::barriers::scope_hardware_test::Callback;
-use crate::descriptor::host::rig::{in_child, title_buffer_sized};
+use crate::descriptor::host::rig::{in_child, title_buffer_sized, title_memory};
 use crate::host::{Host, HostList};
 use crate::hostmem::Pool;
 
@@ -900,6 +900,56 @@ fn a_model_is_read_once_then_every_job_is_two_dispatches_over_title_memory() {
     let nowhere = Job { model: bound, input: Range { address: 0x1000, bytes: 4096 }, output: outputs };
     assert_eq!(reserved([nowhere]).err(), Some(Outcome::ShadowLookupFailed));
     assert!(none_taken());
+}
+
+/// The title keeps the weights in no buffer of its own: the card reads them in its own memory.
+#[test]
+fn weights_near_the_card_are_the_titles_even_when_it_writes_them_again_in_place() {
+    if in_child("char_graph::tests::weights_near_the_card_are_the_titles_even_when_it_writes_them_again_in_place").is_some() {
+        return;
+    }
+    let mut rig = Rig::new(91);
+    let bytes = rig.character.weights.len() as u64;
+    let address = title_memory(bytes + (1 << 16)) + 0x1230;
+    let put = |weights: &[u8]| unsafe { std::ptr::copy_nonoverlapping(weights.as_ptr(), address as *mut u8, weights.len()) };
+    put(&rig.character.weights);
+    rig.key.weights = Range { address, bytes };
+    let sent = || crate::shadow::near::figures()[1];
+    let across = super::shadow(rig.key.weights).unwrap().across_the_bus();
+    let model = rig.bound();
+    for round in 0..6 {
+        let before = sent();
+        if round == 3 {
+            // Other matrices behind the same tables of indices: the plan stays right.
+            let tables = (OUTPUT_IDS + OUTPUTS * 4) as usize;
+            let next = Character::new(92).weights;
+            assert_ne!(next[tables..], rig.character.weights[tables..]);
+            rig.character.weights[tables..].copy_from_slice(&next[tables..]);
+            put(&rig.character.weights);
+        }
+        let jobs: Vec<_> = (0..2)
+            .map(|_| {
+                let (input, inputs) = rig.inputs();
+                (input, rig.range(&vec![0x55; OUTPUT_BYTES as usize]), inputs)
+            })
+            .collect();
+        let reserved = reserved(jobs.iter().map(|&(input, output, _)| Job { model: model.clone(), input, output })).unwrap();
+        let read = [0, 1].map(|_| rig.host.read_back_buffer(Pool::ReadBack, OUTPUT_BYTES).unwrap());
+        rig.finish(&[&rig.list(|list| {
+            super::dispatch(list, reserved.0);
+            read.iter().zip(&jobs).for_each(|(read, job)| copy_out(list, read, job.1));
+        })]);
+        for (at, (read, (_, _, inputs))) in read.iter().zip(&jobs).enumerate() {
+            let got = super::read_back(read, OUTPUT_BYTES as usize).unwrap();
+            rig.character.assert_made(inputs, &got, &format!("round {round} job {at}"));
+        }
+        match round {
+            _ if !across => assert_eq!(sent(), before),
+            0 => assert_eq!(sent() - before, bytes),
+            3 => assert!((bytes / 2..=bytes).contains(&(sent() - before))),
+            _ => assert_eq!(sent(), before, "round {round}: the title wrote nothing"),
+        }
+    }
 }
 
 #[test]

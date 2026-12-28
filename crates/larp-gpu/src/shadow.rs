@@ -198,6 +198,8 @@ pub(crate) struct Shadow {
     /// (`crate::finals`).
     held: crate::finals::Held,
     raw_views: std::sync::OnceLock<crate::descriptor::host::RawViews>,
+    /// The ranges whose bytes are also kept in the card's memory.
+    near: near::Watched,
 }
 
 struct Mirror {
@@ -978,6 +980,7 @@ const PIECE: usize = 64 << 10;
 // lists only afterwards).
 
 pub(crate) mod census;
+pub(crate) mod near;
 mod radix;
 mod wide_small;
 pub(crate) use wide_small::Work;
@@ -2001,9 +2004,11 @@ pub(crate) fn memory_line() {
         started.saturating_sub(finished),
         waiting,
     );
+    let near = near::figures();
     tracing::info!(
         "  windows of title memory outside buffers {} alive {} MB, {} of them {} MB \
-         held beside their table, {} of them {} MB shown by a view slot, {} let go so far {} MB; CPU-visible copies {} MB mapped on the card",
+         held beside their table, {} of them {} MB shown by a view slot, {} let go so far {} MB; CPU-visible copies {} MB mapped on the card; \
+         ranges read at every frame kept on the card {:.1} MB, {:.1} MB sent there so far in {} preludes",
         windows[0],
         windows[1] >> 20,
         windows[2],
@@ -2013,6 +2018,9 @@ pub(crate) fn memory_line() {
         LET_GO[0].load(Ordering::Relaxed),
         LET_GO[1].load(Ordering::Relaxed) >> 20,
         MAPPED[0].load(Ordering::Relaxed) >> 20,
+        near[0] as f64 / f64::from(1 << 20),
+        near[1] as f64 / f64::from(1 << 20),
+        near[2],
     );
     let numbered = crate::memory::held();
     tracing::info!(
@@ -2442,6 +2450,7 @@ impl Shadow {
             copied_once: AtomicBool::new(false),
             held: Default::default(),
             raw_views: std::sync::OnceLock::new(),
+            near: Default::default(),
         };
         copy.account(true);
         copy
@@ -2811,6 +2820,7 @@ impl Shadow {
             return;
         };
         let range = (address, address + len);
+        self.near.written(address, address + len);
         let mut pending = lock(&m.pending);
         lock(&self.flights).declare(range, PREPARED.load(Ordering::Relaxed));
         if pending.contains(&range) {
@@ -2832,6 +2842,7 @@ impl Shadow {
             MAPPED[3].fetch_add(1, Ordering::Relaxed);
         }
         let range = (address, address + len);
+        self.near.written(address, address + len);
         let mut pending = locked(&m.pending, 2);
         #[cfg(feature = "diagnostics")]
         {
@@ -3577,7 +3588,10 @@ impl Shadow {
         }
         // SAFETY: inside the mapping (`from` and `to` are within the buffer).
         let at = unsafe { self.data.add(from - start) };
-        crate::host::copy_mapped(at, from as *const u8, to - from, false);
+        self.near.copying(from, to, at, |skip, len| {
+            // SAFETY: as above: `skip + len` is at most `to - from`.
+            crate::host::copy_mapped(unsafe { at.add(skip) }, (from + skip) as *const u8, len, false);
+        });
         self.card_changed(from - start, to - start);
         if from < to {
             let (gpu_from, gpu_to) = if self.gpu != 0 {
@@ -3659,6 +3673,11 @@ impl Shadow {
             .filter(|&&(a, e)| a < to && e > from && (closed || !pending.closed(&(a, e))))
             .map(|&(a, e)| (a.max(from), e.min(to)))
             .collect()
+    }
+
+    /// Whether the card reads this copy in the PC's memory.
+    pub(crate) fn across_the_bus(&self) -> bool {
+        !self.only_held() && !self.mapped() && !self.carded()
     }
 
     /// Whether shaders read and write this copy in the card's own memory

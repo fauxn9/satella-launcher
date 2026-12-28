@@ -614,6 +614,7 @@ pub(super) fn record_copies_only(list: &ID3D12GraphicsCommandList, copies: &[Cop
             for &(from, to) in &c.ranges {
                 list.CopyBufferRegion(&c.buffer, from as u64, &c.shadow.buffer, base + from as u64, (to - from) as u64);
             }
+            super::count(super::What::Object(c.rb.len), c.bytes());
         }
     }
 }

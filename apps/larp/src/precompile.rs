@@ -72,6 +72,8 @@ pub(crate) struct Args {
     tier: Tier,
     #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u8).range(0..=1), help = "1 turns off the NVIDIA driver's own disk cache in each worker (0 warms DXCache)")]
     disable_dxcache: u8,
+    #[arg(long, help = "Leave out recipes with a vertex shader, which the driver loads from their blobs")]
+    without_vertex: bool,
     #[arg(long, help = "Consider only the first N recipes of the chosen tier")]
     limit: Option<usize>,
     #[arg(
@@ -507,6 +509,8 @@ fn worker(args: &Args, manifest: &Path, pipelines: &Path) -> Result<()> {
         }
     };
     let summary = precompile::work(&setup, &ordinals, &report).map_err(anyhow::Error::msg)?;
+    // The supervisor takes this copy's new translations once the worker is gone.
+    larp_gpu::shader_cache::flush();
     eprintln!("precompile worker: {summary:?}");
     println!("{LINE_PREFIX}end ok");
     Ok(())
@@ -554,7 +558,7 @@ fn parent(args: &Args, effective_settings: Option<&Path>, pipelines: &Path, shad
     }
     larp_hle::modules::d3d12x::use_shader_cache(shaders.to_path_buf(), pipelines.to_path_buf());
     larp_hle::modules::d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
-    let plan = precompile::plan(args.tier == Tier::Essential, args.limit).map_err(anyhow::Error::msg)?;
+    let plan = precompile::plan(args.tier == Tier::Essential, args.without_vertex, args.limit).map_err(anyhow::Error::msg)?;
     let warm = held.compiled(&plan).map_err(anyhow::Error::msg)?;
     let pending: Vec<usize> = (0..plan.records.len()).filter(|&at| !warm[at]).collect();
     let skipped_warm = plan.records.len() - pending.len();
@@ -658,6 +662,21 @@ fn parent(args: &Args, effective_settings: Option<&Path>, pipelines: &Path, shad
         "precompile: workers found {} shader translations in their copies and translated {} themselves",
         context.counters.shaders_found.load(Ordering::Relaxed),
         context.counters.shaders_translated.load(Ordering::Relaxed)
+    );
+
+    // The title looks these up when it makes a pipeline, and translates again what is missing.
+    let mut kept = (0, 0);
+    for index in 0..bin_count {
+        let copy = private_dir(pipelines, &run_id, index).join(SHADERS_DIR);
+        match larp_gpu::shader_cache::adopt_packfile(&copy) {
+            Ok((records, bytes)) => kept = (kept.0 + records, kept.1 + bytes),
+            Err(e) => println!("precompile: warning: worker {index}'s shader translations are lost: {e}"),
+        }
+    }
+    println!(
+        "precompile: kept {} records of the workers' shader translations ({:.1} MiB)",
+        kept.0,
+        kept.1 as f64 / f64::from(1 << 20)
     );
 
     let by_ordinal: HashMap<u32, &precompile::Planned> =

@@ -4196,7 +4196,9 @@ pub fn view_pool_free(blake3_hex: &str, base: usize) {
 /// In place of `tex_stream_band_from_thresholds(d2, thresholds, n, scale)`:
 /// the title's band (`larp_game::hooks` `Hooks::stream_band` has its
 /// rule), less the levels the texture detail or the streaming pressure
-/// asks for at that band (`larp_hle::cardmem::band_drop`), at least 0.
+/// asks for at that band (`larp_hle::cardmem::band_drop`), at least 0. The
+/// player's own vehicle loses none, and each of its levels is asked for from
+/// farther (`larp_hle::playercar::band`).
 ///
 /// The title asks for a texture's levels by band, one mip level a band, 3
 /// the finest, from its distance against thresholds four times apart (two
@@ -4209,19 +4211,19 @@ pub fn view_pool_free(blake3_hex: &str, base: usize) {
 /// range of entities streamed at all. The title drops the
 /// levels through its own jobs and sets its own views; a texture whose
 /// class has fewer levels is capped by the title after this, as before.
-extern "system" fn stream_band(d2: f32, thresholds: *const f32, n: u32, scale: f32) -> u32 {
-    let x = d2 * scale;
+pub(crate) extern "system" fn stream_band(d2: f32, thresholds: *const f32, n: u32, scale: f32) -> u32 {
     // With none the title reads nothing (the pointer need not be one).
-    let i = if n == 0 {
-        0
+    let thresholds = if n == 0 {
+        &[]
     } else {
         // SAFETY: the title's `n` thresholds, as the function it replaces
         // reads them.
-        let thresholds = unsafe { std::slice::from_raw_parts(thresholds, n as usize) };
-        thresholds.iter().position(|&t| t > x).unwrap_or(n as usize)
+        unsafe { std::slice::from_raw_parts(thresholds, n as usize) }
     };
-    let band = 3u32.saturating_sub(i as u32);
-    band.saturating_sub(larp_hle::cardmem::band_drop(band))
+    larp_hle::playercar::band(d2, scale, |x| {
+        let i = thresholds.iter().position(|&t| t > x).unwrap_or(thresholds.len());
+        3u32.saturating_sub(i as u32)
+    })
 }
 
 /// Replaces the title's band choice of streamed textures in the image at

@@ -129,7 +129,7 @@ pub(crate) fn reclaim_emergency() -> u64 {
     };
     let mut reclaimed = 0u64;
     crate::host::drain_completed_retired();
-    super::relieve();
+    super::relieve_refused();
     reclaimed = reclaimed.saturating_add(super::trim::trim_urgent());
     super::trim_spill_caches();
     reclaimed = reclaimed.saturating_add(crate::texheap::drain_spare(0));

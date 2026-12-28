@@ -36,10 +36,10 @@
 //!   the tail.
 //! - **A large buffer's memory** is where its pieces lie. The buffer is a
 //!   reserved one (`crate::sparse`, class `Geometry`), its memory mapped in
-//!   chunks of [`CHUNK`]: a piece holds the chunks it lies on from its
+//!   chunks ([`crate::heaps::geometry_chunk`]): a piece holds the chunks it lies on from its
 //!   making until its space is free again, and a chunk no piece holds is
 //!   unmapped after the reserved buffers' idle time. So the card holds the
-//!   pieces' bytes on [`CHUNK`], not [`LARGE`] bytes a buffer: one drive
+//!   pieces' bytes on a chunk, not [`LARGE`] bytes a buffer: one drive
 //!   had 611 MB of pieces in four large buffers, 1,024 MB. Pieces
 //!   are placed first fit, which keeps them low and the chunks few. Where
 //!   the host cannot do it (`crate::sparse` has from which tier and why)
@@ -134,15 +134,8 @@ const RECLAIM_FLAG: &str = "LARP_PIECES_RECLAIM";
 static AMPLE_CARD: OnceLock<bool> = OnceLock::new();
 /// A piece over this many bytes gets a buffer of its own.
 const OWN: u64 = LARGE / 2;
-/// The bytes of a large buffer that get their memory together: large enough
-/// that the pieces made and released each frame map and unmap few of them
-/// (a mapping is an operation on the graphics queue, which the copy queue
-/// then waits for: `Host::copies_behind_tiles`), small against what a
-/// buffer holds.
-const CHUNK: u64 = 4 << 20;
-/// Upload memory is cut from buffers of this size; a request over
-/// [`OWN_UPLOAD`] gets a buffer of its own.
-const UPLOAD: u64 = 32 << 20;
+/// Upload memory is cut from buffers of `crate::texevents::arena_bytes`; a
+/// request over [`OWN_UPLOAD`] gets a buffer of its own.
 const OWN_UPLOAD: u64 = 8 << 20;
 /// The most upload bytes that wait for a submission before a making waits.
 const MOST: u64 = 256 << 20;
@@ -863,7 +856,7 @@ impl State {
         // Bounded by the slot count, independent of the number of live pieces.
         let mut snapshot = VramSnapshot {
             reserved_units: self.reserved_units, live_bytes: self.live_bytes, live_pieces: self.pieces.len(),
-            sparse_mapped_bytes: crate::sparse::geometry_mapped_chunks() * CHUNK,
+            sparse_mapped_bytes: crate::sparse::geometry_mapped_chunks() * crate::heaps::geometry_chunk(),
             ..VramSnapshot::default()
         };
         for buffer in self.buffers.values() {
@@ -1255,7 +1248,7 @@ impl State {
             };
         }
         let len16 = len.next_multiple_of(16);
-        let spare = if self.upload.as_ref().is_none_or(|a| a.used + len16 > UPLOAD) {
+        let spare = if self.upload.as_ref().is_none_or(|a| a.used + len16 > crate::texevents::arena_bytes()) {
             match made {
                 Some(Made::Upload(a)) => self.upload.replace(a).map(Made::Upload),
                 _ => return Err(Want::Upload),
@@ -1266,7 +1259,7 @@ impl State {
         let a = self.upload.as_mut().ok_or(Want::Upload)?;
         let at = a.used;
         a.used += len16;
-        // SAFETY: inside the upload buffer's mapping (`UPLOAD` bytes).
+        // SAFETY: inside the upload buffer's mapping (`arena_bytes()`).
         Ok(((a.upload.clone(), at, unsafe { a.upload.data().add(at as usize) }), spare))
     }
 }
@@ -1301,7 +1294,7 @@ fn make_upload(want: Want) -> Option<Made> {
             let upload = crate::host::take_pooled_upload_arc(
                 host,
                 crate::hostmem::Pool::Upload,
-                UPLOAD,
+                crate::texevents::arena_bytes(),
                 "the pieces' upload memory",
             )?;
             Made::Upload(Upload { upload, used: 0 })
@@ -1464,9 +1457,11 @@ pub fn make(object: usize, vtable: usize, system: usize, len: usize, bind: u16) 
             let made = (|| {
                 let host = crate::host::host()?;
                 let sparse = if large {
+                    // (a mapping is an operation on the graphics queue, which the
+                    // copy queue then waits for: `Host::copies_behind_tiles`)
                     let sparse = crate::sparse::Sparse::new(
                         size,
-                        CHUNK,
+                        crate::heaps::geometry_chunk(),
                         windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_STATE_COMMON,
                         crate::sparse::Class::Geometry,
                     );

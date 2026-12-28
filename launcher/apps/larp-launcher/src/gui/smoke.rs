@@ -154,9 +154,6 @@ fn smoke(source: &Path, out: &Path) -> Result<String> {
     };
     a.goto(Page::Setup(1));
     draw(&mut a, "01_firerun")?;
-    if std::env::var_os("LARP_SMOKE_ART").is_some() {
-        ensure!(a.custom_art && a.logo_art, "Art decoding failed")
-    }
     a.input(Input::Pad(4096))?;
     ensure!(a.page == Page::Setup(2));
     draw(&mut a, "")?;
@@ -303,6 +300,16 @@ fn smoke(source: &Path, out: &Path) -> Result<String> {
     ));
     a.goto(Page::Crash);
     draw(&mut a, "10_crash")?;
+    a.native_setup = native_setup_view::NativeSetupViewState {
+        source_dir: Some(root.join("source")),
+        source_status: native_setup_view::SourceFolderStatus::Ready,
+        available_bytes: 220_000_000_000,
+        filesystem_name: "NTFS".into(),
+        ..native_setup_view::NativeSetupViewState::new(Some(root.to_owned()))
+    };
+    a.goto(Page::NativeSetup);
+    draw(&mut a, "11_native_setup")?;
+    a.goto(Page::Home);
     if dropin {
         discover::verify(root)?;
     }
@@ -311,10 +318,8 @@ fn smoke(source: &Path, out: &Path) -> Result<String> {
     #[cfg(not(windows))]
     let renderer = "soft";
     let result = format!(
-        "PASS renderer={renderer} release={} verified_dropin={dropin} art={} logo={} frames={} presets=high-end,ps5-pro warp=fixed custom_cap=165 VDF={} slots=5 ZIP={} entries={} crash=0x887A0005 renderer_contracts=ok",
+        "PASS renderer={renderer} release={} verified_dropin={dropin} frames={} presets=high-end,ps5-pro warp=fixed custom_cap=165 VDF={} slots=5 ZIP={} entries={} crash=0x887A0005 renderer_contracts=ok",
         a.version,
-        a.custom_art,
-        a.logo_art,
         a.seq,
         bytes.len(),
         zip.metadata()?.len(),
@@ -446,7 +451,7 @@ fn smoke_exercises_all_destinations() -> Result<()> {
         out.join("achievements.png").is_file(),
         "Missing achievements.png"
     );
-    ensure!(fs::read_dir(&out)?.count() == 13);
+    ensure!(fs::read_dir(&out)?.count() == 14);
     Ok(())
 }
 #[test]

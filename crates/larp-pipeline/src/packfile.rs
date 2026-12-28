@@ -862,6 +862,29 @@ impl PackfileStore {
         Ok(())
     }
 
+    /// Takes in every entry `from` holds on disk and this store lacks, then flushes. Returns how
+    /// many were taken and their bytes; an entry that does not read back whole is left out.
+    pub fn adopt(&self, from: &Self) -> Result<(usize, u64)> {
+        ensure!(self.shared.scope_digest == from.shared.scope_digest, "the two packfiles hold different things");
+        let mut entries: Vec<([u8; 32], EntryLoc)> = {
+            let active = from.shared.active.read().unwrap_or_else(|e| e.into_inner());
+            active.index.iter().map(|(k, v)| (*k, *v)).collect()
+        };
+        entries.sort_unstable_by_key(|(_, loc)| loc.offset);
+        let mut taken = (0, 0);
+        for (key, _) in entries {
+            if self.contains(&key) {
+                continue;
+            }
+            let Some(payload) = from.get(&key) else { continue };
+            taken.0 += 1;
+            taken.1 += payload.len() as u64;
+            self.put_with_replace(key, payload.into(), false)?;
+        }
+        self.flush()?;
+        Ok(taken)
+    }
+
     /// Bounded flush waiting up to `timeout`. Returns `Ok(true)` if flushed within `timeout`,
     /// `Ok(false)` on timeout, and an error once the writer has failed, as [`Self::flush`] does.
     pub fn flush_timeout(&self, timeout: Duration) -> Result<bool> {
@@ -3379,6 +3402,29 @@ mod tests {
         assert_eq!(copy.get(&key(20)).unwrap(), b"rewritten");
         assert_eq!(copy.get(&key(99)).unwrap(), b"after-compaction");
         assert!(!copy.open_stats().rebuilt_index);
+    }
+
+    #[test]
+    fn a_store_adopts_the_entries_it_lacks_and_keeps_its_own() {
+        let (ours, theirs) = (TempDir::new("adopt-ours"), TempDir::new("adopt-theirs"));
+        let sc = scope("adopt-scope");
+        let store = PackfileStore::open(&ours.0, "blobs", sc).unwrap();
+        store.put(key(1), b"ours".to_vec()).unwrap();
+        let other = PackfileStore::open(&theirs.0, "blobs", sc).unwrap();
+        other.put(key(1), b"theirs".to_vec()).unwrap();
+        other.put(key(2), b"made-by-a-worker".to_vec()).unwrap();
+        other.flush().unwrap();
+        drop(other);
+
+        let other = PackfileStore::open_read_only(&theirs.0, "blobs", sc);
+        assert_eq!(store.adopt(&other).unwrap(), (1, 16));
+        assert_eq!(store.adopt(&other).unwrap(), (0, 0));
+        drop(store);
+        let store = PackfileStore::open(&ours.0, "blobs", sc).unwrap();
+        assert_eq!(store.get(&key(1)).unwrap(), b"ours");
+        assert_eq!(store.get(&key(2)).unwrap(), b"made-by-a-worker");
+        let stranger = PackfileStore::open_read_only(&theirs.0, "blobs", scope("adopt-other-scope"));
+        assert!(store.adopt(&stranger).is_err());
     }
 
     #[test]

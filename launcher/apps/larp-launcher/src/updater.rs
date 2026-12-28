@@ -21,12 +21,11 @@ mod winhttp;
 
 /// Primary GitHub Releases API endpoint (all releases; drafts ignored).
 pub const DEFAULT_RELEASE_API: &str =
-    "https://api.github.com/repos/larp-more-better/larp-more-better/releases";
+    "https://api.github.com/repos/fauxn9/satella-launcher/releases";
 /// Optional release mirror for distributor builds.
 pub const DEFAULT_FALLBACK_RELEASE_API: Option<&str> = option_env!("LARP_FALLBACK_RELEASE_API");
 /// Default web releases page used for Release Notes fallback.
-pub const DEFAULT_RELEASES_PAGE: &str =
-    "https://github.com/larp-more-better/larp-more-better/releases";
+pub const DEFAULT_RELEASES_PAGE: &str = "https://github.com/fauxn9/satella-launcher/releases";
 
 pub const EXTERNAL_UPDATER_VAR: &str = "RECOMPLAUNCHER";
 const MAX_API_BYTES: usize = 4 << 20;
@@ -601,7 +600,10 @@ fn zip_asset_priority(lower_name: &str) -> u8 {
     if lower_name.contains("pdb") || lower_name.contains("symbols") {
         return 0;
     }
-    if lower_name.starts_with("larpmorebetter") || lower_name.starts_with("larp-more-better") {
+    if lower_name.starts_with("satellalauncher") {
+        4
+    } else if lower_name.starts_with("larpmorebetter") || lower_name.starts_with("larp-more-better")
+    {
         3
     } else if lower_name.starts_with("lmb") {
         2
@@ -3311,7 +3313,7 @@ mod tests {
     fn default_endpoint_targets_github() {
         assert_eq!(
             DEFAULT_RELEASE_API,
-            "https://api.github.com/repos/larp-more-better/larp-more-better/releases"
+            "https://api.github.com/repos/fauxn9/satella-launcher/releases"
         );
     }
 

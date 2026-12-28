@@ -445,6 +445,7 @@ pub fn run(
         image.info().size_of_image as usize,
         larp_gpu::bench_score_window_source(),
     );
+    larp_loader::start_stall_watch(image.base(), image.info().size_of_image as usize, larp_gpu::stall_line);
     larp_gpu::slot_census::set_title(image.base(), image.info().size_of_image as usize);
     larp_gpu::uma_harvest::start();
     #[cfg(feature = "diagnostics")]
@@ -466,6 +467,8 @@ pub fn run(
     crate::vehfree::install(&hash, image.base(), image.info().size_of_image as usize);
     crate::pieces::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
     crate::hooks::stream_pager(&hash, image.base(), stream_budget.map(|mb| mb << 20)).map_err(anyhow::Error::msg)?;
+    crate::additions::pool_check_in_loadings(&hash, image.base());
+    crate::additions::floating_pool();
     crate::mips::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
     crate::hooks::streamed_final(&hash, image.base());
     // Join wake verifies the stock wake entry before reflex detours it.
@@ -525,8 +528,10 @@ pub fn run(
     larp_hle::settings::set_tree_quality_hook(unsafe { tree_quality::install(&hash, &image)? });
     crate::hooks::view_pool_free(&hash, image.base());
     crate::hooks::stream_band_choice(&hash, image.base());
+    crate::additions::player_vehicle_textures(&hash, image.base());
     crate::hooks::settings(&hash, image.base());
     crate::hooks::lod_scale(&hash, image.base());
+    crate::additions::population(&hash, image.base());
     crate::hooks::rt_ultra(&hash, image.base())?;
     crate::hooks::first_person(&hash, image.base());
     crate::hooks::turn_limit(&hash, image.base());

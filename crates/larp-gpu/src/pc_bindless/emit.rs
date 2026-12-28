@@ -266,6 +266,8 @@ pub(crate) fn refusal(meta: &PcPassPipelineMeta) -> Option<Fallback> {
 pub(crate) struct EmitPage {
     map: NonNull<u32>,
     gpu: u64,
+    /// The DWORD at `map` and `gpu`.
+    base: u32,
     first: u32,
     next: u32,
     end: u32,
@@ -275,7 +277,13 @@ unsafe impl Send for EmitPage {}
 
 impl EmitPage {
     pub(crate) unsafe fn over(card: NonNull<u32>, gpu: u64, first: u32, dwords: u32) -> Self {
-        Self { map: card, gpu, first, next: first, end: first + dwords }
+        unsafe { Self::from_base(card, gpu, 0, first, dwords) }
+    }
+
+    /// [`Self::over`] with `card` and `gpu` where DWORD `base` is.
+    pub(crate) unsafe fn from_base(card: NonNull<u32>, gpu: u64, base: u32, first: u32, dwords: u32) -> Self {
+        debug_assert!(base <= first && base.is_multiple_of(CBV_DWORDS));
+        Self { map: card, gpu, base, first, next: first, end: first + dwords }
     }
 
     #[inline]
@@ -283,7 +291,7 @@ impl EmitPage {
         let start = self.next.checked_next_multiple_of(CBV_DWORDS)?;
         let end = start.checked_add(dwords.max(1).checked_next_multiple_of(CBV_DWORDS)?).filter(|end| *end <= self.end)?;
         self.next = end;
-        Some((start, self.gpu + u64::from(start) * 4))
+        Some((start, self.gpu + u64::from(start - self.base) * 4))
     }
 
     #[inline]
@@ -295,7 +303,7 @@ impl EmitPage {
         let room = dwords.max(1).next_multiple_of(CBV_DWORDS);
         assert!(start >= self.first && start + room <= self.next && bytes <= room as usize * 4);
         unsafe {
-            let to = self.map.as_ptr().add(start as usize).cast::<u8>();
+            let to = self.map.as_ptr().add((start - self.base) as usize).cast::<u8>();
             std::ptr::write_bytes(to.add(bytes), 0, room as usize * 4 - bytes);
             to
         }
@@ -307,6 +315,12 @@ impl EmitPage {
 
     pub(crate) fn used(&self) -> u32 {
         self.next - self.first
+    }
+
+    /// The page has `dwords` DWORDs from now on, those used among them.
+    pub(crate) fn shorten(&mut self, dwords: u32) {
+        assert!(self.used() <= dwords && self.first + dwords <= self.end);
+        self.end = self.first + dwords;
     }
 }
 

@@ -1016,6 +1016,87 @@ pub fn texture_pin(allocation: Allocation) -> Option<Pin> {
     pin(incarnation.member, false).filter(|p| p.ticket().incarnation == incarnation)
 }
 
+/// The trail map's reads since the last [`line`]: from the copy behind the lists, by a copy of
+/// their own.
+static TRAIL_READS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
+/// The textures [`snapshot_pin`] served from the copy behind the lists, and which generation of it.
+static TRAIL_SERVED: Mutex<VecDeque<(Allocation, u64)>> = Mutex::new(VecDeque::new());
+
+/// Whether `generation` of the texture's copy was not served yet; it is from here on.
+fn trail_unserved(allocation: Allocation, generation: u64) -> bool {
+    // The title has two of these textures; the oldest go when it makes others.
+    const KEPT: usize = 16;
+    let mut served = TRAIL_SERVED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, last)) = served.iter_mut().find(|(a, _)| *a == allocation) {
+        let newer = generation > *last;
+        *last = generation.max(*last);
+        return newer;
+    }
+    if served.len() == KEPT {
+        served.pop_front();
+    }
+    served.push_back((allocation, generation));
+    true
+}
+
+/// A local addition, not of LarpMoreBetter's releases: the trail map (traces in sand, mud and
+/// grass) as the title's processor reads it, once a frame where a surface keeps traces.
+///
+/// The title has two such textures and uses them in turn: a frame draws into one and reads the
+/// other, which the frame before drew (or a copy it has the card make beside that one, which is
+/// then two frames old). It waits for nothing on the console, nor did the layer where that read
+/// was a Map (`crate::copyback::mapped`). Its replacement sent a copy at each read, behind all the
+/// work the card had left, and waited for it there: 28 ms a frame on an RTX 2060, in which the
+/// thread recorded nothing, and the card then ran out of work.
+///
+/// So the texture is copied behind each submission that writes it, as the exposure targets are
+/// (`crate::copyback::buffers`), and the read takes the newest of those copies. The bytes are the
+/// same, as nothing writes the texture between that copy and the read; what is waited for, if the
+/// card is not there yet, is that submission, not all that was sent after it. A read that finds no
+/// copy newer than the one it had last (the first read of a texture, or one of a texture not
+/// written again) sends its own and waits for it, as before. With `LARP_TRAIL_READ_BEHIND=0` they
+/// all do.
+pub fn snapshot_pin(allocation: Allocation, owner: usize) -> Option<Pin> {
+    if crate::perf_flags::trail_read_behind() {
+        if let Some(pin) = texture_pin(allocation)
+            && trail_unserved(allocation, pin.ticket().generation)
+        {
+            TRAIL_READS[0].fetch_add(1, Relaxed);
+            return Some(pin);
+        }
+        use crate::copyback::buffers::{Case, texture_buffer};
+        if let Err(why) = texture_buffer(allocation.resource, Case::ReadMap) {
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            ONCE.call_once(|| {
+                tracing::warn!(why, "the trail map has no copy behind the lists: each read sends its own and waits for it");
+            });
+        }
+    }
+    TRAIL_READS[1].fetch_add(1, Relaxed);
+    Some(capture_texture(allocation, owner, 0).ok()?.pin().clone())
+}
+
+/// The line of `crate::minute` (a local addition): how the trail map was read, and what the title's
+/// reads of what the card wrote waited for it, per frame.
+pub(crate) fn line(frames: f64) -> Option<String> {
+    use std::sync::atomic::AtomicU64;
+    static BEFORE: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+    let [behind, own] = [0, 1].map(|i| TRAIL_READS[i].swap(0, Relaxed));
+    let [waited, submits] = [(0, &timing::WAIT_NS), (1, &timing::SUBMITS)].map(|(i, ever)| {
+        let now = ever.load(Relaxed);
+        now.saturating_sub(BEFORE[i].swap(now, Relaxed))
+    });
+    (behind + own + waited + submits > 0).then(|| {
+        format!(
+            "  minute, the title's reads of what the card wrote: the trail map {behind} times from the copy behind the lists, \
+             {own} by a copy of its own; waited for the card {:.2} ms a frame in all, {:.2} submissions of their own a frame",
+            waited as f64 / 1e6 / frames,
+            submits as f64 / frames,
+        )
+    })
+}
+
 pub fn texture_layout(allocation: Allocation) -> Result<Layout> {
     let texture = live_texture(allocation)?;
     Ok(footprint(&host()?.device, &texture.texture, 0)?.1)
@@ -1456,6 +1537,150 @@ mod tests {
             drop(_release);
             assert!(!valid(second.pin().ticket()));
             assert_eq!(&second.pin().bytes().unwrap()[..row.len()], &row);
+            Ok(())
+        })
+    }
+
+    /// The title's owner of the trail map's textures (`m6_readbacks` `GRID_OWNER`).
+    const TRAIL_OWNER: usize = 0x9588ae0;
+    const TRAIL_BYTES: usize = 256 * 256;
+
+    /// A texture of the trail map's, 256 by 256 bytes in the console's plain layout.
+    struct Trail(crate::object::This);
+
+    impl Trail {
+        fn new(flags: u32) -> Result<Self> {
+            const R8: u32 = 61;
+            let this = crate::resource::plain_texture_for_test(256, R8, flags);
+            crate::resource::host_copy(this).context("no host copy")?;
+            Ok(Self(this))
+        }
+
+        fn allocation(&self) -> Allocation {
+            allocation(self.0 as usize).unwrap()
+        }
+
+        /// A frame's list, open, with the title's copy of `texels` into the texture recorded.
+        fn written(&self, texels: &[u8]) -> Result<(crate::host::HostList, pool::Upload)> {
+            let host = host()?;
+            let copy = crate::resource::host_copy(self.0).context("no host copy")?;
+            let upload = upload_buffer(&host.device, texels)?;
+            let list = host.new_list()?;
+            list.mark_work();
+            list.uses(self.0, &copy, 0x400);
+            crate::texture::host_written(self.0);
+            let (rows, _) = footprint(&host.device, &copy.texture, 0)?;
+            texture_copy(list.list(), &copy, 0, &upload.0, rows, true);
+            Ok((list, upload))
+        }
+
+        fn send(&self, texels: &[u8]) -> Result<()> {
+            let (list, _upload) = self.written(texels)?;
+            list.close();
+            host()?.execute(&[&list]);
+            Ok(())
+        }
+
+        /// What the title reads, and whether it is the copy behind the lists.
+        fn read(&self) -> Result<(bool, Vec<u8>)> {
+            let pin = snapshot_pin(self.allocation(), TRAIL_OWNER).context("no pin")?;
+            pin.wait()?;
+            let layout = pin.layout();
+            assert_eq!([layout.size, layout.pitch as usize], [TRAIL_BYTES, 256]);
+            Ok((pin.ticket().incarnation.member.owner != TRAIL_OWNER, pin.bytes().unwrap().to_vec()))
+        }
+    }
+
+    impl Drop for Trail {
+        fn drop(&mut self) {
+            crate::resource::release_paging_test_texture(self.0);
+        }
+    }
+
+    fn trail_texels(frame: usize) -> Vec<u8> {
+        (0..TRAIL_BYTES).map(|i| (i * 7 + (i >> 8) * 3 + frame * 41 + 1) as u8).collect()
+    }
+
+    #[test]
+    fn m6_host_trail_map_is_read_from_the_copy_behind_the_lists_byte_for_byte() -> Result<()> {
+        with_forced(M6_DE_UMA, true, || {
+            // The title reads the target it drew a frame ago, or a copy it had made beside it two
+            // frames ago: its frame writes the other texture, or the one it reads.
+            for (flags, ago) in [(1, 1), (0, 2), (1, 2)] {
+                let trails = [Trail::new(flags)?, Trail::new(flags)?];
+                for frame in 0..12 {
+                    let read = &trails[frame % 2];
+                    let (list, _upload) = trails[(frame + ago) % 2].written(&trail_texels(frame))?;
+                    // The title reads here, with that list not sent: what a copy of the read's
+                    // own finds in the texture is what the releases hand it.
+                    let own = capture_texture(read.allocation(), TRAIL_OWNER, 0)?;
+                    let (behind, bytes) = read.read()?;
+                    let what = format!("flags {flags}, written {ago} frames ago, frame {frame}");
+                    assert!(bytes == own.pin().bytes().unwrap(), "{what}");
+                    assert_eq!(behind, frame >= 2, "{what}");
+                    assert!(frame < ago || bytes == trail_texels(frame - ago), "{what}");
+                    list.close();
+                    host()?.execute(&[&list]);
+                }
+            }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn m6_host_trail_map_has_a_copy_of_its_own_where_none_is_newer() -> Result<()> {
+        with_forced(M6_DE_UMA, true, || {
+            let trail = Trail::new(0)?;
+            assert!(!trail.read()?.0, "the first read asks for the copies");
+            trail.send(&trail_texels(1))?;
+            assert!(trail.read()? == (true, trail_texels(1)));
+            assert!(trail.read()? == (false, trail_texels(1)), "not written again");
+            trail.send(&trail_texels(2))?;
+            assert!(trail.read()? == (true, trail_texels(2)));
+            trail.send(&trail_texels(3))?;
+            trail.send(&trail_texels(4))?;
+            assert!(trail.read()? == (true, trail_texels(4)), "the last of two writes");
+            trail.send(&trail_texels(5))?;
+            with_forced(crate::perf_flags::TRAIL_READ_BEHIND, false, || -> Result<()> {
+                assert!(trail.read()? == (false, trail_texels(5)), "switched off");
+                Ok(())
+            })?;
+            assert!(trail.read()? == (true, trail_texels(5)));
+            drop(trail);
+            let next = Trail::new(0)?;
+            assert!(!next.read()?.0, "another texture starts with its own copy");
+            next.send(&trail_texels(6))?;
+            assert!(next.read()? == (true, trail_texels(6)));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn m6_host_trail_map_read_does_not_wait_for_work_sent_after_the_write() -> Result<()> {
+        with_forced(M6_DE_UMA, true, || {
+            let trail = Trail::new(0)?;
+            trail.read()?;
+            trail.send(&trail_texels(1))?;
+            let (list, _upload) = trail.written(&trail_texels(2))?;
+            list.close();
+            let read = || {
+                // One that finds no copy would send its own, and wait for the queue stopped here.
+                ensure!(texture_pin(trail.allocation()).is_some(), "no copy behind the lists");
+                snapshot_pin(trail.allocation(), TRAIL_OWNER).context("no pin")
+            };
+            let (pin, next, sent) = host()?.stopped_for_test(|send| -> Result<_> {
+                let pin = read()?;
+                ensure!(pin.bytes().is_some_and(|bytes| bytes == trail_texels(1)), "it waits");
+                // Written again: the next read has to wait for that write, and does.
+                let sent = send(&[&list]);
+                let next = read()?;
+                ensure!(next.bytes().is_none(), "read before it was written");
+                Ok((pin, next, sent))
+            })?;
+            next.wait()?;
+            assert!(next.bytes().unwrap() == trail_texels(2));
+            assert!(pin.bytes().unwrap() == trail_texels(1), "the bytes read before stay");
+            sent.and_then(|sent| sent.m6_point()).context("the submission's point")?.wait()?;
             Ok(())
         })
     }

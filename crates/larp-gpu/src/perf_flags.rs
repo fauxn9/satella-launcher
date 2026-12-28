@@ -145,7 +145,17 @@ pub(crate) fn plain_views() -> bool {
 pub(crate) const PRECISE_COPY_WAIT: &str = "LARP_PRECISE_COPY_WAIT";
 pub(crate) const FAST_VALUE_WATCH: &str = "LARP_FAST_VALUE_WATCH";
 pub(crate) const INLINE_GFX_PIECES: &str = "LARP_INLINE_GFX_PIECES";
+pub(crate) const MAPS_ON_COPY_QUEUE: &str = "LARP_MAPS_ON_COPY_QUEUE";
+pub(crate) const UNMAPS_ON_COPY_QUEUE: &str = "LARP_UNMAPS_ON_COPY_QUEUE";
+pub(crate) const TRAIL_READ_BEHIND: &str = "LARP_TRAIL_READ_BEHIND";
+pub(crate) const TEXTURES_ON_COPY_QUEUE: &str = "LARP_TEXTURES_ON_COPY_QUEUE";
+pub(crate) const REWRITTEN_SHADERS: &str = "LARP_REWRITTEN_SHADERS";
+pub(crate) const CHARGRAPH_NEAR: &str = "LARP_CHARGRAPH_NEAR";
+pub(crate) const MINUTE_REPORT: &str = "LARP_MINUTE_REPORT";
 pub(crate) const PLANE_MAIN_HEAP: &str = "LARP_PLANE_MAIN_HEAP";
+pub(crate) const ZERO_STORES: &str = "LARP_ZERO_STORES";
+pub(crate) const CARD_TABLES: &str = "LARP_CARD_TABLES";
+pub(crate) const PTLAS_SAME_LIST: &str = "LARP_PTLAS_SAME_LIST";
 pub(crate) const BIND_PLAN: &str = "LARP_BIND_PLAN";
 pub(crate) const DESC_BATCH_32: &str = "LARP_DESC_BATCH_32";
 pub(crate) const CONST_RAW_SRV_CACHE: &str = "LARP_CONST_RAW_SRV_CACHE";
@@ -578,6 +588,63 @@ pub(crate) fn fast_value_watch() -> bool {
     )
 }
 
+/// New tile mappings of reserved buffers on the copy queue, beside the graphics
+/// work already sent, instead of on the graphics queue
+/// (`LARP_MAPS_ON_COPY_QUEUE`, default ON; NVIDIA under Windows only).
+#[inline]
+pub(crate) fn maps_on_copy_queue() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, MAPS_ON_COPY_QUEUE, "new tile mappings on the copy queue, beside the graphics work")
+}
+
+/// Chunks of reserved buffers that nothing in flight uses are taken out on the copy queue too
+/// (`crate::sparse`; `LARP_UNMAPS_ON_COPY_QUEUE`, default ON; with
+/// [`maps_on_copy_queue`] only).
+#[inline]
+pub(crate) fn unmaps_on_copy_queue() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, UNMAPS_ON_COPY_QUEUE, "idle tiles taken out on the copy queue, beside the graphics work")
+}
+
+/// The trail map the title's processor reads is copied behind the lists that write it, as the
+/// exposure targets are, not by a submission of its own that the read waits for
+/// ([`crate::m6_host::retail::snapshot_pin`]; `LARP_TRAIL_READ_BEHIND`, default ON).
+#[inline]
+pub(crate) fn trail_read_behind() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, TRAIL_READ_BEHIND, "the trail map read from the copy behind the lists that wrote it")
+}
+
+/// Texture bytes cross the bus on the copy queue, beside the graphics work already sent, where a
+/// list has enough of them ([`crate::texcarry`]; `LARP_TEXTURES_ON_COPY_QUEUE`, default ON).
+#[inline]
+pub(crate) fn textures_on_copy_queue() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, TEXTURES_ON_COPY_QUEUE, "texture bytes on the copy queue, beside the graphics work")
+}
+
+/// The weights of the title's character network are read in the card's memory, not over the bus
+/// at every frame ([`crate::shadow::near`]; `LARP_CHARGRAPH_NEAR`, default ON).
+#[inline]
+pub(crate) fn chargraph_near() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, CHARGRAPH_NEAR, "weights of the character network kept in the card's memory")
+}
+
+/// Five of the title's computes run as we wrote them again, not as they are translated
+/// ([`crate::shader_replace::native`]; `LARP_REWRITTEN_SHADERS`, default ON).
+pub(crate) fn rewritten_shaders() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, REWRITTEN_SHADERS, "light and sort programs written again for the PC's card")
+}
+
+/// Once a minute, where the frames spent their time ([`crate::minute`];
+/// `LARP_MINUTE_REPORT`, default ON).
+pub(crate) fn minute_report() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, MINUTE_REPORT, "a report once a minute of where the frames spent their time")
+}
+
 /// Record pieces' uploads inline on the graphics queue instead of the copy
 /// queue for graphics submissions (`LARP_INLINE_GFX_PIECES`, default OFF).
 #[inline]
@@ -601,6 +668,32 @@ pub(crate) fn plane_main_heap() -> bool {
         PLANE_MAIN_HEAP,
         "depth plane pass views in the bound view heap",
     )
+}
+
+/// Clear the zeros of a shared texture that only shaders write in through an
+/// unordered view, not copy them in from a buffer of zeros (`LARP_ZERO_STORES`,
+/// default ON, for discrete NVIDIA cards): the same texels, in less than half the
+/// time of the card.
+#[inline]
+pub(crate) fn zero_stores() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, ZERO_STORES, "zeros of shared textures cleared through unordered views, not copied")
+}
+
+/// Keep the small tables that every draw and dispatch reads in the card's memory where
+/// the CPU maps only 256 MiB of it (`LARP_CARD_TABLES`, default ON, for discrete NVIDIA
+/// cards without a large BAR), not in the PC's.
+pub(crate) fn card_tables() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, CARD_TABLES, "tables every draw reads in the card's memory through its small window")
+}
+
+/// Refit a persistent top level in place only where the title's list names the same objects
+/// in the same order as when its tree was built (`LARP_PTLAS_SAME_LIST`, default ON); else
+/// build it in full, as the title asks.
+pub(crate) fn ptlas_same_list() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    env_bool_default_on(&ON, PTLAS_SAME_LIST, "top levels refitted in place only over the same list of objects")
 }
 
 static MESH_DIAG: OnceLock<bool> = OnceLock::new();
@@ -1252,6 +1345,11 @@ pub(crate) fn snapshot() -> Vec<PerfFlagEntry> {
         PerfFlagEntry { name: "LARP_FIX_BOUND_SPLIT_RENDER_RES", label: "live DLSS internal render res for smart_split", default_on: false, value: fix_bound_split_render_res() },
         PerfFlagEntry { name: PRECISE_COPY_WAIT, label: "precise copy queue wait", default_on: false, value: precise_copy_wait() },
         PerfFlagEntry { name: FAST_VALUE_WATCH, label: "spin-poll memory value watch", default_on: false, value: fast_value_watch() },
+        PerfFlagEntry { name: MAPS_ON_COPY_QUEUE, label: "new tile mappings on the copy queue", default_on: true, value: maps_on_copy_queue() },
+        PerfFlagEntry { name: UNMAPS_ON_COPY_QUEUE, label: "idle tiles taken out on the copy queue", default_on: true, value: unmaps_on_copy_queue() },
+        PerfFlagEntry { name: TEXTURES_ON_COPY_QUEUE, label: "texture bytes on the copy queue", default_on: true, value: textures_on_copy_queue() },
+        PerfFlagEntry { name: REWRITTEN_SHADERS, label: "computes written again by hand", default_on: true, value: rewritten_shaders() },
+        PerfFlagEntry { name: MINUTE_REPORT, label: "minute report", default_on: true, value: minute_report() },
         PerfFlagEntry { name: INLINE_GFX_PIECES, label: "pieces copies on graphics queue", default_on: false, value: inline_gfx_pieces() },
         PerfFlagEntry { name: PLANE_MAIN_HEAP, label: "depth plane pass views in bound view heap", default_on: true, value: plane_main_heap() },
         PerfFlagEntry { name: "LARP_ECL_COALESCE", label: "ExecuteCommandLists coalescing", default_on: false, value: ecl_coalesce() },

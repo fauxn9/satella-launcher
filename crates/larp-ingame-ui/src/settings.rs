@@ -106,6 +106,8 @@ pub enum SettingId {
     MotionBlur,
     HudPlacement,
     HudScale,
+    CrowdDensity,
+    TrafficDensity,
     Language,
     PerfHud,
     Prompts,
@@ -292,7 +294,7 @@ pub enum SettingId {
     MotionBlurScale,
 }
 
-pub const SETTING_COUNT: usize = 207;
+pub const SETTING_COUNT: usize = 209;
 
 impl SettingId {
     pub const ALL: [SettingId; SETTING_COUNT] = [
@@ -319,6 +321,8 @@ impl SettingId {
         SettingId::MotionBlur,
         SettingId::HudPlacement,
         SettingId::HudScale,
+        SettingId::CrowdDensity,
+        SettingId::TrafficDensity,
         SettingId::Language,
         SettingId::PerfHud,
         SettingId::Prompts,
@@ -524,6 +528,8 @@ impl SettingId {
             Self::Exposure => Some("exposure"),
             Self::HudPlacement => Some("hud_placement"),
             Self::HudScale => Some("hud_scale"),
+            Self::CrowdDensity => Some("crowd_density"),
+            Self::TrafficDensity => Some("traffic_density"),
             Self::VramLimit => Some("vram_limit"),
             Self::NvapiCvv => Some("nvapi_cvv"),
             Self::Language => Some("language"),
@@ -1033,6 +1039,22 @@ pub const CATALOG: [SettingSpec; SETTING_COUNT] = [
         "HUD Scale",
         "Changes the size of the radar at the bottom left.",
         "100% keeps its original size."
+    ),
+    game_row!(
+        CrowdDensity,
+        Graphics,
+        Slider,
+        "Crowd Density",
+        "Sets how many people walk around you.",
+        "100% is the game's own number. Fewer is lighter."
+    ),
+    game_row!(
+        TrafficDensity,
+        Graphics,
+        Slider,
+        "Traffic Density",
+        "Sets how many vehicles drive and park around you.",
+        "100% is the game's own number. Fewer is lighter."
     ),
     game_row!(
         Language,

@@ -2,7 +2,7 @@
 //! the `dx.op` declarations it calls, its signatures and bound resources,
 //! and the metadata and container that wrap it up (SM 6.6, validator 1.6).
 
-use super::bitcode::{Attr, Md, Module, Ty, V};
+use super::bitcode::{Attr, Bin, Md, Module, Ty, V};
 use super::container::{self, Binding, Psv, SigElement};
 
 #[cfg(test)]
@@ -1480,6 +1480,7 @@ impl Shader {
             if let Some(out) = emitted_access_out {
                 *out = combined;
             }
+            self.guard_pc_rows();
         }
         if let Some(stores) = stores {
             stores.merge(&self.m.store_provenance());
@@ -2199,6 +2200,58 @@ impl Shader {
         let new = [self.m.i32(13), self.m.i32(size)];
         let new = self.m.aggregate(self.t.props, &new);
         self.m.replace_const(old, new);
+    }
+
+    /// On NVIDIA, a graphics program that reads root-bound constants at a row
+    /// the driver knows can be given an older draw's words (#2811): distant
+    /// trees and other small objects flash. As for the title's own signature
+    /// (`lower.rs` `row_past_user_zero`), each such row gains a dword the host
+    /// always sets to 0: `D11` of `b4`, sent whole with every draw.
+    ///
+    /// Done on the finished module: every pass before it, and the packer's
+    /// records of what is read, see the plain rows.
+    fn guard_pc_rows(&mut self) {
+        use larp_shader_abi::native::HwStage;
+        use larp_shader_abi::pc::{PC_INLINE_CONST_DWORDS, PC_INLINE_ZERO_DWORD};
+        let compute = self.threads.is_some() && self.mesh.is_none();
+        let stage = if compute { HwStage::Cs } else { HwStage::Ps };
+        if !super::lower::user_zero_wanted(stage) {
+            return;
+        }
+        let loads = self.m.literal_root_rows();
+        if loads.is_empty() {
+            return;
+        }
+        let block = self.entry;
+        let start = self.m.blocks[block].body.len();
+        let bytes = PC_INLINE_CONST_DWORDS * 4;
+        let r = self.m.i32(4);
+        let bind = [r, r, self.m.i32(0), self.m.i8(2)];
+        let bind = self.m.aggregate(self.t.bind, &bind);
+        let f = self.m.bool(false);
+        let h = self.op(block, "createHandleFromBinding", Attr::ReadNone, self.t.handle, 217, &[bind, r, f]);
+        let h = self.annotate(block, h, 13, bytes);
+        if !self.pc_cbvs.iter().any(|cbv| cbv.0 == 4) {
+            self.pc_cbvs.push((4, bytes, h));
+        }
+        let at = self.m.i32(PC_INLINE_ZERO_DWORD >> 2);
+        let words = self.op(block, "cbufferLoadLegacy.i32", Attr::ReadOnly, self.t.cbuf_ret, 59, &[h, at]);
+        let zero = self.m.extract(block, words, PC_INLINE_ZERO_DWORD & 3);
+        let mut rows: Vec<(u32, V)> = Vec::new();
+        for (load, _, _, row) in loads {
+            let past = match rows.iter().find(|&&(at, _)| at == row) {
+                Some(&(_, past)) => past,
+                None => {
+                    let k = self.m.i32(row);
+                    let past = self.m.bin(block, Bin::Add, k, zero);
+                    rows.push((row, past));
+                    past
+                }
+            };
+            self.m.set_cbuffer_row(load, past);
+        }
+        self.m.lead_with(block, start);
+        self.m.verify_after("guard_pc_rows");
     }
 
     fn fix_pc_cbv_sizes(&mut self) {

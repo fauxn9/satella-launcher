@@ -47,6 +47,12 @@ pub enum Target {
     Exposure,
     HudPlacement,
     HudScale,
+    /// The people on foot the title puts in the world, in the streets and
+    /// in scenes, as a part of its own number (`larp_hle::population`): 0
+    /// to 1.5.
+    CrowdDensity,
+    /// The same of its vehicles, on the road and parked.
+    TrafficDensity,
     /// The pictures frame generation makes to each of the title's frames
     /// (`larp_gpu::dlssfg`): 0 none, 1 to 5.
     FrameGeneration,
@@ -99,6 +105,7 @@ impl Target {
             Target::Exposure => Some("0.0 EV"),
             Target::HudPlacement => Some("centered"),
             Target::HudScale => Some("100%"),
+            Target::CrowdDensity | Target::TrafficDensity => Some("100%"),
             Target::Reflex => Some("on"),
             Target::FrameGeneration => Some("off"),
             Target::FrameGenerator => Some("DLSS where the card has it, else FSR"),
@@ -132,6 +139,8 @@ impl Target {
             | Target::Sharpening
             | Target::HudPlacement
             | Target::HudScale
+            | Target::CrowdDensity
+            | Target::TrafficDensity
             | Target::Exposure
             | Target::FrameGeneration
             | Target::FrameGenerator
@@ -241,6 +250,20 @@ const fn c(text: &'static str, value: f64) -> Choice {
 }
 
 const SWITCH: &[Choice] = &[c("off", 0.0), c("on", 1.0)];
+/// Parts of the title's own number of people or vehicles.
+const DENSITY_SCALE: &[Choice] = &[
+    c("0%", 0.0),
+    c("10%", 0.10),
+    c("25%", 0.25),
+    c("40%", 0.40),
+    c("50%", 0.50),
+    c("65%", 0.65),
+    c("75%", 0.75),
+    c("85%", 0.85),
+    c("100%", 1.0),
+    c("125%", 1.25),
+    c("150%", 1.50),
+];
 /// The title's quality levels (its enum table 0x146D70D18 also has
 /// Custom 4 and Special 5, which are not offered).
 const QUALITY: &[Choice] = &[c("low", 0.0), c("medium", 1.0), c("high", 2.0), c("ultra", 3.0)];
@@ -436,6 +459,26 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("50%", 0.5), c("75%", 0.75), c("100%", 1.0), c("125%", 1.25), c("150%", 1.5)],
         when: When::Now,
         env: Some("LARP_HUD_SCALE"),
+    },
+    Setting {
+        key: "crowd_density",
+        page: Page::Picture,
+        label: "Crowd density",
+        about: "Scales the people on foot, in the streets and in scenes, from 0% to 150%: fewer make less work for the processor and the card.",
+        target: Target::CrowdDensity,
+        choices: DENSITY_SCALE,
+        when: When::Now,
+        env: Some("LARP_CROWD_DENSITY"),
+    },
+    Setting {
+        key: "traffic_density",
+        page: Page::Picture,
+        label: "Traffic density",
+        about: "Scales the vehicles, on the road and parked, from 0% to 150%: fewer make less work for the processor and the card.",
+        target: Target::TrafficDensity,
+        choices: DENSITY_SCALE,
+        when: When::Now,
+        env: Some("LARP_TRAFFIC_DENSITY"),
     },
     Setting {
         key: "exposure",

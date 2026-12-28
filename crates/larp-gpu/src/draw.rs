@@ -874,17 +874,22 @@ pub(crate) struct State {
     // Only the non-batched fallback allocates this and reads the list epoch.
     // Until its first insert there is no prior expansion to invalidate.
     rect_indirect_cache: Option<Box<RectIndirectCache>>,
+    /// The host list on which [`crate::barriers::Wait::WindowMask`] already
+    /// ordered the compute work before it, with none recorded since
+    /// ([`take_window_mask_wait`]); 0: none.
+    window_mask_synced: u64,
     pc: Option<Box<pc_pass::PcRecorder>>,
     native: Option<Box<pc_pass::NativeState>>,
     frozen: Option<Box<pc_pass::FrozenTables>>,
 }
 
+// (Local addition: 8 bytes more than the releases, for `window_mask_synced`.)
 #[cfg(not(feature = "diagnostics"))]
-const _: () = assert!(std::mem::size_of::<State>() <= 3584);
+const _: () = assert!(std::mem::size_of::<State>() <= 3592);
 
 // Diagnostics records quad use and bound views. Keep its layout budget separate.
 #[cfg(feature = "diagnostics")]
-const _: () = assert!(std::mem::size_of::<State>() <= 3592);
+const _: () = assert!(std::mem::size_of::<State>() <= 3600);
 
 /// Lazily boxed 4-entry fast cache for `(heap_key, paging_id, chunk) -> view`
 /// backed by a `FastMap` when a list spans >4 chunks/heaps (8B inline on `State`).
@@ -2258,6 +2263,7 @@ impl State {
         self.bind_cache[0].valid = false;
         self.bind_cache[1].valid = false;
         if let Some(c) = self.rect_indirect_cache.as_deref_mut() { c.clear(); }
+        self.window_mask_synced = 0;
         self.memo.clear();
         self.input_vertex = None;
         self.input_index = None;
@@ -5440,6 +5446,7 @@ impl State {
             heap_pass_owed,
             heap_pass_heap,
             rect_indirect_cache,
+            window_mask_synced,
             pc,
             native,
             frozen,
@@ -5564,6 +5571,7 @@ impl State {
         *heap_pass_owed = 0;
         *heap_pass_heap = 0;
         if let Some(c) = rect_indirect_cache.as_deref_mut() { c.clear(); }
+        *window_mask_synced = 0;
     }
 
     /// The list handed `[at, at + len)` out to the title (`list.rs`,
@@ -6167,6 +6175,7 @@ impl State {
     /// Work of the layer's recorded on the host list set its own compute root signature and
     /// pipeline (`crate::rt`): the next dispatch sets the title's again.
     pub(crate) fn host_compute_lost(&mut self) {
+        self.window_mask_synced = 0;
         self.host_pipeline = 0;
         self.host_depth_bias = None;
         self.host_roots[1] = 0;
@@ -6213,6 +6222,7 @@ impl State {
     }
 
     fn forget_sent(&mut self, list: &HostList, heaps_kept: bool) {
+        self.window_mask_synced = 0;
         self.sent.invalidate_all();
         self.host_pipeline = 0;
         self.host_depth_bias = None;
@@ -6808,7 +6818,10 @@ impl State {
         // The pass that gave a depth plane what shaders wrote to its twin
         // (`HostList::twin_out`) left the list with state of its own.
         match list.pass_state_left() {
-            crate::host::PassLeft::Nothing => {
+            left @ (crate::host::PassLeft::Nothing | crate::host::PassLeft::TookHeap) => {
+                if left == crate::host::PassLeft::TookHeap {
+                    self.forget_sent(list, false);
+                }
                 if self.fixed_state_owed && !compute {
                     self.set_fixed_state(list);
                 }
@@ -8070,6 +8083,9 @@ impl State {
 
     /// Settles any deferred heap pass owed by this list part before closing it.
     pub(crate) fn settle_before_close(&mut self, list: &HostList) {
+        if let Some(native) = &mut self.native {
+            native.recorded();
+        }
         let owed = std::mem::replace(&mut self.heap_pass_owed, 0);
         let heap_handle = std::mem::replace(&mut self.heap_pass_heap, 0);
         if owed == 0 || HEAP_PASS.completed.load(Ordering::Acquire) >= owed {
@@ -8892,6 +8908,7 @@ impl State {
         if x == 0 || y == 0 || z == 0 {
             return;
         }
+        self.window_mask_synced = 0;
         if crate::pipeline::is_skipped(self.pipeline as This) {
             note_dropped();
             #[cfg(feature = "diagnostics")]
@@ -14484,6 +14501,14 @@ impl State {
         // A split signature is shared across recording threads. Only look
         // it up and take a COM reference if this dispatch actually splits.
         let parts = split_param.zip(split_n).filter(|_| has_host_signature(DISPATCH, crate::indirect::PART_BYTES as u32));
+        // Ahead of the refresh, any rectangle expansion and the fetch: it
+        // advances `indirect_epoch`, so nothing cached of these arguments from
+        // before it is reused.
+        // The windows' draws come tens in a row: one wait serves them all, until
+        // compute work is recorded again.
+        if p.window_mask && window_fence() && take_window_mask_wait(&mut self.window_mask_synced, list.id()) {
+            crate::barriers::wait(list, crate::barriers::Wait::WindowMask);
+        }
         let (clamped, at, exec_stride) = {
             let needs_rect_expand = rect_mesh || rect_expand;
             let batched_rect_expand = needs_rect_expand && rect_wave.is_some();
@@ -14756,6 +14781,7 @@ impl State {
             );
         }
         if kind == DISPATCH {
+            self.window_mask_synced = 0;
             if bound_p.pc_meta.as_ref().is_some_and(|meta| meta.variant == crate::shader_cache::pc::PcVariant::RrHashed.tag())
                 && let Some(noise) = self.pane_noise()
             {
@@ -14774,6 +14800,41 @@ impl State {
         }
         true
     }
+}
+
+fn window_fence_setting(value: Option<&str>) -> bool {
+    value.map(str::trim) != Some("0")
+}
+
+/// `LARP_WINDOW_FENCE=0` leaves the distant windows to the title's own barriers.
+#[cold]
+fn window_fence() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = window_fence_setting(std::env::var("LARP_WINDOW_FENCE").ok().as_deref());
+        tracing::info!(on, "distant windows: barrier before their indirect draws (LARP_WINDOW_FENCE)");
+        on
+    })
+}
+
+/// Whether a distant windows' draw on the host list `list` needs
+/// [`crate::barriers::Wait::WindowMask`] ahead of it: only the first after
+/// compute work, a new host list or a pass of the layer's own (`synced` is
+/// forgotten there). From tequila v0.6.0 (`5a5a33976`, GPL-3.0-or-later).
+/// `LARP_WINDOW_FENCE_ONCE=0`: ahead of each.
+fn take_window_mask_wait(synced: &mut u64, list: u64) -> bool {
+    static ONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let once = *ONCE.get_or_init(|| {
+        let raw = std::env::var("LARP_WINDOW_FENCE_ONCE").ok();
+        let on = crate::perf_flags::flag_on_default_on(raw.as_deref());
+        tracing::info!(on, "distant windows: one barrier for draws in a row (LARP_WINDOW_FENCE_ONCE)");
+        on
+    });
+    if once && *synced == list {
+        return false;
+    }
+    *synced = list;
+    true
 }
 
 fn far_gather_barriers(p: &HostPipeline, compute: bool) -> crate::bvh::GatherBarriers {
@@ -16854,6 +16915,31 @@ fn cbv_snapshot_len(declared: u64) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn windows_drawn_in_a_row_wait_once() {
+        let mut state = super::State::default();
+        assert!(super::take_window_mask_wait(&mut state.window_mask_synced, 42));
+        assert!(!super::take_window_mask_wait(&mut state.window_mask_synced, 42), "the second draw in a row");
+        assert!(super::take_window_mask_wait(&mut state.window_mask_synced, 43), "a new host list");
+        assert!(!super::take_window_mask_wait(&mut state.window_mask_synced, 43));
+        state.host_compute_lost();
+        assert!(super::take_window_mask_wait(&mut state.window_mask_synced, 43), "compute work of the layer's");
+        state.tables_done();
+        assert!(super::take_window_mask_wait(&mut state.window_mask_synced, 43), "the list has run");
+        state.clear();
+        assert!(super::take_window_mask_wait(&mut state.window_mask_synced, 43), "the list is reset");
+    }
+
+    #[test]
+    fn the_window_fence_is_on_unless_zero() {
+        for on in [None, Some(""), Some("1"), Some("unknown")] {
+            assert!(window_fence_setting(on), "{on:?}");
+        }
+        for off in ["0", " 0 \n"] {
+            assert!(!window_fence_setting(Some(off)), "{off:?}");
+        }
+    }
+
     #[test]
     fn a_cbv_snapshot_reads_no_further_than_its_declared_view() {
         assert_eq!(super::cbv_snapshot_len(0), None);

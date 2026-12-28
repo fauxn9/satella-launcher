@@ -3,6 +3,7 @@ use std::cell::Cell;
 use super::*;
 use crate::heapfeed::{self, ConstantStoreSite, p3::ListWrites};
 use crate::pc_bindless::emit::{Count, DenseUses, EmitPage, PublishedSnapshot, PublishedViews, Tally, refusal};
+use crate::pc_bindless::records::CARD_PAGE_DWORDS;
 
 mod bind;
 mod mesh;
@@ -791,33 +792,39 @@ impl Point {
     }
 }
 
+#[derive(Default)]
 struct Pages {
     page: Option<EmitPage>,
+    /// The page's room, until what the page leaves of it is given back.
+    whole: Option<Arc<RecordRoom>>,
+    /// DWORDs of the next page, of `least` at least: 0 before the first.
     room: u32,
+    least: u32,
     used: u32,
     small: u32,
-}
-
-impl Default for Pages {
-    fn default() -> Self {
-        Self { page: None, room: PAGE_DWORDS[0], used: 0, small: 0 }
-    }
 }
 
 impl Pages {
     fn open(&mut self, list: &HostList, pc: &IdentityHeap, least: u32) -> bool {
         self.turn();
-        let least = least.next_power_of_two().max(PAGE_DWORDS[0]);
-        let mut dwords = self.room.max(least);
-        let (room, page) = loop {
-            if let Some(opened) = pc.records().reserve_list(dwords) {
-                break opened;
+        let records = pc.records();
+        self.least = if records.has_card_pages() { CARD_PAGE_DWORDS[0] } else { PAGE_DWORDS[0] };
+        self.room = self.room.max(self.least);
+        let opened = records.reserve_card_page(self.room, least).or_else(|| {
+            let least = least.next_power_of_two().max(PAGE_DWORDS[0]);
+            let mut dwords = self.room.max(least);
+            loop {
+                if let Some(opened) = records.reserve_list(dwords) {
+                    return Some(opened);
+                }
+                if dwords == least {
+                    return None;
+                }
+                dwords /= 2;
             }
-            if dwords == least {
-                return false;
-            }
-            dwords /= 2;
-        };
+        });
+        let Some((room, page)) = opened else { return false };
+        self.whole = Some(Arc::clone(&room));
         list.hold(Box::new(room));
         self.page = Some(page);
         true
@@ -834,7 +841,16 @@ impl Pages {
         (held || self.grow(tally, pass, dwords)).then_some(()).ok_or(Fallback::CapPage)
     }
 
+    /// The page takes no more, or little: what it leaves is for other lists at once, not once the card has run this
+    /// one. (A list asks for a page as large as one before it needed.)
+    fn give_rest(&mut self) {
+        if let (Some(page), Some(whole)) = (&mut self.page, self.whole.take()) {
+            page.shorten(whole.keep(page.used()));
+        }
+    }
+
     fn turn(&mut self) {
+        self.give_rest();
         self.used += self.page.take().map_or(0, |page| page.used());
     }
 
@@ -844,7 +860,7 @@ impl Pages {
         if used == 0 {
             return;
         }
-        let wanted = (used + used / 4).next_power_of_two().clamp(PAGE_DWORDS[0], PAGE_DWORDS[1]);
+        let wanted = (used + used / 4).next_power_of_two().clamp(self.least, PAGE_DWORDS[1]);
         self.small = if wanted < self.room { self.small + 1 } else { 0 };
         if wanted > self.room {
             self.room = wanted;
@@ -1212,6 +1228,11 @@ impl NativeState {
         }
         self.open_stores(list);
         self.stores.as_ref().is_some_and(|stores| stores.declare(from, to)).then_some(()).ok_or(Fallback::P3Store)
+    }
+
+    /// The list is about to close.
+    pub(crate) fn recorded(&mut self) {
+        self.pages.give_rest();
     }
 
     pub(crate) fn leave_list(&mut self) {
@@ -2286,6 +2307,14 @@ impl State {
     pub(super) fn native_bank_for_test(&self, compute: bool, bank: usize) -> u64 {
         let point = self.native.as_deref().and_then(|native| native.points[usize::from(compute)].as_deref());
         point.expect("a native point").banks[bank]
+    }
+
+    /// Where the last packet's records are, those it has.
+    #[cfg(all(test, feature = "runtime-shader-compiler"))]
+    pub(super) fn native_places_for_test(&self, compute: bool) -> Vec<u64> {
+        let point = self.native.as_deref().and_then(|native| native.points[usize::from(compute)].as_deref());
+        let point = point.expect("a native point");
+        [point.material_va, point.pass_block, point.pass_words, point.layer_words].into_iter().filter(|gpu| *gpu != 0).collect()
     }
 
     #[cfg(all(test, feature = "runtime-shader-compiler"))]

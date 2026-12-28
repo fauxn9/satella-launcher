@@ -189,9 +189,16 @@ impl Figures {
         self.used.saturating_add(self.reserve()) >= self.target()
     }
 
-    // Small DXGI budgets keep the reserve as recovery hysteresis.
+    /// The use this near the target holds the pressure where it stands
+    /// ([`Pressure::step`]) on a small DXGI budget, so that it does not go up
+    /// and down around one figure ([`pressure_hold`]).
+    ///
+    /// Local change, not of LarpMoreBetter's releases: they hold it within the
+    /// whole [`reserve`](Self::reserve). On a card of 6 GB that is 323 MB of a
+    /// budget of 5168, which its use seldom leaves while the game runs, so the
+    /// far textures stayed thinned for up to 12 minutes with room on the card.
     fn pressure_near_target(self) -> bool {
-        self.system < PRESSURE_HYSTERESIS_BUDGET && self.near_target()
+        self.system < PRESSURE_HYSTERESIS_BUDGET && self.used.saturating_add(pressure_hold()) >= self.target()
     }
 }
 
@@ -478,12 +485,22 @@ pub(crate) fn use_test_card(card: [u64; 3]) {
     *TEST_CARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(card);
 }
 
+/// The system's figures, less the tables that every draw reads (`Host::window_mapped_buffer`,
+/// `LARP_CARD_TABLES`). Local change: those were in the PC's memory, and what the title's
+/// textures may take of the card, and when far ones are thinned, stays as it was without them.
+/// The margin under the budget ([`Figures::target`]) holds them many times over. The same for
+/// the textures let go of last, which stay on a small card (`crate::mips::tail`).
 fn video_memory() -> Option<[u64; 4]> {
     #[cfg(test)]
     if let Some([_, system, used]) = test_card() {
         return Some([system, used, 0, 0]);
     }
-    crate::host::host().and_then(|h| h.video_memory())
+    let [system, used, shared_budget, shared_used] = crate::host::host().and_then(|h| h.video_memory())?;
+    Some([system, less_ours(used), shared_budget, shared_used])
+}
+
+fn less_ours(used: u64) -> u64 {
+    used.saturating_sub(crate::host::Host::window_taken()).saturating_sub(crate::mips::tail())
 }
 
 fn spill_dedicated() -> u64 {
@@ -585,7 +602,7 @@ pub(crate) fn past_target_now() -> Option<bool> {
     if let Some([_, system, used]) = test_card() {
         return Some(near_or_over_budget(system, used));
     }
-    crate::host::made_host()?.video_memory_groups().map(|[own, _]| near_or_over_budget(own[0], own[1]))
+    crate::host::made_host()?.video_memory_groups().map(|[own, _]| near_or_over_budget(own[0], less_ours(own[1])))
 }
 
 fn taken(asked: &AtomicBool) -> bool {
@@ -792,16 +809,21 @@ fn adaptive_drop(level: u32, band: u32) -> u32 {
 /// room whose pool refuses; past [`CARD_OVER_MOST`] up to [`MOST_PRESSURE`]
 /// only while the use is past the budget; down one after a calm of [`LOWER_FRAMES`] frames, the
 /// calm asked for doubling each time a lowering is undone within
-/// [`BOUNCE_FRAMES`], up to [`MOST_BOUNCES`] doublings. A card with room
+/// [`BOUNCE_FRAMES`], up to [`MOST_BOUNCES`] doublings, and halving again for
+/// each [`BOUNCE_FRAMES`] a lowering holds. A card with room
 /// stays at level 0, where nothing changes.
 ///
-/// Ported from larpcity (#6865), with livingprism's step past the budget.
+/// Ported from larpcity (#6865), with livingprism's step past the budget. The
+/// halving is VODKA's (#3040), by way of vodka-nomesh-lowspec: local addition,
+/// not of LarpMoreBetter's releases, where only a return to level 0 took one
+/// doubling back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Pressure {
     pub(crate) level: u32,
     hot: u32,
     calm: u32,
     bounces: u32,
+    /// Frames since the last lowering; [`u32::MAX`]: none, or one a raise undid.
     since_lower: u32,
 }
 
@@ -814,7 +836,7 @@ pub(crate) struct Sample {
     pub(crate) card_over_target: bool,
     /// The card's use is past the budget, where the system starts paging.
     pub(crate) card_over_budget: bool,
-    /// The card is within the target reserve and has a small DXGI budget.
+    /// The card is within [`pressure_hold`] of the target and has a small DXGI budget.
     pub(crate) card_near_target: bool,
 }
 
@@ -828,6 +850,28 @@ const LOWER_FRAMES: u32 = 150;
 const BOUNCE_FRAMES: u32 = 300;
 const PRESSURE_HYSTERESIS_BUDGET: u64 = 12 << 30;
 const MOST_BOUNCES: u32 = 3;
+/// What [`pressure_hold`] is where nothing else is asked for. A floating pool
+/// (`crate::pager` `float_budget`) stops this far under the target by itself.
+const PRESSURE_HOLD_MB: u64 = 64;
+
+/// `LARP_VRAM_PRESSURE_HOLD`: megabytes, 1024 at most; anything else is the default.
+fn parse_pressure_hold(value: Option<&std::ffi::OsStr>) -> u64 {
+    value.and_then(|v| v.to_str()?.trim().parse::<u64>().ok()).unwrap_or(PRESSURE_HOLD_MB).min(1024) << 20
+}
+
+/// How near its target the card's use holds the pressure where it stands, in
+/// bytes ([`Figures::pressure_near_target`]).
+fn pressure_hold() -> u64 {
+    static HOLD: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
+        let hold = parse_pressure_hold(std::env::var_os("LARP_VRAM_PRESSURE_HOLD").as_deref());
+        tracing::info!(
+            hold_mb = hold >> 20,
+            "card memory: thinned textures come back once the card is this far under its target (LARP_VRAM_PRESSURE_HOLD)"
+        );
+        hold
+    });
+    *HOLD
+}
 
 impl Default for Pressure {
     fn default() -> Self {
@@ -841,6 +885,11 @@ impl Pressure {
     /// Steps by one frame's figures; the new level if it changed.
     pub(crate) fn step(&mut self, s: Sample) -> Option<u32> {
         self.since_lower = self.since_lower.saturating_add(1);
+        // The lowering has held for one more [`BOUNCE_FRAMES`]: less calm is
+        // asked for again, at any level (a small card seldom is at 0 for long).
+        if (BOUNCE_FRAMES + 1..u32::MAX).contains(&self.since_lower) && (self.since_lower - 1).is_multiple_of(BOUNCE_FRAMES) {
+            self.bounces = self.bounces.saturating_sub(1);
+        }
         let cap = if s.card_over_budget { MOST_PRESSURE } else { CARD_OVER_MOST };
         let pressed = s.refused > 0 || s.card_over_target || s.card_over_budget;
         if pressed && self.level < cap {
@@ -850,6 +899,8 @@ impl Pressure {
                 self.hot = 0;
                 if self.since_lower <= BOUNCE_FRAMES {
                     self.bounces = (self.bounces + 1).min(MOST_BOUNCES);
+                    // One lowering is undone once, and a lowering undone holds no more.
+                    self.since_lower = u32::MAX;
                 }
                 self.level += 1;
                 return Some(self.level);
@@ -870,9 +921,6 @@ impl Pressure {
             self.calm = 0;
             self.level -= 1;
             self.since_lower = 0;
-            if self.level == 0 {
-                self.bounces = self.bounces.saturating_sub(1);
-            }
             return Some(self.level);
         }
         None
@@ -1308,12 +1356,22 @@ pub(crate) fn credit(n: u64) {
 }
 
 pub(crate) fn relieve() {
+    relieve_with(crate::mips::trim_kept_now);
+}
+
+/// [`relieve`] where the system refused the memory, not the ledger: the kept
+/// textures' tail goes too (`crate::mips`).
+pub(crate) fn relieve_refused() {
+    relieve_with(crate::mips::trim_kept_whole);
+}
+
+fn relieve_with(trim_kept: fn()) {
     add(LEDGER_RELIEF, 1);
     EMPTY_TRIM_ASKED.store(true, std::sync::atomic::Ordering::SeqCst);
     if crate::mips::held_here() {
         return;
     }
-    crate::mips::trim_kept_now();
+    trim_kept();
     crate::texheap::drain_spare(spare_least());
 }
 
@@ -2528,9 +2586,9 @@ mod pressure_tests {
     use std::ffi::OsStr;
 
     use super::{
-        BOUNCE_FRAMES, CARD_OVER_MOST, Figures, LOWER_FRAMES, MOST_BOUNCES, MOST_PRESSURE, Pressure,
+        BOUNCE_FRAMES, CARD_OVER_MOST, Figures, LOWER_FRAMES, MOST_BOUNCES, MOST_PRESSURE, PRESSURE_HOLD_MB, Pressure,
         RAISE_FRAMES, Sample, adaptive_drop, band_drop_with, compaction_threshold_for, growth_room,
-        parse_pressure, refusals_since, slabs_since,
+        parse_pressure, parse_pressure_hold, refusals_since, slabs_since,
     };
 
     const GIB: u64 = 1 << 30;
@@ -2679,7 +2737,86 @@ mod pressure_tests {
         assert!(run(&mut p, CALM, (LOWER_FRAMES << MOST_BOUNCES) - 1).is_empty());
         assert_eq!(run(&mut p, CALM, 1), [1]);
         assert_eq!(run(&mut p, CALM, 1_000_000), [0]);
-        assert_eq!(p.bounces, MOST_BOUNCES - 1);
+        assert_eq!(p.bounces, 0, "every doubling is taken back while the lowerings hold");
+    }
+
+    /// At level 2 with the longest calm asked for: every lowering so far was
+    /// undone at once.
+    fn bounced() -> Pressure {
+        let mut p = Pressure::default();
+        run(&mut p, OVER_TARGET, RAISE_FRAMES * 2);
+        for _ in 0..MOST_BOUNCES {
+            while p.step(CALM).is_none() {}
+            run(&mut p, OVER_TARGET, RAISE_FRAMES);
+        }
+        assert_eq!((p.level, p.bounces), (CARD_OVER_MOST, MOST_BOUNCES));
+        p
+    }
+
+    #[test]
+    fn the_calm_asked_for_halves_as_a_lowering_holds() {
+        let mut p = bounced();
+        assert!(run(&mut p, CALM, (LOWER_FRAMES << MOST_BOUNCES) - 1).is_empty());
+        assert_eq!(p.step(CALM), Some(1));
+        // 1200 frames were asked for; 600 are once the first step down has held for a
+        // bounce's frames, and that is reached before it has held for twice as many.
+        let mut calm = 0;
+        while p.level == 1 {
+            p.step(CALM);
+            calm += 1;
+        }
+        assert_eq!((calm, p.level), (LOWER_FRAMES << 2, 0));
+        assert_eq!(p.bounces, 2);
+        // At level 0 it goes on, one doubling for each bounce's frames.
+        assert!(run(&mut p, CALM, BOUNCE_FRAMES).is_empty());
+        assert_eq!(p.bounces, 2);
+        for left in [1, 0, 0] {
+            assert!(run(&mut p, CALM, if left == 1 { 1 } else { BOUNCE_FRAMES }).is_empty());
+            assert_eq!(p.bounces, left);
+        }
+    }
+
+    #[test]
+    fn a_lowering_a_raise_undid_takes_no_doubling_back() {
+        let mut p = bounced();
+        // Held near the target for as long as it likes, nothing is lowered and nothing decays.
+        assert!(run(&mut p, NEAR, 100_000).is_empty());
+        assert_eq!((p.level, p.bounces), (CARD_OVER_MOST, MOST_BOUNCES));
+    }
+
+    #[test]
+    fn one_undone_lowering_is_one_bounce_however_far_it_is_raised() {
+        let mut p = Pressure::default();
+        assert_eq!(run(&mut p, OVER_TARGET, RAISE_FRAMES * 2), [1, 2]);
+        assert_eq!(run(&mut p, CALM, LOWER_FRAMES * 2), [1, 0]);
+        assert_eq!(run(&mut p, OVER_TARGET, RAISE_FRAMES * 2), [1, 2]);
+        assert_eq!(p.bounces, 1);
+    }
+
+    #[test]
+    fn the_hold_is_64_mb_or_the_number_asked_for() {
+        for default in [None, Some(""), Some("on"), Some("-1"), Some("64")] {
+            assert_eq!(parse_pressure_hold(default.map(OsStr::new)), PRESSURE_HOLD_MB << 20, "{default:?}");
+        }
+        for (said, mb) in [("0", 0), (" 323 ", 323), ("99999", 1024)] {
+            assert_eq!(parse_pressure_hold(Some(OsStr::new(said))), mb << 20);
+        }
+    }
+
+    /// The card of 6 GB the change is for, with the use that kept its far textures
+    /// thinned for minutes: within the reserve, and with room under the target.
+    #[test]
+    fn a_6_gib_card_with_room_under_its_target_gets_its_textures_back() {
+        const MIB: u64 = 1 << 20;
+        let at = |used: u64| {
+            let f = card(5168 * MIB, used * MIB);
+            assert_eq!((f.target() / MIB, f.reserve() / MIB), (4845, 323));
+            Sample { card_near_target: f.pressure_near_target(), card_over_target: f.used > f.target(), ..CALM }
+        };
+        let mut p = Pressure::default();
+        assert_eq!(run(&mut p, at(4860), RAISE_FRAMES * 2), [1, 2]);
+        assert!(run(&mut p, at(4800), 100_000).is_empty(), "too near the target");
+        assert_eq!(run(&mut p, at(4700), LOWER_FRAMES * 2), [1, 0]);
     }
 
     #[test]
@@ -2693,8 +2830,8 @@ mod pressure_tests {
     }
 
     #[test]
-    fn an_8_gib_card_within_the_reserve_holds_the_level() {
-        let f = card(8 * GIB, 7 * GIB);
+    fn an_8_gib_card_just_under_its_target_holds_the_level() {
+        let f = card(8 * GIB, 7 * GIB + GIB / 2 - (PRESSURE_HOLD_MB << 20));
         assert!(f.near_target() && f.used < f.target());
         let near = Sample { card_near_target: f.pressure_near_target(), ..CALM };
         let mut p = Pressure::default();
@@ -2712,7 +2849,7 @@ mod pressure_tests {
     fn a_budget_of_at_least_12_gib_recovers_within_the_reserve() {
         for budget in [12 * GIB - 1, 12 * GIB, 16 * GIB] {
             let f = card(budget, 0);
-            let f = card(budget, f.target() - f.reserve());
+            let f = card(budget, f.target() - (PRESSURE_HOLD_MB << 20));
             assert!(f.near_target() && f.used < f.target());
             let near = Sample { card_near_target: f.pressure_near_target(), ..CALM };
             let mut p = Pressure::default();

@@ -176,6 +176,19 @@ fn pc_identity_heap_sizes_its_records_and_their_window_alike() {
     let last = pc.records_place(start + BYTES - 256).expect("the last record is in the window");
     assert_eq!(u64::from(last.1), BYTES - 256);
     assert!(pc.records_place(start + BYTES).is_none() && pc.records_place(start - 256).is_none());
+    assert_eq!(pc.pages_window.is_some(), pc.records.has_card_pages(), "pages are taken from what shaders see alone");
+    if let Some((window, base)) = pc.pages_window {
+        assert_eq!(window.bytes, 32 << 20);
+        let (shown, past) = pc.records_place(base + 512).expect("in the pages' window");
+        assert_eq!((shown.handle.index(), past), (window.handle.index(), 512));
+        let (shown, at) = pc.records_shown(window.handle.index(), 512).expect("the pages' own window");
+        assert_eq!((shown.handle.index(), at), (window.handle.index(), base + 512));
+        assert!(pc.records_place(base + window.bytes).is_none() && pc.records_shown(window.handle.index(), 32 << 20).is_none());
+    } else {
+        println!("no pages in the card's memory on this host");
+    }
+    let own = pc.records_window.unwrap();
+    assert_eq!(pc.records_shown(own.handle.index(), 256).map(|(_, at)| at), Some(start + 256));
 
     let rest = (BYTES / 4) as usize - 64;
     let whole = pc.records.publish(vec![0x5a5a_5a5a; rest].into()).expect("everything after the null record");

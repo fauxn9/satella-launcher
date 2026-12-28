@@ -408,6 +408,51 @@ fn behind_recorded(
     BehindLists { list: main_list, direct_bracket }
 }
 
+/// What a copy back is of, for [`line`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum What {
+    /// A texture's first level: width, height, format.
+    Texture([u32; 3]),
+    /// Ranges of a readback object of this many bytes.
+    Object(usize),
+}
+
+/// Copies back recorded and their bytes since the last [`line`], by what they are of.
+static BY_WHAT: std::sync::Mutex<Option<std::collections::HashMap<What, [u64; 2]>>> = std::sync::Mutex::new(None);
+
+fn count(what: What, bytes: u64) {
+    let mut by = BY_WHAT.lock().unwrap_or_else(|e| e.into_inner());
+    let sum = by.get_or_insert_default().entry(what).or_default();
+    *sum = [sum[0] + 1, sum[1] + bytes];
+}
+
+/// The line of `crate::minute` (a local addition): what the card copied back into the PC's memory
+/// behind submissions, per frame, the heaviest first.
+pub(crate) fn line(frames: f64) -> Option<String> {
+    let by = BY_WHAT.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+    let mut by: Vec<_> = by.into_iter().collect();
+    by.sort_by_key(|(_, [_, bytes])| std::cmp::Reverse(*bytes));
+    let [copies, bytes] = by.iter().fold([0, 0], |[n, b], (_, [copies, bytes])| [n + copies, b + bytes]);
+    let shown: Vec<String> = by
+        .iter()
+        .take(12)
+        .map(|(what, [n, bytes])| {
+            let name = match what {
+                What::Texture([w, h, format]) => format!("texture {w}x{h} f{format}"),
+                What::Object(size) => format!("object of {size:#x} bytes"),
+            };
+            format!("{name} {:.2} ({:.3} MB)", *n as f64 / frames, *bytes as f64 / 1e6 / frames)
+        })
+        .collect();
+    Some(format!(
+        "  minute, copies back behind the lists a frame: {:.1} ({:.2} MB) of {} kinds: {}",
+        copies as f64 / frames,
+        bytes as f64 / 1e6 / frames,
+        by.len(),
+        shown.join("; ")
+    ))
+}
+
 /// The copies into textures' readback buffers of a submission that has
 /// run: counted (`buffers::ran`); nothing else is done with them.
 pub(crate) fn ran(backs: Vec<Back>) {

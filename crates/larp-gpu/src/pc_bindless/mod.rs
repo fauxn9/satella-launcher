@@ -45,6 +45,7 @@ use std::sync::OnceLock;
 
 pub fn report_exit() {
     records::report_exit();
+    crate::cardzones::report_exit();
 }
 
 /// The first DWORD of a table entry that names a view record of the title's view heap by its index, in the second,

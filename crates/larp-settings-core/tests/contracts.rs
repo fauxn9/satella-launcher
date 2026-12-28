@@ -1216,15 +1216,15 @@ fn each_builtin_applies_detects_and_validates_on_its_target_gpu() {
     apply_preset(&mut doc, low);
     assert_eq!(
         doc.get("graphics", "stream_budget"),
-        Some(&LmbValue::Int(3600))
+        Some(&LmbValue::Int(0))
     );
     assert_eq!(
         doc.get("graphics", "vram_limit"),
-        Some(&LmbValue::from("85"))
+        Some(&LmbValue::from("off"))
     );
     assert_eq!(
         doc.get("graphics", "low_memory"),
-        Some(&LmbValue::from("on"))
+        Some(&LmbValue::from("auto"))
     );
     assert_eq!(
         doc.get("graphics", "ui_half"),
@@ -1513,10 +1513,11 @@ fn toxic_dirty_config_preset_reset_wipes_all_quality_and_raw_keeps_user_personal
             );
         }
         // 3. Every UserPersonal key & personal section must survive untouched!
+        // LOW SPEC also turns five picture effects off.
         for (section, key, expected) in &personal_snapshot {
             assert_eq!(
                 doc.get(section, key),
-                Some(expected),
+                Some(preset.settings.get(section, key).unwrap_or(expected)),
                 "preset {} clobbered UserPersonal key {}.{}",
                 preset.name,
                 section,
@@ -2075,11 +2076,11 @@ fn registry_bounds_and_low_spec_export_import_roundtrip() {
     );
     assert_eq!(
         imported.preset.settings.get("graphics", "low_memory"),
-        Some(&LmbValue::from("on"))
+        Some(&LmbValue::from("auto"))
     );
     assert_eq!(
         imported.preset.settings.get("graphics", "vram_limit"),
-        Some(&LmbValue::from("85"))
+        Some(&LmbValue::from("off"))
     );
     assert_eq!(
         imported.preset.settings.get("graphics", "ui_half"),
@@ -2087,7 +2088,7 @@ fn registry_bounds_and_low_spec_export_import_roundtrip() {
     );
     assert_eq!(
         imported.preset.settings.get("graphics", "stream_budget"),
-        Some(&LmbValue::Int(3600))
+        Some(&LmbValue::Int(0))
     );
 }
 
@@ -2102,14 +2103,14 @@ const PERSONAL: &str = "[controls]\nfirst_person_fov = 90\nkbm_enabled = false\n
 
 #[test]
 fn builtin_preset_scrubs_misplaced_quality_keys_from_raw_block_and_keeps_personal_ones() {
-    let low = builtin_preset("low_spec_8gb");
+    let plain = builtin_preset("series_s");
     let mut doc = LmbDoc::parse(&format!(
         "{PERSONAL}[raw_block]\nreflection_quality = \"ultra\"\nvolumetrics_quality = \"ultra\"\ntexture_quality = \"ultra\"\nnot_a_title_field = 3\n"
     ));
-    apply_preset(&mut doc, low);
+    apply_preset(&mut doc, plain);
 
     let mut expected = LmbDoc::parse(PERSONAL);
-    apply_preset(&mut expected, low);
+    apply_preset(&mut expected, plain);
     assert_eq!(doc, expected);
     assert_eq!(doc.section("raw_block").count(), 0);
     for (section, key) in [("graphics", "reflection_quality"), ("graphics", "volumetrics_quality")] {
@@ -2118,12 +2119,43 @@ fn builtin_preset_scrubs_misplaced_quality_keys_from_raw_block_and_keeps_persona
     assert_eq!(doc.get("controls", "first_person_fov"), Some(&LmbValue::Int(90)));
     assert_eq!(doc.get("controls", "kbm_enabled"), Some(&LmbValue::Bool(false)));
     assert_eq!(doc.get("ui", "perf_overlay"), Some(&LmbValue::from("medium")));
+    assert_eq!(detect_active_preset(&doc, &BUILTIN_PRESETS[..]), "series_s");
+}
+
+#[test]
+fn low_spec_sets_its_effects_and_crowds_and_the_next_card_gives_them_back() {
+    let low = builtin_preset("low_spec_8gb");
+    let effects = ["motion_blur", "motion_blur_scale", "depth_of_field", "vignette", "aim_vignette"];
+    let mut doc = LmbDoc::parse(PERSONAL);
+    apply_preset(&mut doc, low);
+    doc.set("meta", "launcher_preset", "low_spec_8gb");
     assert_eq!(detect_active_preset(&doc, &BUILTIN_PRESETS[..]), "low_spec_8gb");
+    for key in ["crowd_density", "traffic_density"] {
+        assert_eq!(doc.get("graphics.game", key), Some(&LmbValue::from("40%")), "{key}");
+    }
+    let exported = import_preset(&export_preset(&doc, "mine")).unwrap().preset;
+    assert_eq!(exported.settings.get("graphics.game", "crowd_density"), Some(&LmbValue::from("40%")));
+
+    // An effect the player turned back on stays on.
+    doc.set("graphics", "vignette", LmbValue::Bool(true));
+    apply_preset(&mut doc, builtin_preset("series_s"));
+    assert_eq!(detect_active_preset(&doc, &BUILTIN_PRESETS[..]), "series_s");
+    for key in effects {
+        let expected = (key == "vignette").then_some(LmbValue::Bool(true));
+        assert_eq!(doc.get("graphics", key), expected.as_ref(), "{key}");
+    }
+    assert!(doc.section("graphics.game").next().is_none());
+    assert_eq!(doc.get("ui", "perf_overlay"), Some(&LmbValue::from("medium")));
+
+    // Without LOW SPEC before it, a card leaves the personal effects alone.
+    let mut doc = LmbDoc::parse("[graphics]\nmotion_blur = false\n");
+    apply_preset(&mut doc, builtin_preset("series_s"));
+    assert_eq!(doc.get("graphics", "motion_blur"), Some(&LmbValue::Bool(false)));
 }
 
 #[test]
 fn builtin_preset_keeps_misplaced_personal_title_fields_by_rehoming_them() {
-    let low = builtin_preset("low_spec_8gb");
+    let low = builtin_preset("series_s");
     let mut doc = LmbDoc::parse("[raw_block]\nmotion_blur = false\ngamma = 20\nreflection_quality = \"ultra\"\n");
     apply_preset(&mut doc, low);
 

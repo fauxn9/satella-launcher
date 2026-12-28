@@ -646,6 +646,33 @@ pub struct MipCounts {
     pub motion: usize,
 }
 
+/// How the title asks for the textures of one vehicle (`larp_hle::playercar`). Local addition.
+#[derive(Debug, Clone, Copy)]
+pub struct VehicleTextures {
+    /// `tex_stream_request_vehicle_q(vehicle, &camera, view, owner) -> bool`
+    /// (rcx, rdx, r8, r9; `al`, nothing read above its home space).
+    /// `vehicle` is the entity (type 2), `camera` the view's position in
+    /// the entity's space (four floats). The entity's record holds two
+    /// lists of what the title lays over its body, stickers among it (56
+    /// bytes each: up to four textures, the area one repeat covers, the
+    /// texels), and the list of its model's textures; an entity without a
+    /// record gets the last alone. Every texture's band is then chosen by
+    /// `Hooks::stream_band`, on this thread, whose fourth argument is the
+    /// view's scale for the first two lists (@0x548E5D7) and four times
+    /// that for the last (@0xBC644F, @0x4FD0570). One caller, @0xBC63EB.
+    /// Detoured (`apps/larp` `hooks.rs` `vehicle_textures`).
+    pub ask: Function,
+    /// Offset in a view of its scale of squared distances (f32): the
+    /// square of the view's own scale (+0x34), set by the title @0x50993E6.
+    pub view_scale_at: usize,
+    /// Offset in the image of s squared (f32; the last of
+    /// `MipCounts::scales`), a factor in the thresholds of the first two
+    /// lists by way of the view's +0xC30 (@0x770C6D). `exp2(-mip bias)`
+    /// squared, or 1 while the title's texture streaming quality has set
+    /// its byte @0x71287F0 (@0xB18F83, @0x21F9697).
+    pub bias_scale: usize,
+}
+
 /// The title's world LOD scale global: the title overwrites it with 1.0 at LOD
 /// start-up (+0x1df504d) and 0.0 at subsystem init (+0x5c7c855); the per-frame hold restores the
 /// requested scale before the consumer divides by it.
@@ -1324,6 +1351,8 @@ pub struct Hooks {
     /// Replaced whole (`apps/larp` `hooks.rs`
     /// `stream_band`).
     pub stream_band: Option<Function>,
+    /// How the title asks for the textures of one vehicle. Local addition.
+    pub vehicle_textures: Option<VehicleTextures>,
     pub settings: Option<SettingsManager>,
     /// World LOD scale global held every frame (`larp_hle::settings::lod_scale_once`).
     pub lod_scale: Option<LodScale>,
@@ -1357,6 +1386,8 @@ pub struct Hooks {
     pub veh_free_list: Option<VehFreeList>,
     pub spin_fixes: Option<SpinFixes>,
     pub frame_ring: Option<FrameRing>,
+    pub population: Option<Population>,
+    pub pool_check: Option<PoolCheck>,
     pub buffer_request: Option<BufferRequest>,
     /// Offsets in the image of `mov r8d, 10h` (`41 B8 10 00 00 00`), the
     /// alignment each function that uploads a constant buffer passes to
@@ -1873,6 +1904,16 @@ const HOOKS: &[Hooks] = &[Hooks {
     // test r8d, r8d; jz short (compared only: the function is replaced, not
     // run).
     stream_band: Some(Function { rva: 0x4F5_0520, entry: &[0x45, 0x85, 0xC0, 0x74, 0x2C], rip_relative: &[] }),
+    // push r15, r14, r13, r12, rsi, rdi, rbp, rbx; sub rsp, 78h.
+    vehicle_textures: Some(VehicleTextures {
+        ask: Function {
+            rva: 0x548_C250,
+            entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x78],
+            rip_relative: &[],
+        },
+        view_scale_at: 0xC3C,
+        bias_scale: 0x712_8840,
+    }),
     settings: Some(SettingsManager {
         apply: Function {
             rva: 0x1D7_0C40,
@@ -2443,6 +2484,48 @@ const HOOKS: &[Hooks] = &[Hooks {
         page_size: 0xA94_3910,
         page_count: 0xA94_3914,
     }),
+    population: Some(Population {
+        // sub rsp, 48h; vmovaps [rsp+30h], xmm7.
+        ped_desired_scale: Function {
+            rva: 0x4_0580,
+            entry: &[0x48, 0x83, 0xEC, 0x48, 0xC5, 0xF8, 0x29, 0x7C, 0x24, 0x30],
+            rip_relative: &[],
+        },
+        // vmovss xmm0, [rip+disp32] (leaf returning density multiplier in xmm0).
+        ped_density: Function {
+            rva: 0x4ED_4F00,
+            entry: &[0xC5, 0xFA, 0x10, 0x05, 0x78, 0x09, 0xF0, 0x01],
+            rip_relative: &[4],
+        },
+        // vmovss xmm0, [rip+disp32] (leaf returning scenario density multiplier in xmm0).
+        ped_scenario_density: Function {
+            rva: 0xE_9F40,
+            entry: &[0xC5, 0xFA, 0x10, 0x05, 0x3C, 0xB9, 0xCE, 0x06],
+            rip_relative: &[4],
+        },
+        // vmovss xmm0, [rip+disp32] (leaf returning road vehicle density multiplier in xmm0).
+        vehicle_density: Function {
+            rva: 0x513_F300,
+            entry: &[0xC5, 0xFA, 0x10, 0x05, 0x0C, 0x8A, 0x36, 0x05],
+            rip_relative: &[4],
+        },
+        // vmovss xmm0, [rip+disp32] (leaf returning parked vehicle density multiplier in xmm0).
+        vehicle_parked_density: Function {
+            rva: 0x4F5_66A0,
+            entry: &[0xC5, 0xFA, 0x10, 0x05, 0x78, 0x16, 0x55, 0x05],
+            rip_relative: &[4],
+        },
+    }),
+    pool_check: Some(PoolCheck {
+        // push rsi; push rdi; push rbx; mov eax, 10B0h (a call of the stack probe follows).
+        update: Function {
+            rva: 0x227_9A30,
+            entry: &[0x56, 0x57, 0x53, 0xB8, 0xB0, 0x10, 0x00, 0x00],
+            rip_relative: &[],
+        },
+        stuck: 0xDF0,
+        loading: 0xAB7_31E0,
+    }),
     buffer_request: Some(BufferRequest {
         request: Function { rva: 0x142_0E90, entry: &[0x41, 0x57, 0x41, 0x56, 0x56], rip_relative: &[] },
         expired: Function { rva: 0x259_67D0, entry: &[0x56, 0x48, 0x83, 0xEC, 0x20], rip_relative: &[] },
@@ -2685,6 +2768,45 @@ pub struct FirstPerson {
     /// that holds the view mode, a u32 at `view_mode_at` in it.
     pub view_state: usize,
     pub view_mode_at: usize,
+}
+
+/// Ported from Vodka (GPL-3.0, github.com/skuza-oss/vodka), not of LarpMoreBetter's releases.
+/// Population density getter functions in the title executable (`larp_hle::population`),
+/// scaled on return to adjust ambient pedestrian crowds and road/parked traffic live.
+#[derive(Debug, Clone, Copy)]
+pub struct Population {
+    /// `CPedPopulation` desired active ped count fraction (`0..=1.0` returned in `xmm0`).
+    pub ped_desired_scale: Function,
+    /// `CPedPopulation` ambient/zone ped density multiplier (leaf returning `f32` in `xmm0`).
+    pub ped_density: Function,
+    /// `CPedPopulation` scenario cluster ped density multiplier (leaf returning `f32` in `xmm0`).
+    pub ped_scenario_density: Function,
+    /// `CVehiclePopulation` road vehicle density multiplier (leaf returning `f32` in `xmm0`).
+    pub vehicle_density: Function,
+    /// `CVehiclePopulation` parked/ambient vehicle density multiplier (leaf returning `f32` in `xmm0`).
+    pub vehicle_parked_density: Function,
+}
+
+/// Local addition, not of LarpMoreBetter's releases: the title's own look for
+/// a deadlocked streaming pool, and what it goes by (`larp_gpu::pager`, **A
+/// loading**).
+#[derive(Debug, Clone, Copy)]
+pub struct PoolCheck {
+    /// `xmem_stream_pressure_frame_update_q(streamer)`: once a frame, and at
+    /// every round of the title's blocking load. Takes `g_mem_stream_starved`
+    /// and clears it. Where it was set, `stuck` is 3 or more and what the
+    /// title waits for neither fell in number nor moved since the last look,
+    /// breaks into the debugger (`int3` at +0x2279daa) while the title holds
+    /// its streaming pause or its blocking load. Gives nothing back.
+    pub update: Function,
+    /// Offset in the streamer of the count (u32) of the frames the pool was
+    /// starved in at its highest pressure with nothing to give back: up in
+    /// +0x2279e50, to 0 by the look of a frame that is not starved.
+    pub stuck: usize,
+    /// Offset in the image of the byte the title holds at 1 while it loads
+    /// all it asked for in one go (+0x1c82b20, a loop of streaming updates
+    /// until nothing is left to come in).
+    pub loading: usize,
 }
 
 /// The hooks of the build with this BLAKE3 hash, if we have any for it.

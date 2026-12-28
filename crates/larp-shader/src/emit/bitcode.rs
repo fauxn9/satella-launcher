@@ -19,7 +19,6 @@ mod reuse;
 pub(in crate::emit) mod uniform_analysis;
 mod uniformity;
 mod verify;
-#[cfg(test)]
 pub(crate) mod cbuffer_rows;
 
 use std::cell::Cell;

@@ -127,6 +127,58 @@ fn pc_native_views_withdrawn_or_ended_are_settled_at_their_next_draw_and_then_st
     println!("PASS SM 6.6 views settled at their draw");
 }
 
+/// As the zeros of a shared texture leave a list (`crate::barriers`): with a heap of the
+/// layer's, and all else as it was.
+fn take_heap(list: &HostList) {
+    let heap = crate::resource::zero_store_heap().expect("the heap of the clears");
+    unsafe { list.list().SetDescriptorHeaps(&[Some(heap.clone())]) };
+    list.pass_took_heap();
+}
+
+#[test]
+fn pc_native_draws_read_the_titles_heap_after_the_layer_took_the_lists() {
+    let test = "draw::pc_pass::tests::native::settle::pc_native_draws_read_the_titles_heap_after_the_layer_took_the_lists";
+    if relayed(test, &[&VERIFIED, &STAGED, &LEGACY]) {
+        return;
+    }
+    let Some(mut rig) = Rig::new() else { return };
+    let (list, mut state) = rig.list();
+    for out in 0..6 {
+        if out % 3 != 0 {
+            take_heap(&list);
+        }
+        let views = rig.views(0, out);
+        rig.draw(&list, &mut state, &views);
+    }
+    rig.run(list, state);
+    let words = [TYPED_WORDS[0] + 1, STRIDED_WORD, BLOCKS[0], EnginePass::RAW, EnginePass::DIRECT, EnginePass::BYTES];
+    drawn_with(&rig, &std::array::from_fn::<_, 6, _>(|out| (out, words)));
+    println!("PASS draws from the title's heap after one of the layer's");
+}
+
+#[test]
+fn pc_native_dispatches_read_the_titles_heap_after_the_layer_took_the_lists() {
+    let test = "draw::pc_pass::tests::native::settle::pc_native_dispatches_read_the_titles_heap_after_the_layer_took_the_lists";
+    if relayed(test, &[&VERIFIED, &STAGED]) {
+        return;
+    }
+    let Some((mut scene, pipeline, inputs)) = compute_scene() else { return };
+    let (list, mut state) = scene.list();
+    let mut places = Vec::new();
+    for step in 0..6 {
+        if step % 3 != 0 {
+            take_heap(&list);
+        }
+        let (entries, out) = compute_entries(&scene, &inputs[step as usize % 2], step);
+        let runs = Runs { constants: (1, &PICKED), ..Runs::default() };
+        scene.dispatch(&list, &mut state, pipeline, (2, &entries), runs);
+        places.push((out, RESULTS));
+    }
+    scene.run(list, state);
+    assert_eq!(stored(crate::host::host().unwrap(), &places), vec![inputs[0].expected().to_vec(); 6]);
+    println!("PASS dispatches from the title's heap after one of the layer's");
+}
+
 const SHORT: u32 = 0x100;
 const INSIDE: u32 = 0x10;
 const PAST: u32 = 0x110;

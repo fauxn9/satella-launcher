@@ -816,16 +816,18 @@ fn part_c_waiting_on_a1(phase: usize, part_c: usize, c_after_a1: bool, a1_pendin
     phase == part_c && c_after_a1 && a1_pending
 }
 
+/// Whether Part C would only wait on the worker that takes it now: for Part A1 to end
+/// ([`light_wait_part_a1`]), or for Part A / A2 to reach the place [`light_wait_part_c`] waits for.
 #[inline]
-fn is_part_c_blocked_on_a1(phase: usize) -> bool {
+fn is_part_c_blocked(phase: usize) -> bool {
     let part_c = (&raw const PART_C_PHASE) as usize;
     phase == part_c
-        && part_c_waiting_on_a1(
+        && (part_c_waiting_on_a1(
             phase,
             part_c,
             c_after_a1_enabled(),
             PART_A1_PENDING.load(Ordering::Acquire),
-        )
+        ) || !part_c_sync_reached(lighting_3way_sync()))
 }
 
 fn order_lighting_first(tasks: &mut [usize], first: usize) {
@@ -1433,7 +1435,7 @@ pub(crate) extern "system" fn lpt_lock_and_wake(mutex: usize) -> usize {
                                 let pid = ((phase + 0x1C) as *const u32).read();
                                 if (phase == (&raw const P11_B_PHASE) as usize
                                     && !P11_READY_FAST.load(Ordering::Acquire))
-                                    || is_part_c_blocked_on_a1(phase)
+                                    || is_part_c_blocked(phase)
                                 {
                                     0
                                 } else {
@@ -1652,7 +1654,7 @@ unsafe fn lpt_eval_phase(phase: usize, base: usize, use_ema: bool, weigh_blocked
         } else {
             (*(dep_sem as *const std::sync::atomic::AtomicI32)).load(Ordering::Acquire) < 0
         }) && (phase != (&raw const P11_B_PHASE) as usize || P11_READY_FAST.load(Ordering::Acquire))
-            && !is_part_c_blocked_on_a1(phase);
+            && !is_part_c_blocked(phase);
         if !ready && !weigh_blocked {
             return (false, 0);
         }
@@ -2060,18 +2062,32 @@ pub(crate) enum ThreeWaySync {
     Full,
 }
 
+/// `LARP_LIGHTING_3WAY_SYNC` (default `past46`, `none` for no wait): how far Part A / A2 is
+/// before Part C goes on.
+///
+/// Before marker `0x47` Part A / A2 calls `0x16c8250` (at `0x15b57e3`), which writes `0x8769dc0`,
+/// `0x8769dc4` and `0x8769d2c`, read by Part C, and its call at `0x15b57f2` reads `0x8d422a0` and
+/// `0x8d422b0` before Part C writes them. VODKA, recompdev/tequila and DKSus17/Suspect 2.3.0
+/// keep that order too.
+fn parse_3way_sync(raw: Option<&str>) -> ThreeWaySync {
+    match raw.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("none" | "0" | "off" | "false" | "no") => ThreeWaySync::None,
+        Some("past47" | "47") => ThreeWaySync::Past47,
+        Some("full" | "all") => ThreeWaySync::Full,
+        _ => ThreeWaySync::Past46,
+    }
+}
+
 pub(crate) fn lighting_3way_sync() -> ThreeWaySync {
     static MODE: OnceLock<ThreeWaySync> = OnceLock::new();
-    *MODE.get_or_init(|| match std::env::var("LARP_LIGHTING_3WAY_SYNC") {
-        Ok(val) => match val.trim().to_ascii_lowercase().as_str() {
-            "none" | "0" | "off" => ThreeWaySync::None,
-            "past46" | "46" => ThreeWaySync::Past46,
-            "past47" | "47" => ThreeWaySync::Past47,
-            "full" | "all" => ThreeWaySync::Full,
-            _ => ThreeWaySync::None,
-        },
-        Err(_) => ThreeWaySync::None,
-    })
+    *MODE.get_or_init(|| parse_3way_sync(std::env::var("LARP_LIGHTING_3WAY_SYNC").ok().as_deref()))
+}
+
+/// `LARP_LIGHTING_OWN_VIEWPORTS` (on, `0` for the title's object shared by every part): see
+/// [`take_light_objects`].
+pub(crate) fn lighting_own_viewports_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| parse_default_on_switch(std::env::var("LARP_LIGHTING_OWN_VIEWPORTS").ok().as_deref()))
 }
 
 fn lighting_prof_enabled() -> bool {
@@ -2194,6 +2210,74 @@ thread_local! {
     static TLS_LIGHT_EPOCH: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// 0 = normal/unsplit, 1 = P11 Part A (0x58..0x6c), 2 = P11 Part B (0x6d..0x6f)
     static TLS_P11_ROLE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
+/// The title's lighting object: its size (the one its deleting destructor gives back) and its
+/// class's table of functions.
+const LIGHT_OBJECT_SIZE: usize = 0xED0;
+const LIGHT_OBJECT_TABLE: usize = 0x063D_DC10;
+
+#[repr(C, align(64))]
+struct LightObject(std::cell::UnsafeCell<[u8; LIGHT_OBJECT_SIZE]>);
+// SAFETY: written under `LIGHT_OBJECTS_OF` before any part of the frame runs the title's code,
+// then used by the one part it is for.
+unsafe impl Sync for LightObject {}
+
+/// The objects of Part A2, Part B and Part C.
+static LIGHT_OBJECTS: [LightObject; 3] =
+    [const { LightObject(std::cell::UnsafeCell::new([0; LIGHT_OBJECT_SIZE])) }; 3];
+/// The frame [`LIGHT_OBJECTS`] are of, and the title's object they are copies of (0: none taken).
+static LIGHT_OBJECTS_OF: Mutex<(u64, usize)> = Mutex::new((0, 0));
+
+/// Gives every injected part a lighting object of its own for the frame `epoch`. Called by each
+/// part before it runs any of the title's code; the first one makes the copies.
+///
+/// The lighting phase has its viewport inside its object (`this + 0x780`). Setting a viewport
+/// (`0x5003ee0`) sends its jitter only while the viewport says that it was not sent yet, and then
+/// marks it as sent in that same viewport (`0x4fa3ae0`). The phase also changes the matrices of
+/// the thread's current viewport as it goes (`0x4e3d5c0`), and a draw sends what it finds there
+/// (`0x4fa2d00`). With one object for all the parts, only the part that sets the viewport first
+/// sends its jitter, and a part can draw with matrices another has just put there.
+///
+/// The parts use nothing else of the object but fields they only read. `run_phases` returns once all its
+/// tasks have ended, so no part of the frame before still uses a copy that is made again.
+///
+/// The shared viewport was found in VODKA (#3051, @uttogg); recompdev/tequila and DKSus17/Suspect
+/// 2.3.0 have a correction as well. The copies of the whole object, and where they are made, are ours.
+fn take_light_objects(this: usize, epoch: u64, own: bool, table: usize) {
+    let mut of = LIGHT_OBJECTS_OF.lock().unwrap_or_else(|e| e.into_inner());
+    if of.0 == epoch {
+        return;
+    }
+    // SAFETY: the object of a phase the title has queued and that has not run yet.
+    let known = this != 0 && unsafe { (this as *const usize).read() } == table;
+    if own && known {
+        for copy in &LIGHT_OBJECTS {
+            // SAFETY: `known` says which class the object is of, so its size; no part uses the
+            // copies now (see above).
+            unsafe {
+                std::ptr::copy_nonoverlapping(this as *const u8, copy.0.get().cast::<u8>(), LIGHT_OBJECT_SIZE);
+            }
+        }
+    }
+    *of = (epoch, if own && known { this } else { 0 });
+    if own {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Ordering::Relaxed) {
+            if known {
+                tracing::info!("lighting split: each part has a viewport of its own (LARP_LIGHTING_OWN_VIEWPORTS=1)");
+            } else {
+                tracing::warn!("lighting split: not the lighting object expected, its parts share one viewport");
+            }
+        }
+    }
+}
+
+/// The object the injected part `part` (0 = A2, 1 = B, 2 = C) works on in the frame `epoch`:
+/// its own copy of `this`, or `this` when none was taken.
+fn own_light_object(part: usize, this: usize, epoch: u64) -> usize {
+    let of = *LIGHT_OBJECTS_OF.lock().unwrap_or_else(|e| e.into_inner());
+    if this != 0 && of == (epoch, this) { LIGHT_OBJECTS[part].0.get() as usize } else { this }
 }
 
 #[inline]
@@ -2331,19 +2415,32 @@ fn light_signal_part_b_done() {
 }
 
 fn light_wait_past_46() {
+    light_wait_past_46_for(None);
+}
+
+/// Waits until Part A / A2 is past marker `0x47`, or has ended, or for `most`. Whether it is.
+fn light_wait_past_46_for(most: Option<std::time::Duration>) -> bool {
     if PAST_46_FAST.load(Ordering::Acquire) {
-        return;
+        return true;
     }
     let my_epoch = TLS_LIGHT_EPOCH.with(|c| c.get());
     let prof = lighting_prof_enabled();
     let phase_log = larp_core::phase::enabled();
     let time_wait = prof || phase_log || a2_first_enabled();
     let start = time_wait.then(light_prof_now_us);
-    let mut g = LIGHT_SYNC.0.lock().unwrap_or_else(|e| e.into_inner());
-    while g.0 == my_epoch && !g.1 {
-        g = LIGHT_SYNC.1.wait(g).unwrap_or_else(|e| e.into_inner());
-    }
-    drop(g);
+    let g = LIGHT_SYNC.0.lock().unwrap_or_else(|e| e.into_inner());
+    let waits = |g: &mut (u64, bool, bool, bool, bool, bool)| g.0 == my_epoch && !g.1;
+    let reached = match most {
+        None => {
+            drop(LIGHT_SYNC.1.wait_while(g, waits).unwrap_or_else(|e| e.into_inner()));
+            true
+        }
+        Some(most) => {
+            let (g, over) = LIGHT_SYNC.1.wait_timeout_while(g, most, waits).unwrap_or_else(|e| e.into_inner());
+            drop(g);
+            !over.timed_out()
+        }
+    };
     a2_first_tally::b_took_slow_path();
     if let Some(start) = start {
         let elapsed = light_prof_now_us().saturating_sub(start);
@@ -2356,21 +2453,71 @@ fn light_wait_past_46() {
             larp_core::phase::subrender_role_wait(elapsed);
         }
     }
+    reached
 }
 
-fn light_wait_part_c() {
-    let mode = lighting_3way_sync();
-    if mode == ThreeWaySync::None {
+/// The title's block of what its ray traced reflections read and write (`0x52d22b0`).
+pub(crate) const REFLECTION_BLOCK: u32 = 0x2F;
+/// The longest Part B waits at that block, and how many times in a row it may wait in vain.
+/// Part A / A2 always lets it go once a worker has taken it; a frame where none does is
+/// recorded in the order it had before.
+const REFLECTION_WAIT_MOST: std::time::Duration = std::time::Duration::from_millis(100);
+const REFLECTION_LATE_MOST: u32 = 8;
+static REFLECTION_LATE: AtomicU32 = AtomicU32::new(0);
+
+/// Called before a graphics context binds [`REFLECTION_BLOCK`] for the first time in a frame.
+///
+/// The first bind of a block runs the block's own setter, on the thread that binds it. In the
+/// title's order that is Part A / A2 (`0x358f643`, called from `0x15b5723`). Part B's wait at
+/// `0x15b6207` keeps that order only with a mirror on screen (`0x15b61f4` jumps over it
+/// otherwise): without one the setter could run in the middle of Part B's own pass and replace
+/// the views bound there.
+///
+/// Found in VODKA (7de8424, #5123, reported by Baboi2). There and in DKSus17/Suspect 2.3.0 the
+/// wait is before the call at `0x15b62eb`; here it is at the bind, which is hooked already.
+pub(crate) fn reflection_block_in_order() {
+    if TLS_LIGHT_ROLE.with(|c| c.get()) != 2 || PAST_46_FAST.load(Ordering::Acquire) {
         return;
     }
-    let t0 = if lighting_prof_enabled() { light_prof_now_us() } else { 0 };
-    let ready_fast = || match mode {
+    reflection_block_waits(REFLECTION_WAIT_MOST);
+}
+
+#[cold]
+fn reflection_block_waits(most: std::time::Duration) {
+    if REFLECTION_LATE.load(Ordering::Relaxed) >= REFLECTION_LATE_MOST {
+        return;
+    }
+    if FrameRole::Batch.scope(|| light_wait_past_46_for(Some(most))) {
+        REFLECTION_LATE.store(0, Ordering::Relaxed);
+    } else {
+        let late = REFLECTION_LATE.fetch_add(1, Ordering::Relaxed) + 1;
+        tracing::warn!(
+            "lighting split: Part B lit the reflections before Part A had passed marker 0x47, after {} ms ({late} in a row)",
+            most.as_millis()
+        );
+    }
+}
+
+/// Whether Part A / A2 (and Part B, for `full`) is where `mode` asks, seen without a lock.
+fn part_c_sync_reached(mode: ThreeWaySync) -> bool {
+    match mode {
         ThreeWaySync::None => true,
         ThreeWaySync::Past46 => PAST_46_FAST.load(Ordering::Acquire),
         ThreeWaySync::Past47 => PAST_47_FAST.load(Ordering::Acquire),
         ThreeWaySync::Full => PART_A_DONE_FAST.load(Ordering::Acquire) && PART_B_DONE_FAST.load(Ordering::Acquire),
-    };
-    if !ready_fast() {
+    }
+}
+
+fn light_wait_part_c() {
+    light_wait_part_c_as(lighting_3way_sync());
+}
+
+fn light_wait_part_c_as(mode: ThreeWaySync) {
+    if mode == ThreeWaySync::None {
+        return;
+    }
+    let t0 = if lighting_prof_enabled() { light_prof_now_us() } else { 0 };
+    if !part_c_sync_reached(mode) {
         let my_epoch = TLS_LIGHT_EPOCH.with(|c| c.get());
         let mut g = LIGHT_SYNC.0.lock().unwrap_or_else(|e| e.into_inner());
         while g.0 == my_epoch
@@ -2439,7 +2586,7 @@ extern "system" fn lighting_part_a2_entry(this_ptr: usize, arg_u32: u32) -> u64 
     PART_A2_CALLS.fetch_add(1, Ordering::Relaxed);
     let base = LPT_BASE.load(Ordering::Relaxed);
     let body: extern "system" fn(usize, u32) -> u64 = unsafe { std::mem::transmute(base + 0x015B_4AB0) };
-    body(this_ptr, arg_u32)
+    body(own_light_object(0, this_ptr, TLS_LIGHT_EPOCH.with(|c| c.get())), arg_u32)
 }
 
 /// Entry point of the injected Part B `RagePhase`: invokes `0x15b4ab0` directly
@@ -2451,7 +2598,7 @@ extern "system" fn lighting_part_b_entry(this_ptr: usize, arg_u32: u32) -> u64 {
     PART_B_CALLS.fetch_add(1, Ordering::Relaxed);
     let base = LPT_BASE.load(Ordering::Relaxed);
     let body: extern "system" fn(usize, u32) -> u64 = unsafe { std::mem::transmute(base + 0x015B_4AB0) };
-    body(this_ptr, arg_u32)
+    body(own_light_object(1, this_ptr, TLS_LIGHT_EPOCH.with(|c| c.get())), arg_u32)
 }
 
 /// Entry point of the injected Part C `RagePhase`: invokes `0x15b4ab0` directly
@@ -2462,7 +2609,7 @@ extern "system" fn lighting_part_c_entry(this_ptr: usize, arg_u32: u32) -> u64 {
     PART_C_CALLS.fetch_add(1, Ordering::Relaxed);
     let base = LPT_BASE.load(Ordering::Relaxed);
     let body: extern "system" fn(usize, u32) -> u64 = unsafe { std::mem::transmute(base + 0x015B_4AB0) };
-    body(this_ptr, arg_u32)
+    body(own_light_object(2, this_ptr, TLS_LIGHT_EPOCH.with(|c| c.get())), arg_u32)
 }
 
 /// Entry point of the injected `phase=11` Part B `RagePhase`: invokes `0x1258ae0`
@@ -3755,9 +3902,8 @@ extern "C" fn on_light_at_3f(redirect_dil: &mut u8) -> usize {
             bind_cbv_1();
             bind_cbv_2();
             bind_gi_cbv();
-            if role == 3 && gctx != 0 {
-                rebind_deferred_mirror_cbvs(base, gctx);
-            }
+            // Part C's mirror constants come after its waits (`on_light_at_63b4`): Part A / A2
+            // may still be setting them here.
             let probe = lighting_slot_probe_enabled() && (role == 2 || role == 3);
             if probe {
                 let bucket = if role == 2 {
@@ -3791,15 +3937,25 @@ extern "C" fn on_light_at_3f(redirect_dil: &mut u8) -> usize {
 /// depth copy + `UnlockRT(0x4fa7ab0)`, at exact RT-depth=0, crossing=0).
 /// In 4-way split mode, Part A1 (`role == 1`) jumps directly to Epilog.
 extern "C" fn on_light_at_5120() -> usize {
-    let is_4way = SPLIT_4WAY_ACTIVE_THIS_FRAME.load(Ordering::Acquire);
-    if !is_4way && !SPLIT_3WAY_ACTIVE_THIS_FRAME.load(Ordering::Acquire) {
+    light_at_5120(
+        SPLIT_3WAY_ACTIVE_THIS_FRAME.load(Ordering::Acquire),
+        SPLIT_4WAY_ACTIVE_THIS_FRAME.load(Ordering::Acquire),
+    )
+}
+
+/// - In 4-way mode Part A1 has not ended yet: the epilogue (`0x202d380`, `0x5004160`) still runs
+///   the title's code on its context. [`LightingExitGuard`] lets Part C go once the task has
+///   returned (as in recompdev/tequila 65bd3a5).
+/// - In 3-way mode Part A goes on with A2's code from here, and Part C needs no more of it.
+fn light_at_5120(is_3way: bool, is_4way: bool) -> usize {
+    if TLS_LIGHT_ROLE.with(|c| c.get()) != 1 {
         return 0;
     }
-    if TLS_LIGHT_ROLE.with(|c| c.get()) == 1 {
+    if is_4way {
+        return LPT_BASE.load(Ordering::Relaxed) + 0x015B_6D84;
+    }
+    if is_3way {
         light_signal_part_a1_done();
-        if is_4way {
-            return LPT_BASE.load(Ordering::Relaxed) + 0x015B_6D84;
-        }
     }
     0
 }
@@ -3890,6 +4046,14 @@ extern "C" fn on_light_at_63b4() -> usize {
             FrameRole::Batch.scope(light_wait_part_a1);
         }
         FrameRole::Batch.scope(light_wait_part_c);
+        let base = LPT_BASE.load(Ordering::Relaxed);
+        // SAFETY: Part C's worker, after the prologue has set its TLS and its context up.
+        unsafe {
+            let gctx = *((read_tls_base() + 0x12A8) as *const usize);
+            if gctx != 0 {
+                rebind_deferred_mirror_cbvs(base, gctx);
+            }
+        }
     }
     0
 }
@@ -3993,7 +4157,7 @@ pub(crate) extern "system" fn light_at_49b(a: usize, b: usize, c: usize, d: usiz
 
 /// Replaces `0x15b644a: call 0x369a50` (`Marker 0x4e`). In 2-way mode, Part B
 /// waits for `PART_A_DONE`; in 3-way mode, Part C syncs at `0x15b63b4` via
-/// `LARP_LIGHTING_3WAY_SYNC` (default `none`).
+/// `LARP_LIGHTING_3WAY_SYNC` (default `past46`).
 pub(crate) extern "system" fn light_at_4e(ctx: usize, marker_id: u32) -> u64 {
     let role = TLS_LIGHT_ROLE.with(|c| c.get());
     if role == 2 || role == 3 {
@@ -4274,7 +4438,14 @@ pub(crate) extern "system" fn lpt_exec_task(task: usize, gctx: usize, async_ctx:
             _ => 0,
         };
         TLS_LIGHT_ROLE.with(|c| c.set(tls_role));
-        TLS_LIGHT_EPOCH.with(|c| c.set(SPLIT_EPOCH.load(Ordering::Acquire)));
+        let epoch = SPLIT_EPOCH.load(Ordering::Acquire);
+        TLS_LIGHT_EPOCH.with(|c| c.set(epoch));
+        if light_kind != 4 {
+            // SAFETY: `task` is a live record and `[task]` its phase (see above); `+0x10` is the
+            // object the phase is called with.
+            let this = unsafe { ((task as *const usize).read() as *const usize).add(2).read() };
+            take_light_objects(this, epoch, lighting_own_viewports_enabled(), base + LIGHT_OBJECT_TABLE);
+        }
         let parity_phase_1 = parity_phase_id() == 1;
         if parity_phase_1 {
             let (parity_role, parity_start_marker) = if is_4way {
@@ -5353,6 +5524,7 @@ mod tests {
             });
             (heard, thread)
         }
+        let _one = LIGHT_MARKS.lock().unwrap_or_else(|e| e.into_inner());
         let soon = std::time::Duration::from_millis(80);
         let late = std::time::Duration::from_secs(10);
 
@@ -5369,9 +5541,14 @@ mod tests {
         heard.recv_timeout(late).expect("Part C goes on when Part A1 ends");
         thread.join().unwrap();
         // SAFETY: PART_C_PHASE is initialized and no runtime injection runs in this test.
+        let a2_pending = unsafe { lpt_eval_phase(part_c, 0, false, false) };
+        light_signal_past_46();
+        // SAFETY: as above.
         let completed = unsafe { lpt_eval_phase(part_c, 0, false, false) };
-        assert_eq!(pending, if c_after_a1 { (false, 0) } else { (true, 5_500) });
-        assert_eq!(pending_fast, (!c_after_a1, 5_500));
+        let c_after_a2 = lighting_3way_sync() != ThreeWaySync::None;
+        assert_eq!(pending, if c_after_a1 || c_after_a2 { (false, 0) } else { (true, 5_500) });
+        assert_eq!(pending_fast, (!c_after_a1 && !c_after_a2, 5_500));
+        assert_eq!(a2_pending, if c_after_a2 { (false, 0) } else { (true, 5_500) });
         assert_eq!(completed, (true, 5_500));
 
         let epoch = light_sync_reset(true);
@@ -5423,6 +5600,172 @@ mod tests {
         let (heard, thread) = waiter(epoch);
         heard.recv_timeout(late).expect("no wait in 2-way");
         thread.join().unwrap();
+        light_sync_release_all();
+    }
+
+    /// The tests that move the parts' shared marks, one at a time.
+    static LIGHT_MARKS: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn every_injected_part_has_the_lighting_object_as_it_was_before_the_first_part() {
+        const TABLE: usize = 0x1234_5678;
+        let _one = LIGHT_MARKS.lock().unwrap_or_else(|e| e.into_inner());
+        #[repr(C, align(64))]
+        struct Object([u8; LIGHT_OBJECT_SIZE]);
+        fn filled(table: usize, seed: u8) -> Object {
+            let mut o = Object(std::array::from_fn(|i| (i as u8).wrapping_mul(31).wrapping_add(seed)));
+            o.0[..8].copy_from_slice(&table.to_le_bytes());
+            o
+        }
+        // SAFETY: a copy, or an object of the test.
+        let bytes = |at: usize| unsafe { *(at as *const [u8; LIGHT_OBJECT_SIZE]) };
+        let mut title = filled(TABLE, 7);
+        let this = &raw mut title as usize;
+        let before = bytes(this);
+
+        take_light_objects(this, 1_000_001, true, TABLE);
+        let own = [0, 1, 2].map(|part| own_light_object(part, this, 1_000_001));
+        for (i, &at) in own.iter().enumerate() {
+            assert_ne!(at, this);
+            assert_eq!(at % 64, 0, "the title reads the viewport with aligned moves");
+            assert_eq!(bytes(at), before);
+            for &other in &own[i + 1..] {
+                assert!(at.abs_diff(other) >= LIGHT_OBJECT_SIZE, "no byte is shared");
+            }
+        }
+
+        // Part A1 marks the jitter as sent in the title's object, then the other parts start.
+        // SAFETY: as above.
+        unsafe { ((this + 0x780 + 0x6C4) as *mut u32).write(0) };
+        for part in 0..3 {
+            take_light_objects(this, 1_000_001, true, TABLE);
+            assert_eq!(bytes(own_light_object(part, this, 1_000_001)), before, "one copy a frame, the first part's");
+        }
+        // What a part changes in its own object is seen by no other.
+        // SAFETY: as above.
+        unsafe { ((own[0] + 0x780) as *mut u32).write(!0) };
+        assert_eq!(bytes(own[1]), before);
+        assert_eq!(bytes(own[2]), before);
+        assert_ne!(bytes(this), before);
+
+        // The next frame starts from the title's object again.
+        let now = bytes(this);
+        take_light_objects(this, 1_000_002, true, TABLE);
+        for part in 0..3 {
+            assert_eq!(bytes(own_light_object(part, this, 1_000_002)), now);
+            assert_eq!(own_light_object(part, this, 1_000_001), this, "not the frame's");
+            assert_eq!(own_light_object(part, this + 64, 1_000_002), this + 64, "not the object copied");
+        }
+
+        // Switched off, an object of another class, no object: the title's own, as before.
+        take_light_objects(this, 1_000_003, false, TABLE);
+        assert_eq!(own_light_object(1, this, 1_000_003), this);
+        take_light_objects(this, 1_000_004, true, TABLE + 8);
+        assert_eq!(own_light_object(1, this, 1_000_004), this);
+        take_light_objects(0, 1_000_005, true, TABLE);
+        assert_eq!(own_light_object(1, 0, 1_000_005), 0);
+    }
+
+    #[test]
+    fn four_way_part_a1_has_ended_only_after_its_epilogue() {
+        let _one = LIGHT_MARKS.lock().unwrap_or_else(|e| e.into_inner());
+        let pending = || PART_A1_PENDING.load(Ordering::Acquire);
+        let part_a1 = || {
+            TLS_LIGHT_ROLE.with(|c| c.set(1));
+            LightingExitGuard { light_kind: 1, is_4way: true, parity_phase_1: false }
+        };
+
+        light_sync_reset(true);
+        let ended = part_a1();
+        assert_eq!(light_at_5120(true, true), LPT_BASE.load(Ordering::Relaxed) + 0x015B_6D84, "to the epilogue");
+        assert!(pending(), "the epilogue still runs on Part A1's context");
+        drop(ended);
+        assert!(!pending(), "the task has returned");
+
+        light_sync_reset(true);
+        let ended = part_a1();
+        assert_eq!(light_at_5120(true, false), 0, "3-way: Part A goes on with A2's code");
+        assert!(!pending(), "and Part C needs no more of it");
+        drop(ended);
+
+        light_sync_reset(true);
+        assert_eq!(light_at_5120(true, true), 0, "no other part is sent to the epilogue here");
+        assert!(pending());
+        light_sync_release_all();
+    }
+
+    #[test]
+    fn part_c_waits_for_part_a2_past_marker_47_by_default() {
+        let _one = LIGHT_MARKS.lock().unwrap_or_else(|e| e.into_inner());
+        for past46 in [None, Some(""), Some("past46"), Some(" 46 "), Some("PAST46"), Some("1"), Some("what")] {
+            assert_eq!(parse_3way_sync(past46), ThreeWaySync::Past46, "{past46:?}");
+        }
+        for none in ["none", "0", "off", "OFF", "false", "no"] {
+            assert_eq!(parse_3way_sync(Some(none)), ThreeWaySync::None, "{none}");
+        }
+        assert_eq!(parse_3way_sync(Some("past47")), ThreeWaySync::Past47);
+        assert_eq!(parse_3way_sync(Some("full")), ThreeWaySync::Full);
+
+        let epoch = light_sync_reset(true);
+        assert!(part_c_sync_reached(ThreeWaySync::None));
+        assert!(!part_c_sync_reached(ThreeWaySync::Past46));
+        let (said, heard) = std::sync::mpsc::channel();
+        let part_c = std::thread::spawn(move || {
+            TLS_LIGHT_EPOCH.with(|c| c.set(epoch));
+            light_wait_part_c_as(ThreeWaySync::None);
+            said.send("no wait").unwrap();
+            light_wait_part_c_as(ThreeWaySync::Past46);
+            said.send("past").unwrap();
+        });
+        let late = std::time::Duration::from_secs(10);
+        assert_eq!(heard.recv_timeout(late), Ok("no wait"));
+        assert!(heard.recv_timeout(std::time::Duration::from_millis(80)).is_err());
+        light_signal_past_46();
+        assert_eq!(heard.recv_timeout(late), Ok("past"));
+        part_c.join().unwrap();
+        assert!(part_c_sync_reached(ThreeWaySync::Past46));
+        light_sync_release_all();
+    }
+
+    #[test]
+    fn part_b_binds_the_reflections_after_part_a2_and_never_waits_for_good() {
+        let _one = LIGHT_MARKS.lock().unwrap_or_else(|e| e.into_inner());
+        let short = std::time::Duration::from_millis(20);
+        let epoch = light_sync_reset(true);
+        let (said, heard) = std::sync::mpsc::channel();
+        let part_b = std::thread::spawn(move || {
+            TLS_LIGHT_EPOCH.with(|c| c.set(epoch));
+            for role in [0, 1, 3, 4] {
+                TLS_LIGHT_ROLE.with(|c| c.set(role));
+                reflection_block_in_order();
+            }
+            said.send("the others go on").unwrap();
+            TLS_LIGHT_ROLE.with(|c| c.set(2));
+            reflection_block_waits(std::time::Duration::from_secs(10));
+            said.send("past").unwrap();
+        });
+        let late = std::time::Duration::from_secs(10);
+        assert_eq!(heard.recv_timeout(late), Ok("the others go on"));
+        assert!(heard.recv_timeout(std::time::Duration::from_millis(80)).is_err());
+        light_signal_past_46();
+        assert_eq!(heard.recv_timeout(late), Ok("past"));
+        part_b.join().unwrap();
+
+        // Part A2 never comes: Part B goes on, and soon stops waiting at all.
+        let epoch = light_sync_reset(true);
+        TLS_LIGHT_EPOCH.with(|c| c.set(epoch));
+        assert!(!light_wait_past_46_for(Some(short)));
+        for late in 1..=REFLECTION_LATE_MOST {
+            reflection_block_waits(short);
+            assert_eq!(REFLECTION_LATE.load(Ordering::Relaxed), late);
+        }
+        let start = std::time::Instant::now();
+        reflection_block_waits(std::time::Duration::from_secs(5));
+        assert!(start.elapsed() < std::time::Duration::from_secs(4), "it waits no more");
+        REFLECTION_LATE.store(0, Ordering::Relaxed);
+        light_signal_past_46();
+        assert!(light_wait_past_46_for(Some(short)));
+        TLS_LIGHT_EPOCH.with(|c| c.set(0));
         light_sync_release_all();
     }
 

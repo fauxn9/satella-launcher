@@ -16,7 +16,7 @@ pub fn display_name(name: &str) -> &str {
         "ps5_pro" => "PS5 Pro",
         "series_x" => "Series X",
         "series_s" => "Series S",
-        "low_spec_8gb" => "Low-Spec 8GB",
+        "low_spec_8gb" => "LOW SPEC",
         "high_end_pc" => "High-End PC",
         name => name,
     }

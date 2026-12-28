@@ -202,24 +202,36 @@ pub(crate) fn committed(pool: Pool, heap: &D3D12_HEAP_PROPERTIES, resource: &ID3
         unsafe { host.device.GetResourceAllocationInfo(0, &[desc]).SizeInBytes }
     };
     tag(
-        resource, pool, place_of(heap), bytes,
+        resource, pool, place_of(heap), bytes, (pool == Pool::Textures).then(|| shape(&desc)),
         #[cfg(feature = "diagnostics")]
         xray::Registration::new(pool, resource.as_raw() as usize, bytes, &desc),
     );
 }
 
+/// Local addition: a texture object's shape, for [`crate::minute`].
+fn shape(desc: &D3D12_RESOURCE_DESC) -> crate::minute::Shape {
+    [
+        desc.Width as u32,
+        desc.Height,
+        u32::from(desc.DepthOrArraySize),
+        u32::from(desc.MipLevels),
+        desc.Format.0 as u32,
+        desc.Flags.0 as u32,
+    ]
+}
+
 /// `heap`, made for `pool` and used whole by it, is counted into it until
 /// the host destroys it.
 pub(crate) fn heap(pool: Pool, heap: &ID3D12Heap) {
-    try_heap(pool, heap);
+    try_heap(pool, heap, None);
 }
 
 /// [`heap`], saying whether the heap took the tag that counts it; a heap that
 /// refused it is not counted.
-pub(crate) fn try_heap(pool: Pool, heap: &ID3D12Heap) -> bool {
+pub(crate) fn try_heap(pool: Pool, heap: &ID3D12Heap, shape: Option<crate::minute::Shape>) -> bool {
     let desc = unsafe { heap.GetDesc() };
     tag(
-        heap, pool, place_of(&desc.Properties), desc.SizeInBytes,
+        heap, pool, place_of(&desc.Properties), desc.SizeInBytes, shape,
         #[cfg(feature = "diagnostics")]
         None,
     )
@@ -252,11 +264,15 @@ pub(crate) fn piece_back(pool: Pool, place: Place, bytes: u64) {
 /// Counts `bytes` at `place` into `pool` until the host destroys `object`;
 /// false when the object refused the tag and is not counted.
 fn tag(
-    object: &ID3D12Object, pool: Pool, place: Place, bytes: u64,
+    object: &ID3D12Object, pool: Pool, place: Place, bytes: u64, shape: Option<crate::minute::Shape>,
     #[cfg(feature = "diagnostics")] registration: Option<xray::Registration>,
 ) -> bool {
+    let shape = shape.filter(|_| crate::minute::on());
+    if let Some(shape) = shape {
+        crate::minute::texture_made(shape, bytes);
+    }
     let tag = Box::into_raw(Box::new(Tag {
-        methods: &METHODS, refs: AtomicU32::new(1), pool, place, bytes,
+        methods: &METHODS, refs: AtomicU32::new(1), pool, place, bytes, shape,
         #[cfg(feature = "diagnostics")]
         _registration: registration,
     }));
@@ -288,6 +304,7 @@ struct Tag {
     pool: Pool,
     place: Place,
     bytes: u64,
+    shape: Option<crate::minute::Shape>,
     #[cfg(feature = "diagnostics")]
     _registration: Option<xray::Registration>,
 }
@@ -334,6 +351,9 @@ impl Tag {
             let tag = unsafe { Box::from_raw(this.cast::<Tag>()) };
             sub(tag.pool as usize, tag.place as usize, tag.bytes);
             BACKING[tag.pool as usize][tag.place as usize].fetch_sub(tag.bytes, Ordering::Relaxed);
+            if let Some(shape) = tag.shape {
+                crate::minute::texture_gone(shape, tag.bytes);
+            }
         }
         left
     }

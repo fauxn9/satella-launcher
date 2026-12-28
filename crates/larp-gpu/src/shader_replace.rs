@@ -3153,7 +3153,7 @@ pub(crate) struct ShaderReplaceSnapshot {
 /// Returns the replacement file name if `(hash, stage)` has an active loaded replacement.
 pub(crate) fn lookup_replace_file(hash: &str, stage: &str, native_pipeline: bool) -> Option<String> {
     if native_pipeline {
-        return native::is_bound(hash, stage).then(|| native::STEADY.file.to_owned());
+        return native::bound_file(hash, stage).map(str::to_owned);
     }
     if FOLDER.get().and_then(|f| f.as_ref().ok()).is_none() {
         return None;

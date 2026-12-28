@@ -37,6 +37,9 @@ extern "system" fn sleep_from(ms: u32, caller: usize) {
         if place == 0x1e9_51bb {
             super::audio::scheduling::mixer_pacer();
         }
+        if place == larp_gpu::pager::NO_ENTRY_SLEEP {
+            larp_gpu::pager::title_has_no_entry();
+        }
         if audio_pacer_wait(place, ms) {
             sleep_audio_pacer(ms);
         } else {

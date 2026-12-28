@@ -1406,6 +1406,7 @@ fn uav_only_discard_zeroes_by_copy_on_hardware() {
     unsafe {
         std::env::set_var("LARP_ALIAS_SHARE", "0");
         std::env::set_var("LARP_DISCARD_ZERO", "all");
+        std::env::set_var("LARP_ZERO_STORES", "0");
     }
     let host = host().expect("D3D12 host with enhanced barriers");
     static ERROR: AtomicI32 = AtomicI32::new(-1);
@@ -1485,6 +1486,7 @@ fn s3_pooled_alias_sibling_same_list_reentry_and_pending_barriers() {
     unsafe {
         std::env::set_var("LARP_ALIAS_SHARE", "1");
         std::env::set_var("LARP_DISCARD_ZERO", "auto");
+        std::env::set_var("LARP_ZERO_STORES", "0");
     }
     let host = host().expect("D3D12 host with enhanced barriers");
     static ERROR: AtomicI32 = AtomicI32::new(-1);

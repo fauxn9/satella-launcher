@@ -473,6 +473,7 @@ impl rb::ReadbackHost for Reader {
                 format = Some(lease);
                 p
             }
+            Snapshot => gpu::snapshot_pin(a, source.owner)?,
             _ => gpu::texture_pin(a)
                 .or_else(|| Some(gpu::capture_texture(a, source.owner, 0).ok()?.pin().clone()))?,
         };

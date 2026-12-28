@@ -19,6 +19,17 @@
 //! thread that needs one. The lists the card may still run hold their
 //! leases, and only those: that is what keeps an allocator from being reset
 //! under them, whichever thread recorded, submitted or landed them.
+//!
+//! Local addition, not of LarpMoreBetter's releases: an allocator takes at
+//! most [`lists_most`] lists between two resets, and is let go of by its
+//! thread with the last of them. NVIDIA's driver keeps about 200 KB of the
+//! PC's memory for each list recorded, an empty one too, from its opening to
+//! its allocator's reset, and never gives back the most it held at once
+//! (measured on an RTX 2060, driver 621.47: 129 MB for 640 lists, the same
+//! once every allocator was destroyed; in a game of an hour the driver's part
+//! of the PC's memory went from 230 MB to 890). With one allocator for all the
+//! lists of a thread's frame, each list's memory waited for the last of them
+//! to land.
 
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
@@ -128,6 +139,8 @@ struct State {
 impl Drop for Pooled {
     fn drop(&mut self) {
         COUNTS[ALIVE].fetch_sub(1, Relaxed);
+        let held = self.state.get_mut().unwrap_or_else(|e| e.into_inner()).lists_since_reset;
+        HELD.fetch_sub(u64::from(held), Relaxed);
     }
 }
 
@@ -226,6 +239,48 @@ fn allocator_pool_opt_on() -> bool {
     })
 }
 
+/// Local addition: the most lists recorded from an allocator between two
+/// resets (`LARP_ALLOCATOR_LISTS`, 16 unless set; 0: no limit, as in
+/// LarpMoreBetter's releases). Outside the game, 400 lists a frame from eight
+/// threads held 204 MB with no limit and 122 with this one, and opening a list
+/// took no longer.
+fn lists_most() -> u32 {
+    static MOST: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *MOST.get_or_init(|| {
+        let most = parse_lists_most(std::env::var("LARP_ALLOCATOR_LISTS").ok().as_deref());
+        tracing::info!(most, "allocators: the most lists recorded from one between two resets (LARP_ALLOCATOR_LISTS)");
+        most
+    })
+}
+
+const LISTS_MOST: u32 = 16;
+
+fn parse_lists_most(raw: Option<&str>) -> u32 {
+    match raw.and_then(|v| v.trim().parse::<u32>().ok()) {
+        Some(0) => u32::MAX,
+        Some(most) => most,
+        None => LISTS_MOST,
+    }
+}
+
+/// With [`lists_most`], more allocators go round; a reset one holds no memory
+/// of the driver's (measured: what it held serves the next that records).
+const FREE_CAP_GROUPS: usize = 256;
+
+/// Lists opened since the start; those whose memory the driver holds now
+/// (opened, their allocator not reset since) and the most of them at once
+/// since [`take_held`].
+static OPENED: AtomicU64 = AtomicU64::new(0);
+static HELD: AtomicU64 = AtomicU64::new(0);
+static HELD_MOST: AtomicU64 = AtomicU64::new(0);
+
+/// For [`crate::minute`]: lists opened since the start, the most whose memory
+/// the driver held at once since the last call, and allocators alive.
+pub(crate) fn take_held() -> [u64; 3] {
+    let now = HELD.load(Relaxed);
+    [OPENED.load(Relaxed), HELD_MOST.swap(now, Relaxed).max(now), COUNTS[ALIVE].load(Relaxed)]
+}
+
 /// Resets an allocator no lease and no thread holds and keeps it for reuse
 /// (returned to its owning thread's [`Home`] pool when `LARP_ALLOCATOR_AFFINE`
 /// is ON, else to the global `FREE` stack), or drops it 1-by-1 when it spiked
@@ -233,11 +288,16 @@ fn allocator_pool_opt_on() -> bool {
 fn free(pooled: Arc<Pooled>) {
     let opt = allocator_pool_opt_on();
     let spike_limit = if opt { SPIKE_LISTS_OPT } else { SPIKE_LISTS };
-    let free_cap = if opt { FREE_CAP_OPT } else { FREE_CAP };
+    let free_cap = match (lists_most(), opt) {
+        (0..=64, _) => FREE_CAP_GROUPS,
+        (_, true) => FREE_CAP_OPT,
+        (_, false) => FREE_CAP,
+    };
     let (spiked, resets) = {
         let mut s = lock(&pooled);
         let n = s.lists_since_reset;
         s.lists_since_reset = 0;
+        HELD.fetch_sub(u64::from(n), Relaxed);
         (n > spike_limit, s.resets)
     };
     if allocator_trim_on() && spiked {
@@ -348,15 +408,18 @@ fn open_with<T>(
                 taken.let_go();
                 taken.frame = frame;
             }
-            let found = taken.by_kind[kind].iter().find(|p| claim(p, frame)).cloned();
+            let found = taken.by_kind[kind].iter().position(|p| claim(p, frame));
             match found {
-                Some(p) => Ok(p),
+                Some(at) if full(&taken.by_kind[kind][at]) => Ok(taken.by_kind[kind].swap_remove(at)),
+                Some(at) => Ok(taken.by_kind[kind][at].clone()),
                 None => {
                     let home = allocator_affine_on()
                         .then(|| taken.home.get_or_insert_with(|| Arc::new(Home::new())).clone());
                     let p = take(kind, true, home.as_ref())?;
                     claim(&p, frame);
-                    taken.by_kind[kind].push(p.clone());
+                    if !full(&p) {
+                        taken.by_kind[kind].push(p.clone());
+                    }
                     Ok(p)
                 }
             }
@@ -382,11 +445,25 @@ fn claim(pooled: &Pooled, frame: u64) -> bool {
     state.recording = true;
     state.leases += 1;
     state.lists_since_reset = state.lists_since_reset.saturating_add(1);
+    OPENED.fetch_add(1, Relaxed);
+    HELD_MOST.fetch_max(HELD.fetch_add(1, Relaxed) + 1, Relaxed);
     if state.frame != frame {
         state.frame = frame;
         COUNTS[USED].fetch_add(1, Relaxed);
     }
     true
+}
+
+/// Whether `pooled`, just claimed for a list, took the last it may
+/// ([`lists_most`]): the thread lets go of it, and the last of its lists'
+/// leases to come back frees it ([`Lease`]'s drop).
+fn full(pooled: &Pooled) -> bool {
+    let mut state = lock(pooled);
+    let full = state.lists_since_reset >= lists_most();
+    if full {
+        state.taken = false;
+    }
+    full
 }
 
 /// A reset allocator of `kind`, kept in this thread's [`Home`] pool (or global
@@ -526,8 +603,98 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
     use super::{
-        COMPUTE, COPY, DIRECT, Home, KIND_COUNT, MAX_RESETS, RECYCLE_SPREAD, drain_preserving_capacity, recycle_due, recycle_threshold, type_of,
+        COMPUTE, COPY, DIRECT, Home, KIND_COUNT, LISTS_MOST, MAX_RESETS, RECYCLE_SPREAD, drain_preserving_capacity, lists_most,
+        lock, parse_lists_most, recycle_due, recycle_threshold, type_of,
     };
+
+    #[test]
+    fn the_most_lists_of_an_allocator_are_a_number_or_no_limit() {
+        assert_eq!(parse_lists_most(None), LISTS_MOST);
+        assert_eq!(parse_lists_most(Some("")), LISTS_MOST);
+        assert_eq!(parse_lists_most(Some("x")), LISTS_MOST);
+        assert_eq!(parse_lists_most(Some(" 4 ")), 4);
+        assert_eq!(parse_lists_most(Some("0")), u32::MAX);
+    }
+
+    /// Lists opened one after another by a thread in a frame: each allocator
+    /// takes its most and no more, and is reset once those are done with,
+    /// whichever thread gives them back and whatever the others' lists do.
+    #[test]
+    fn an_allocator_is_free_once_its_own_lists_are_done_with() {
+        let Some(host) = crate::host::host() else { return };
+        let most = lists_most();
+        if most == u32::MAX {
+            return;
+        }
+        std::thread::Builder::new()
+            .name("allocators-test".into())
+            .spawn(move || {
+                let lists: Vec<_> = (0..3 * most).map(|_| super::closed_list(DIRECT, &host.device).expect("a list")).collect();
+                let mut leases = Vec::new();
+                for list in &lists {
+                    let lease = super::open(DIRECT, list).expect("open");
+                    // SAFETY: a list of ours, open.
+                    unsafe { list.Close() }.expect("close");
+                    lease.closed();
+                    leases.push(lease);
+                }
+                // (A present of another test's may cut a group short.)
+                let mut groups: Vec<Vec<super::Lease>> = Vec::new();
+                for lease in leases {
+                    match groups.last_mut() {
+                        Some(group) if Arc::ptr_eq(&group[0].pooled, &lease.pooled) => group.push(lease),
+                        _ => groups.push(vec![lease]),
+                    }
+                }
+                assert!(groups.len() >= 3, "{}", groups.len());
+                for i in 0..groups.len() {
+                    assert!((0..i).all(|j| !Arc::ptr_eq(&groups[i][0].pooled, &groups[j][0].pooled)), "an allocator given out twice");
+                    assert!(groups[i].len() <= most as usize);
+                }
+                let middle = groups.remove(1);
+                let full = middle.len() == most as usize;
+                let pooled = middle[0].pooled.clone();
+                let resets = lock(&pooled).resets;
+                std::thread::spawn(move || drop(middle)).join().expect("given back");
+                let state = lock(&pooled);
+                assert_eq!((state.leases, state.recording), (0, false));
+                if full {
+                    assert_eq!((state.resets, state.lists_since_reset), (resets + 1, 0), "reset with the last of its own lists");
+                }
+                drop(state);
+                assert!(groups.iter().all(|group| lock(&group[0].pooled).lists_since_reset as usize == group.len()));
+                if full {
+                    // This thread's next allocator is the one given back.
+                    let again: Vec<super::Lease> = lists[most as usize..2 * most as usize]
+                        .iter()
+                        .map(|list| {
+                            let lease = super::open(DIRECT, list).expect("open");
+                            // SAFETY: as above.
+                            unsafe { list.Close() }.expect("close");
+                            lease.closed();
+                            lease
+                        })
+                        .collect();
+                    assert!(again.iter().any(|lease| Arc::ptr_eq(&lease.pooled, &pooled)), "not used again");
+                }
+            })
+            .expect("a thread")
+            .join()
+            .expect("its checks");
+    }
+
+    #[test]
+    fn lists_whose_memory_the_driver_holds_are_counted_until_their_allocator_is_reset() {
+        let Some(host) = crate::host::host() else { return };
+        let list = super::closed_list(COPY, &host.device).expect("a list");
+        let [opened, ..] = super::take_held();
+        let lease = super::open(COPY, &list).expect("open");
+        let [now, most, alive] = super::take_held();
+        assert!(now > opened && most >= 1 && alive >= 1);
+        // SAFETY: a list of ours, open.
+        unsafe { list.Close() }.expect("close");
+        drop(lease);
+    }
 
     #[test]
     fn recycle_threshold_never_drops_before_the_reset_limit_and_spreads_a_cohort() {

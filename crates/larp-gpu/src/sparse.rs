@@ -45,6 +45,14 @@
 //! later, behind the mapping in the graphics queue's order or by the compute queue's wait for
 //! the sends.
 //!
+//! Local addition: where new mappings go to the copy queue (`Host::maps_send`), so does the
+//! mapping to NULL of an idle chunk. Its wait over, the chunk keeps its memory until every
+//! submission started by then has finished ([`Registry::leaving`]): the work its unmapping
+//! stood behind on the graphics queue. Then only the copies into it are left to stand behind,
+//! sent on that queue before it, and a mapping of the chunk anew comes after it there; the
+//! graphics queue goes behind it, so its piece goes back as said above. One used again
+//! meanwhile stays. The chunks of a buffer that ended are taken out on the graphics queue.
+//!
 //! The pieces' buffers ([`Class::Geometry`]) are written from the copy queue (a piece's bytes
 //! going up, `Host::pieces_send`), which nothing above orders against the graphics queue. So
 //! every send that maps a chunk of theirs is followed by a signal of a fence of its own on the
@@ -80,6 +88,11 @@ const TILE: u64 = D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES as u64;
 const NORMAL_IDLE_US: u64 = 2_000_000;
 /// Shortened idle grace (`0.5 s`) when over VRAM budget or at pressure >= 3 (`7132b81`).
 const PRESSURE_IDLE_US: u64 = 500_000;
+/// The chunks unmapped with the oldest one: those whose own wait ends within this, in microseconds.
+/// An `UpdateTileMappings` leaves the graphics queue idle for about 0.1 ms whatever its size
+/// (measured on a 6 GB card), and structures fall idle a few a frame: without it nearly every
+/// submission carried one.
+const UNMAP_SLACK_US: u64 = 250_000;
 
 fn idle_timeout_for(pressure: u32, over_budget: impl FnOnce() -> bool) -> u64 {
     if pressure >= 3 || over_budget() {
@@ -101,7 +114,7 @@ fn idle_cutoff(now: u64, oldest: u64, timeout: impl FnOnce() -> u64) -> Option<u
         return None;
     }
     let wait = timeout();
-    (now.saturating_sub(oldest) >= wait).then(|| now.saturating_sub(wait))
+    (now.saturating_sub(oldest) >= wait).then(|| now.saturating_sub(wait - UNMAP_SLACK_US.min(wait)))
 }
 
 /// What a buffer is for, for the counts.
@@ -199,13 +212,28 @@ struct Registry {
     to_map: BTreeSet<(u64, u32)>,
     idle: VecDeque<(u64, u64, u32)>,
     dead: Vec<u64>,
+    /// With new mappings on the copy queue (`Host::maps_send`): the chunks whose mapping to NULL
+    /// may still wait on the graphics queue, with the fence value behind it
+    /// (`Host::tiles_signalled`). One mapped again goes behind that value.
+    gone: BTreeMap<(u64, u32), u64>,
+    /// Local addition: the chunks to be taken out on the copy queue, their wait over: the last
+    /// submission started by then, once finished the one they go behind, then as in `idle`.
+    leaving: VecDeque<(u64, u64, u64, u32)>,
 }
 
 // SAFETY: D3D12 objects are free-threaded.
 unsafe impl Send for Registry {}
 
 static SPARSE: Mutex<Registry> =
-    Mutex::new(Registry { buffers: BTreeMap::new(), next: 0, to_map: BTreeSet::new(), idle: VecDeque::new(), dead: Vec::new() });
+    Mutex::new(Registry {
+        buffers: BTreeMap::new(),
+        next: 0,
+        to_map: BTreeSet::new(),
+        idle: VecDeque::new(),
+        dead: Vec::new(),
+        gone: BTreeMap::new(),
+        leaving: VecDeque::new(),
+    });
 
 pub(crate) fn rt_reset_memory() -> [[u64; 4]; 2] {
     let registry = registry();
@@ -231,6 +259,8 @@ fn registry() -> std::sync::MutexGuard<'static, Registry> {
 static URGENT: AtomicBool = AtomicBool::new(false);
 /// Timestamp (`now_us`) of the oldest idle mapped chunk, or `u64::MAX` when none.
 static NEXT_IDLE_US: AtomicU64 = AtomicU64::new(u64::MAX);
+/// The submission the first of [`Registry::leaving`] goes behind, or `u64::MAX` when none.
+static NEXT_LEAVING: AtomicU64 = AtomicU64::new(u64::MAX);
 
 /// The device's tiled resources tier, asked once (-1: not yet).
 static TIER: AtomicI32 = AtomicI32::new(-1);
@@ -246,6 +276,13 @@ static WHOLE: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
 static REFUSED: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
 static MAPS: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
 static UNMAPS: [AtomicU64; CLASSES] = [const { AtomicU64::new(0) }; CLASSES];
+/// Local addition: both since the start, and the unmapped ones that went on the copy queue, for
+/// [`crate::minute`].
+static SO_FAR: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+pub(crate) fn mapped_so_far() -> [u64; 3] {
+    SO_FAR.each_ref().map(|n| n.load(Ordering::Relaxed))
+}
 
 /// Unlike counts(), a snapshot must not consume any frame counters.
 pub(crate) fn geometry_mapped_chunks() -> u64 {
@@ -436,6 +473,28 @@ impl Sparse {
         Some(Arc::new(Sparse { id, resource, width, chunk, class }))
     }
 
+    /// Its chunks with memory.
+    #[cfg(test)]
+    pub(crate) fn chunks_for_test(&self) -> usize {
+        registry().buffers.get(&self.id).map_or(0, |e| e.chunks.len())
+    }
+
+    /// Its chunks that wait to be taken out on the copy queue, which now go behind submission
+    /// `behind`, whatever other tests start and finish meanwhile.
+    #[cfg(test)]
+    pub(crate) fn leaving_for_test(&self, behind: u64) -> usize {
+        let mut r = registry();
+        let mut n = 0;
+        for l in r.leaving.iter_mut().filter(|l| l.2 == self.id) {
+            l.0 = behind;
+            n += 1;
+        }
+        // (In the order they go.)
+        r.leaving.make_contiguous().sort_by_key(|l| l.0);
+        NEXT_LEAVING.store(r.leaving.front().map_or(u64::MAX, |l| l.0), Ordering::Release);
+        n
+    }
+
     /// The buffer (its width the size asked for, on its chunk).
     pub(crate) fn resource(&self) -> &ID3D12Resource {
         &self.resource
@@ -568,28 +627,53 @@ struct Op {
 }
 
 /// The buffers' queue operations, ahead of the lists of the submission being prepared
-/// (`Host::submit`, under the submission lock): every taken chunk mapped; every chunk idle for
-/// [`NORMAL_IDLE_US`], and every mapped chunk of a buffer that ended, mapped to NULL, its piece going
-/// back once this submission has finished (and an ended buffer with it).
+/// (`Host::submit`, under the submission lock): every taken chunk mapped; once a chunk has been idle
+/// for [`NORMAL_IDLE_US`], it and those within [`UNMAP_SLACK_US`] of that, and every mapped chunk of
+/// a buffer that ended, mapped to NULL, their pieces going back once this submission has finished
+/// (and an ended buffer with them).
 pub(crate) fn send(host: &crate::host::Host) {
+    send_now(host, true);
+}
+
+/// As [`send`], ahead of copies into what is mapped here. With new mappings on the copy queue
+/// (`Host::maps_send`) what is to be unmapped is left to the [`send`] at the end of the same
+/// submission's sends: later copies go behind an unmapping, which stands behind all the
+/// graphics work sent before, and the submission's lists behind the copies.
+pub(crate) fn send_taken(host: &crate::host::Host) {
+    send_now(host, !host.maps_beside());
+}
+
+fn send_now(host: &crate::host::Host, unmap: bool) {
     let urgent = URGENT.load(Ordering::Acquire);
-    let oldest = NEXT_IDLE_US.load(Ordering::Acquire);
-    if !urgent && oldest == u64::MAX {
+    let oldest = if unmap { NEXT_IDLE_US.load(Ordering::Acquire) } else { u64::MAX };
+    let finished = if unmap { crate::host::finished() } else { 0 };
+    let leaves = unmap && NEXT_LEAVING.load(Ordering::Acquire) <= finished;
+    if !urgent && !leaves && oldest == u64::MAX {
         return;
     }
     let now = crate::host::now_us();
     let cutoff = idle_cutoff(now, oldest, idle_timeout_us);
-    if !urgent && cutoff.is_none() {
+    if !urgent && !leaves && cutoff.is_none() {
         return;
     }
-    let (mut maps, mut unmaps) = (Vec::new(), Vec::new());
+    let beside = host.maps_beside();
+    // An `UpdateTileMappings` stops the graphics queue for 0.1 ms and more, once for every buffer
+    // among the chunks that fell idle; on the copy queue it leaves that queue its work.
+    let unmaps_wait = beside && crate::perf_flags::unmaps_on_copy_queue();
+    let (mut maps, mut unmaps, mut unmaps_beside) = (Vec::new(), Vec::new(), Vec::new());
+    // The chunks unmapped of buffers that go on, and what the new mappings go behind.
+    let (mut taken_out, mut behind) = (Vec::new(), 0);
     // Whether a chunk of the pieces' buffers is among these updates.
     let (mut geometry_mapped, mut geometry_unmapped) = (false, false);
     let mut back: Vec<crate::heaps::Tiles> = Vec::new();
     let mut ended: Vec<ID3D12Resource> = Vec::new();
     {
         let mut r = registry();
-        let Registry { buffers, to_map, idle, dead, .. } = &mut *r;
+        let Registry { buffers, to_map, idle, dead, gone, leaving, .. } = &mut *r;
+        if !gone.is_empty() {
+            let reached = host.tiles_reached();
+            gone.retain(|_, mark| *mark > reached);
+        }
         for (id, c) in std::mem::take(to_map) {
             let Some(e) = buffers.get_mut(&id) else { continue };
             let Some(k) = e.chunks.get_mut(&c) else { continue };
@@ -597,6 +681,7 @@ pub(crate) fn send(host: &crate::host::Host) {
                 continue;
             }
             k.mapped = true;
+            behind = behind.max(gone.remove(&(id, c)).unwrap_or(0));
             geometry_mapped |= e.class == Class::Geometry;
             let tiles = (e.chunk / TILE) as u32;
             maps.push(Op {
@@ -607,27 +692,34 @@ pub(crate) fn send(host: &crate::host::Host) {
             });
             MAPPED[e.class as usize].fetch_add(1, Ordering::Relaxed);
             MAPS[e.class as usize].fetch_add(1, Ordering::Relaxed);
+            SO_FAR[0].fetch_add(1, Ordering::Relaxed);
+        }
+        while let Some(&(behind, at, id, c)) = leaving.front() {
+            if !unmap || behind > finished {
+                break;
+            }
+            leaving.pop_front();
+            let Some((_, op, tiles)) = take_out(buffers, at, id, c) else { continue };
+            unmaps_beside.push(op);
+            back.push(tiles);
+            SO_FAR[2].fetch_add(1, Ordering::Relaxed);
         }
         while let Some(&(at, id, c)) = idle.front() {
             if cutoff.is_none_or(|last| at > last) {
                 break;
             }
             idle.pop_front();
-            let Some(e) = buffers.get_mut(&id).filter(|e| !e.dead) else { continue };
-            if !e.chunks.get(&c).is_some_and(|k| k.mapped && k.users == 0 && k.idle_at == Some(at)) {
+            if unmaps_wait {
+                leaving.push_back((crate::host::started(), at, id, c));
                 continue;
             }
-            let Some(k) = e.chunks.remove(&c) else { continue };
-            geometry_unmapped |= e.class == Class::Geometry;
-            let tiles = (e.chunk / TILE) as u32;
-            unmaps.push(Op { resource: e.resource.clone(), tile: c * tiles, tiles, heap: None });
-            back.push(k.tiles);
-            let class = e.class as usize;
-            MAPPED[class].fetch_sub(1, Ordering::Relaxed);
-            UNMAPS[class].fetch_add(1, Ordering::Relaxed);
-            HELD[class].fetch_sub(e.chunk, Ordering::Relaxed);
+            let Some((class, op, tiles)) = take_out(buffers, at, id, c) else { continue };
+            geometry_unmapped |= class == Class::Geometry;
+            unmaps.push(op);
+            taken_out.push((id, c));
+            back.push(tiles);
         }
-        for id in std::mem::take(dead) {
+        for id in if unmap { std::mem::take(dead) } else { Vec::new() } {
             let Some(e) = buffers.remove(&id) else { continue };
             geometry_unmapped |= e.class == Class::Geometry && !e.chunks.is_empty();
             let (tiles, class) = ((e.chunk / TILE) as u32, e.class as usize);
@@ -636,6 +728,7 @@ pub(crate) fn send(host: &crate::host::Host) {
                 back.push(k.tiles);
                 MAPPED[class].fetch_sub(1, Ordering::Relaxed);
                 UNMAPS[class].fetch_add(1, Ordering::Relaxed);
+                SO_FAR[1].fetch_add(1, Ordering::Relaxed);
                 HELD[class].fetch_sub(e.chunk, Ordering::Relaxed);
             }
             RESERVED[class].fetch_sub(e.width, Ordering::Relaxed);
@@ -644,23 +737,64 @@ pub(crate) fn send(host: &crate::host::Host) {
         }
         URGENT.store(!to_map.is_empty() || !dead.is_empty(), Ordering::Release);
         NEXT_IDLE_US.store(idle.front().map_or(u64::MAX, |&(at, _, _)| at), Ordering::Release);
+        NEXT_LEAVING.store(leaving.front().map_or(u64::MAX, |&(behind, ..)| behind), Ordering::Release);
     }
-    if geometry_mapped || geometry_unmapped {
-        host.geometry_tiles_behind_copies();
+    if !unmaps_beside.is_empty() {
+        // Behind the copies into them and ahead of any new mapping of them, by that queue's
+        // order; this submission goes behind them, and their pieces back once it has finished.
+        host.maps_send(0, |queue| update(queue, &mut unmaps_beside));
     }
-    if !unmaps.is_empty() {
-        host.tiles_send(true, |queue| update(queue, &mut unmaps));
-    }
-    if !maps.is_empty() {
-        host.tiles_send(false, |queue| update(queue, &mut maps));
-    }
-    if geometry_mapped || geometry_unmapped {
-        host.geometry_tiles_sent();
+    if beside {
+        if geometry_unmapped {
+            host.geometry_tiles_behind_copies();
+        }
+        if !unmaps.is_empty() {
+            host.tiles_send(true, |queue| update(queue, &mut unmaps));
+            let mark = host.tiles_signalled();
+            if geometry_unmapped {
+                host.copies_behind(mark);
+            }
+            // (Nothing maps one of them again before this: that takes the submission lock.)
+            registry().gone.extend(taken_out.into_iter().map(|chunk| (chunk, mark)));
+        }
+        if !maps.is_empty() {
+            host.maps_send(behind, |queue| update(queue, &mut maps));
+        }
+    } else {
+        if geometry_mapped || geometry_unmapped {
+            host.geometry_tiles_behind_copies();
+        }
+        if !unmaps.is_empty() {
+            host.tiles_send(true, |queue| update(queue, &mut unmaps));
+        }
+        if !maps.is_empty() {
+            host.tiles_send(false, |queue| update(queue, &mut maps));
+        }
+        if geometry_mapped || geometry_unmapped {
+            host.geometry_tiles_sent();
+        }
     }
     // The buffers before their pieces: no buffer left maps a piece given back.
     if !back.is_empty() || !ended.is_empty() {
         crate::host::retire((ended, back));
     }
+}
+
+/// Chunk `c` of buffer `id` without its memory, if it is mapped still and has had no user since
+/// `at`: its mapping to NULL and its piece.
+fn take_out(buffers: &mut BTreeMap<u64, Entry>, at: u64, id: u64, c: u32) -> Option<(Class, Op, crate::heaps::Tiles)> {
+    let e = buffers.get_mut(&id).filter(|e| !e.dead)?;
+    if !e.chunks.get(&c).is_some_and(|k| k.mapped && k.users == 0 && k.idle_at == Some(at)) {
+        return None;
+    }
+    let k = e.chunks.remove(&c)?;
+    let class = e.class as usize;
+    MAPPED[class].fetch_sub(1, Ordering::Relaxed);
+    UNMAPS[class].fetch_add(1, Ordering::Relaxed);
+    SO_FAR[1].fetch_add(1, Ordering::Relaxed);
+    HELD[class].fetch_sub(e.chunk, Ordering::Relaxed);
+    let tiles = (e.chunk / TILE) as u32;
+    Some((e.class, Op { resource: e.resource.clone(), tile: c * tiles, tiles, heap: None }, k.tiles))
 }
 
 /// A coalesced tile run within one `(resource, heap)` `UpdateTileMappings` batch.
@@ -913,8 +1047,34 @@ fn pending_idle_wake_tracks_pressure_boundaries_without_requeueing() {
     assert_eq!(idle_cutoff(at + NORMAL_IDLE_US, u64::MAX, || unreachable!()), None);
     let cutoff = |age, over| idle_cutoff(at + age, at, || idle_timeout_for(2, || over));
     assert_eq!(cutoff(500_000, false), None);
-    assert_eq!(cutoff(500_000, true), Some(at));
+    // What the oldest's wait ends takes what is within the slack of its own with it.
+    assert_eq!(cutoff(500_000, true), Some(at + UNMAP_SLACK_US));
     assert_eq!(cutoff(1_999_999, false), None);
-    assert_eq!(cutoff(2_000_000, false), Some(at));
-    assert_eq!(cutoff(2_000_000, true), Some(at + 1_500_000));
+    assert_eq!(cutoff(2_000_000, false), Some(at + UNMAP_SLACK_US));
+    assert_eq!(cutoff(2_000_000, true), Some(at + 1_500_000 + UNMAP_SLACK_US));
+}
+
+/// Chunks that fall idle one a frame leave in a few sends a second, none before its wait less the
+/// slack and none after its wait and a frame.
+#[test]
+fn chunks_falling_idle_a_frame_apart_are_unmapped_together() {
+    const FRAME_US: u64 = 33_000;
+    for wait in [PRESSURE_IDLE_US, NORMAL_IDLE_US] {
+        let mut idle: VecDeque<u64> = VecDeque::new();
+        let (mut sends, mut unmapped) = (0u64, 0u64);
+        for frame in 0..1_000u64 {
+            let now = 1 + frame * FRAME_US;
+            idle.push_back(now);
+            let oldest = idle.front().copied().unwrap_or(u64::MAX);
+            let Some(last) = idle_cutoff(now, oldest, || wait) else { continue };
+            sends += 1;
+            while let Some(&at) = idle.front().filter(|&&at| at <= last) {
+                assert!(now - at >= wait - UNMAP_SLACK_US && now - at < wait + FRAME_US, "{wait}: {}", now - at);
+                idle.pop_front();
+                unmapped += 1;
+            }
+        }
+        assert!(unmapped > 900, "{unmapped}");
+        assert!(sends * 7 <= unmapped, "{sends} sends for {unmapped} chunks");
+    }
 }

@@ -6,6 +6,8 @@ use std::{
     path::{Path, PathBuf},
 };
 pub mod store;
+/// The French text the launcher shows.
+pub const FRENCH: &str = include_str!("../../../locales/fr.tsv");
 pub fn nonce() -> String {
     format!(
         "{}-{}",

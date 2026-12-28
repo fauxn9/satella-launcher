@@ -44,6 +44,8 @@ pub mod runtime;
 pub mod scriptevents;
 pub mod mapmouse;
 pub mod native_pause;
+pub mod playercar;
+pub mod population;
 pub mod hal_bridge;
 pub mod settings;
 pub mod spin_floor;

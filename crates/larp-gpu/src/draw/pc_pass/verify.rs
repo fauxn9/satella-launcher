@@ -507,8 +507,7 @@ impl Check<'_> {
 
     fn native_copied(&self, address: u64, bytes: u32, room: u32, emitted: u32) -> Option<Bound> {
         let Shown { raw_bias, .. } = self.shown.get();
-        let gpu = self.pass.pc.material_va(0) + u64::from(raw_bias);
-        let (window, _) = self.pass.pc.records_place(gpu).filter(|(window, _)| window.handle.index() == emitted)?;
+        let (window, gpu) = self.pass.pc.records_shown(emitted, raw_bias)?;
         self.native_page((address, bytes), room, gpu).then(|| Bound::pooled(window.handle, raw_bias, bytes, 1))
     }
 

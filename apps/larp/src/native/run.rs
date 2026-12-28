@@ -494,6 +494,7 @@ pub fn run(
         image.info().size_of_image as usize,
         larp_gpu::bench_score_window_source(),
     );
+    larp_loader::start_stall_watch(image.base(), image.info().size_of_image as usize, larp_gpu::stall_line);
     larp_gpu::title_address::set_title(image.base(), image.info().size_of_image as usize);
     larp_gpu::slot_census::set_title(image.base(), image.info().size_of_image as usize);
     larp_gpu::uma_harvest::start();
@@ -527,6 +528,11 @@ pub fn run(
     crate::phone_exposure::install(&rva_hash_hex, image.base());
     crate::frustum::install(&rva_hash_hex, image.base());
     crate::loading_guard::install(image.base());
+    // Local additions, after the pager and the band choice that `initialize` binds.
+    crate::additions::pool_check_in_loadings(&rva_hash_hex, image.base());
+    crate::additions::floating_pool();
+    crate::additions::player_vehicle_textures(&rva_hash_hex, image.base());
+    crate::additions::population(&rva_hash_hex, image.base());
     observe_frames(trace_jobs);
     larp_hle::modules::lifecycle::log_at_exit(larp_hle::hal_bridge::log_exit_summary);
     larp_hle::modules::lifecycle::log_at_exit(crate::subrender::log_a2_first_exit_summary);

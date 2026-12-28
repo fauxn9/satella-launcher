@@ -3,6 +3,8 @@ pub const V06: &str = "v0.6";
 pub const V07: &str = "v0.7";
 pub const V08: &str = "v0.8";
 pub const V09: &str = "v0.9";
+/// Satella 1.x builds on the v0.9 runtime.
+const SATELLA_MAJOR: u64 = 1;
 pub const V06_V3: &str = "516ab4598a7ffec2cd3be7a88606a6dc07d7fd79845cc230afef5a9852207405";
 pub const V06_ZEN: &str = "5d0e3b2dc0fe6e9b36a988041c08bc15e5d77393da1495e5be8fdcb29d0a4764";
 
@@ -45,9 +47,8 @@ pub enum EngineCompat {
 impl EngineCompat {
     pub fn native_series(&self) -> Option<(u64, u64)> {
         match self {
-            EngineCompat::V09(v) | EngineCompat::V08(v) | EngineCompat::V07(v) => {
-                Some((v.major, v.minor))
-            }
+            EngineCompat::V09(_) => Some((0, 9)),
+            EngineCompat::V08(v) | EngineCompat::V07(v) => Some((v.major, v.minor)),
             EngineCompat::V06Legacy(_) | EngineCompat::Unsupported(_) => None,
         }
     }
@@ -59,6 +60,7 @@ impl EngineCompat {
 
 pub fn check_engine_version(tag: &str) -> EngineCompat {
     match parse_engine_version(tag) {
+        Some(v) if v.major == SATELLA_MAJOR => EngineCompat::V09(v),
         Some(v) if v.major == 0 && v.minor == 9 => EngineCompat::V09(v),
         Some(v) if v.major == 0 && v.minor == 8 => EngineCompat::V08(v),
         Some(v) if v.major == 0 && v.minor == 7 => EngineCompat::V07(v),
@@ -320,7 +322,15 @@ mod tests {
 
     #[test]
     fn v09_and_v08_runtimes_are_native_while_v07_and_v06_stay_supported() {
-        for tag in ["v0.9.0", "0.9.0", "0.9.0-moonshot", "v0.9.1-rc1", "v0.9"] {
+        for tag in [
+            "v0.9.0",
+            "0.9.0",
+            "0.9.0-moonshot",
+            "v0.9.1-rc1",
+            "v0.9",
+            "1.0.0",
+            "v1.9.2",
+        ] {
             let compat = check_engine_version(tag);
             assert!(matches!(compat, EngineCompat::V09(_)), "{tag}");
             assert_eq!(compat.native_series(), Some((0, 9)), "{tag}");
@@ -388,7 +398,7 @@ mod tests {
             );
             assert_eq!(identify(tag, "larp.exe", "anyhash"), None, "{tag}");
         }
-        for tag in ["v0.5.0", "v0.10.0", "1.0.0", "v1.9.0", "v0.90.0", "garbage"] {
+        for tag in ["v0.5.0", "v0.10.0", "2.0.0", "v2.9.0", "v0.90.0", "garbage"] {
             let compat = check_engine_version(tag);
             assert!(matches!(compat, EngineCompat::Unsupported(_)), "{tag}");
             assert!(!compat.is_native(), "{tag}");

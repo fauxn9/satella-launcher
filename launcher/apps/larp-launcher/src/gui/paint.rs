@@ -1,13 +1,11 @@
 use super::{
+    backdrop::Placement,
     design::*,
     feedback::{ContentView, content_view},
     *,
 };
-use image::{
-    DynamicImage,
-    imageops::{self, FilterType},
-};
 use larp_launcher::preflight::{HealthCheck, HealthSeverity};
+use larp_ui::locale::tr;
 
 pub(super) fn preset_summary(preset: &larp_settings_core::presets::Preset) -> String {
     let value = |id| {
@@ -73,7 +71,7 @@ fn fitting_prefix(p: &mut Painter, s: &str, w: f32, token: TypeToken) -> usize {
     let (mut lo, mut hi) = (0usize, boundaries.len() - 1);
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        if p.measure(&s[..boundaries[mid]], token, false) <= w {
+        if p.measure_raw(&s[..boundaries[mid]], token, false) <= w {
             lo = mid;
         } else {
             hi = mid - 1;
@@ -82,12 +80,15 @@ fn fitting_prefix(p: &mut Painter, s: &str, w: f32, token: TypeToken) -> usize {
     boundaries[lo]
 }
 fn ellipsize(p: &mut Painter, s: &str, w: f32, token: TypeToken) -> String {
-    let budget = (w - p.measure("…", token, false)).max(0.);
+    let budget = (w - p.measure_raw("…", token, false)).max(0.);
     let end = fitting_prefix(p, s, budget, token);
     format!("{}…", &s[..end])
 }
 pub(super) fn fit(p: &mut Painter, s: &str, w: f32, token: TypeToken) -> String {
-    if p.measure(s, token, false) <= w {
+    fit_raw(p, &tr(s), w, token)
+}
+fn fit_raw(p: &mut Painter, s: &str, w: f32, token: TypeToken) -> String {
+    if p.measure_raw(s, token, false) <= w {
         return s.to_owned();
     }
     ellipsize(p, s, w, token)
@@ -100,6 +101,7 @@ pub(super) fn wrap_clamped(
     token: TypeToken,
     max_lines: usize,
 ) -> Vec<String> {
+    let s = tr(s);
     let mut lines: Vec<String> = Vec::new();
     let mut cur = String::new();
     for word in s.split_whitespace() {
@@ -108,7 +110,7 @@ pub(super) fn wrap_clamped(
         } else {
             format!("{cur} {word}")
         };
-        if p.measure(&candidate, token, false) <= max_w {
+        if p.measure_raw(&candidate, token, false) <= max_w {
             cur = candidate;
             continue;
         }
@@ -116,7 +118,7 @@ pub(super) fn wrap_clamped(
             lines.push(cur);
         }
         cur = word.to_owned();
-        while lines.len() <= max_lines && p.measure(&cur, token, false) > max_w {
+        while lines.len() <= max_lines && p.measure_raw(&cur, token, false) > max_w {
             let first = cur.chars().next().map_or(0, char::len_utf8);
             let rest = cur.split_off(fitting_prefix(p, &cur, max_w, token).max(first));
             lines.push(std::mem::replace(&mut cur, rest));
@@ -139,6 +141,46 @@ pub(super) fn wrap_clamped(
 pub(super) fn boxy(p: &mut Painter, r: Rect, c: Rgba) {
     p.rect(r, c, RADIUS_LG);
     p.border(r, LINE, 1., RADIUS_LG, None);
+}
+/// Blurred backdrop under `tint`, cooled by a blue wash.
+pub(super) fn frosted(p: &mut Painter, r: Rect, tint: Rgba, radius: f32, wash: f32) {
+    p.glass(r, tint, [radius; 4], 0.);
+    p.rect(r, WASH.alpha(wash), radius);
+}
+/// A panel the blurred backdrop shines through.
+pub(super) fn glassy(p: &mut Painter, r: Rect) {
+    frosted(p, r, GLASS, RADIUS_LG, 0.42);
+    p.border(r, CYAN.alpha(0.2), 1., RADIUS_LG, None);
+}
+/// The launcher's mark: a spider lily, the flower of the backdrop.
+pub(super) fn lily(p: &mut Painter, x: f32, y: f32, radius: f32) {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    const PETALS: usize = 7;
+    const STEPS: usize = 7;
+    for petal in 0..PETALS {
+        let angle = TAU * petal as f32 / PETALS as f32 - FRAC_PI_2;
+        let at = |reach: f32, turn: f32| {
+            let (sin, cos) = (angle + turn).sin_cos();
+            [x + cos * reach * radius, y + sin * reach * radius]
+        };
+        let half = TAU / PETALS as f32 * 0.5;
+        let tip = at(1., half);
+        p.segment(at(0.1, half), tip, radius * 0.06, LILAC.alpha(0.85));
+        let dot = radius * 0.17;
+        p.rect(Rect::new(tip[0] - dot * 0.5, tip[1] - dot * 0.5, dot, dot), WHITE, ROUND);
+        // Out from the heart, then curled back on itself.
+        let (heart, bend, end) = (at(0.06, 0.), at(1.18, -0.1), at(0.6, 0.62));
+        let mut last = heart;
+        for step in 1..=STEPS {
+            let t = step as f32 / STEPS as f32;
+            let next = std::array::from_fn(|i| {
+                (1. - t) * (1. - t) * heart[i] + 2. * t * (1. - t) * bend[i] + t * t * end[i]
+            });
+            let width = radius * (0.24 - 0.13 * t);
+            p.segment(last, next, width, if t < 0.6 { GLOW } else { CYAN });
+            last = next;
+        }
+    }
 }
 pub(super) fn tag(p: &mut Painter, r: Rect, text: &str, color: Rgba) {
     p.rect(r, color.alpha(TAG_FILL), RADIUS_MD);
@@ -169,26 +211,6 @@ fn health_detail(p: &mut Painter, panel: Rect, row_top: f32, check: &HealthCheck
         WHITE,
     );
 }
-fn load_artwork(
-    root: &Path,
-    game: Option<&Path>,
-    state_art: &Path,
-    stem: &str,
-) -> Option<DynamicImage> {
-    let dirs = core::art::search_dirs(root, game.and_then(|g| g.parent()), Some(state_art));
-    core::art::load_custom_image(&dirs, stem)
-}
-fn shade(img: &mut image::RgbaImage, s: f32, x: f32, y: f32, left: f32, floor: f32) {
-    for (u, v, p) in img.enumerate_pixels_mut() {
-        let a = ((u as f32 / s - x - left) / 530.).clamp(0., 1.);
-        let b = ((v as f32 / s - y - 310.) / 237.).clamp(0., 1.);
-        let f = (floor + (1. - floor) * a) * (1. - b * b * (3. - 2. * b));
-        for (c, k) in p.0[..3].iter_mut().zip([16., 14., 32.]) {
-            *c = (k + (*c as f32 - k) * f) as u8
-        }
-        p.0[3] = 255;
-    }
-}
 pub(crate) fn tab_rects(p: &mut Painter, x: f32, y: f32) -> [Rect; TABS.len()] {
     let text = TABS.map(|title| p.measure(title, font::LABEL, false).ceil());
     let count = TABS.len() as f32;
@@ -203,78 +225,17 @@ pub(crate) fn tab_rects(p: &mut Painter, x: f32, y: f32) -> [Rect; TABS.len()] {
         r
     })
 }
-pub(super) fn readable_mib(mib: usize) -> String {
-    format!("{:.0} GB", mib as f64 / 1024.)
-}
 impl AppState {
     fn background(&mut self, w: u32, h: u32, s: f32, x: f32, y: f32) {
-        let home = self.page == Page::Home;
-        let cheap = self.live_resize;
-        if (self.backdrop.width, self.backdrop.height) == (w, h) && (self.resampled || cheap) {
-            if self.home_bg != home
-                && let Some(other) = &mut self.alternate
-            {
-                std::mem::swap(&mut self.backdrop, other);
-                self.home_bg = home;
-            }
-            return;
+        let place = Placement {
+            size: [w, h],
+            scale: s,
+            offset: [x, y],
+        };
+        if self.live_backdrop.stale(place) {
+            self.live_backdrop.draw(place, &mut self.backdrop);
+            self.bg_revision += 1;
         }
-        self.resampled = !cheap;
-        let filter = if cheap {
-            FilterType::Nearest
-        } else {
-            FilterType::Triangle
-        };
-        self.alternate = None;
-        self.home_bg = home;
-        let root = self.root.clone();
-        let game = self.game.clone();
-        let art_dir = self.art.clone();
-        let (logo, hero) = self.sources.get_or_insert_with(|| {
-            (
-                load_artwork(&root, game.as_deref(), &art_dir, "logo"),
-                load_artwork(&root, game.as_deref(), &art_dir, "launcher_hero"),
-            )
-        });
-        let (logo, hero) = (logo.as_ref(), hero.as_ref());
-        self.custom_art = hero.is_some();
-        self.logo_art = logo.is_some();
-        let mut img = if let Some(hero) = hero {
-            let mut out = image::RgbaImage::from_pixel(w, h, image::Rgba([16, 14, 32, 255]));
-            let height = (w as f32 * 9. / 16.).round() as u32;
-            let resized = hero.resize_exact(w, height.max(1), filter);
-            imageops::overlay(&mut out, &resized, 0, 0);
-            out
-        } else {
-            let dusk = larp_ui::backdrop::dusk(w, h);
-            image::RgbaImage::from_raw(w, h, dusk.rgba).unwrap()
-        };
-        let mut plain = img.clone();
-        shade(&mut img, s, x, y, 70., 0.22);
-        if let Some(logo) = logo {
-            shade(&mut plain, s, x, y, 440., 0.09);
-            let mark = logo.resize_exact((356. * s) as u32, (200. * s) as u32, filter);
-            imageops::overlay(
-                &mut img,
-                &mark,
-                ((x + 40.) * s) as i64,
-                ((y + 104.) * s) as i64,
-            );
-            if !home {
-                std::mem::swap(&mut img, &mut plain)
-            }
-            self.alternate = Some(Image {
-                width: w,
-                height: h,
-                rgba: plain.into_raw(),
-            });
-        }
-        self.backdrop = Image {
-            width: w,
-            height: h,
-            rgba: img.into_raw(),
-        };
-        self.bg_revision += 1;
     }
     pub(super) fn reduced(&self) -> bool {
         self.cfg.ui.reduce_motion || self.os_reduce || self.smoke
@@ -376,6 +337,8 @@ impl AppState {
                 (Some(DISABLED_FILL), Some(DISABLED_LINE), DISABLED_TEXT)
             }
             Hero => {
+                let (light, reach) = if hot { (0.6, 20.) } else { (0.34, 14.) };
+                p.border(r, CYAN.alpha(0.5), 1., radius, Some((GLOW.alpha(light), reach)));
                 p.gradient(r, GRAD, 12., radius);
                 (None, None, DARK)
             }
@@ -394,6 +357,10 @@ impl AppState {
         };
         if let Some(fill) = fill {
             p.rect(r, fill, radius);
+        }
+        if matches!(style, Tab { current: true }) {
+            let mark = Rect::new(r.x + r.w * 0.5 - 13., r.bottom() - 4., 26., 3.);
+            p.gradient(mark, GRAD, 0., ROUND);
         }
         if pressed {
             p.rect(r, DARK.alpha(0.13), radius);
@@ -465,8 +432,13 @@ impl AppState {
             let on = selected == Some(i);
             let modified = selected.is_none() && modified_base == Some(i);
             let rec = recommended == i;
+            let lit = on && enabled;
+            if lit {
+                p.border(r, CYAN.alpha(0.5), 1., RADIUS_LG, Some((GLOW.alpha(0.3), 14.)));
+                p.gradient(r, GRAD, 20., RADIUS_LG);
+            }
             p.rect(
-                r,
+                if lit { r.inset(2., 2.) } else { r },
                 if !enabled {
                     DISABLED_FILL
                 } else if on {
@@ -474,11 +446,12 @@ impl AppState {
                 } else if modified {
                     INFO
                 } else {
-                    PANEL
+                    PANEL.with_alpha(226)
                 },
-                RADIUS_LG,
+                if lit { RADIUS_LG - 2. } else { RADIUS_LG },
             );
-            p.border(
+            if !lit {
+              p.border(
                 r,
                 if !enabled && !on {
                     DISABLED_LINE
@@ -496,12 +469,13 @@ impl AppState {
                 if on || modified { 2. } else { 1. },
                 RADIUS_LG,
                 None,
-            );
+              );
+            }
             let shown = |color| if enabled { color } else { DISABLED_TEXT };
             if modified {
                 label(p, "MODIFIED", r.x + 15., y + 26., font::CAPTION, shown(CYAN));
             } else if rec {
-                label(p, "RECOMMENDED", r.x + 15., y + 26., font::CAPTION, shown(AMBER));
+                label(p, "DEFAULT", r.x + 15., y + 26., font::CAPTION, shown(AMBER));
             }
             if on {
                 p.rect(Rect::new(r.right() - 28., y + 15., 11., 11.), shown(CYAN), ROUND);
@@ -538,15 +512,9 @@ impl AppState {
         p.s = s;
         p.begin_slot(SLOT_MIDDLE);
         if self.page != Page::Home {
-            p.rect(
-                Rect::new(0., 0., w as f32 / s, h as f32 / s),
-                BASE.with_alpha(if matches!(self.page, Page::Setup(_) | Page::NativeSetup) {
-                    155
-                } else {
-                    251
-                }),
-                0.,
-            );
+            // Past the window's edges, so that the glass shows no rim there.
+            let screen = Rect::new(-4., -4., w as f32 / s + 8., h as f32 / s + 8.);
+            frosted(&mut p, screen, VEIL, 0., 0.18);
         }
         let slide = self.spring(900, 19., 0., SPRING_PAGE);
         let notices = if self.smart_offer {
@@ -617,15 +585,20 @@ impl AppState {
         Ok(())
     }
     fn header(&mut self, p: &mut Painter, x: f32, y: f32) {
-        p.rect(
-            Rect::new(0., y, x * 2. + 1280., HEADER_H),
-            BASE.with_alpha(249),
+        let width = x * 2. + 1280.;
+        let above = if y > 1. { 0. } else { 4. };
+        let bar = Rect::new(-4., y - above, width + 8., HEADER_H + above);
+        frosted(p, bar, GLASS_HEADER, 0., 0.36);
+        p.gradient(
+            Rect::new(0., y + HEADER_H - 1., width, 1.),
+            [CYAN.alpha(0.5), GLOW.alpha(0.3), LILAC.alpha(0.5)],
+            0.,
             0.,
         );
-        let badge = Rect::new(x + 48., y + 25., 46., 30.);
-        p.gradient(badge, GRAD, 45., RADIUS_SM);
-        p.text_center("LMB", badge.x + badge.w * 0.5, y + 47., font::CAPTION, DARK);
-        label(p, "LAUNCHER", badge.right() + 11., y + 48., font::HEADING, WHITE);
+        lily(p, x + 64., y + 40., 16.);
+        label(p, "Satella", x + 89., y + 47., font::HEADING, WHITE);
+        let after = x + 96. + p.measure("Satella", font::HEADING, false);
+        label(p, "Launcher", after, y + 47., font::HEADING, CYAN);
         if matches!(self.page, Page::Launching | Page::Crash) {
             return;
         }
@@ -749,10 +722,13 @@ impl AppState {
         );
     }
     fn home(&mut self, p: &mut Painter, x: f32, y: f32) {
-        if !self.logo_art {
-            label(p, "Larp More Better", x + 48., y + 210., font::DISPLAY, WHITE);
-            label(p, "Launcher", x + 48., y + 274., font::DISPLAY, PINK);
-        }
+        label(p, "Satella", x + 45., y + 212., font::HERO, WHITE);
+        label(p, "Launcher", x + 48., y + 254., font::TITLE, CYAN);
+        let about = format!(
+            "Version {} · based on Larp More Better 0.9.1",
+            env!("CARGO_PKG_VERSION")
+        );
+        label(p, &about, x + 48., y + 288., font::CAPTION_REG, SUB);
         self.button(
             p,
             PLAY,
@@ -842,7 +818,7 @@ impl AppState {
         }
     }
     fn health_panel(&mut self, p: &mut Painter, r: Rect) -> Option<(f32, HealthCheck)> {
-        boxy(p, r, PANEL);
+        glassy(p, r);
         label(p, "System health", r.x + 20., r.y + 34., font::HEADING, WHITE);
         let Some(report) = &self.health else {
             let t = if self.smoke {
@@ -1012,7 +988,7 @@ impl AppState {
     }
     fn setup(&mut self, p: &mut Painter, x: f32, y: f32, n: u8) {
         let left = x + 96.;
-        label(p, "LARP MORE BETTER · SETUP", left, y + 113., font::BODY, PINK);
+        label(p, "SATELLA LAUNCHER · SETUP", left, y + 113., font::BODY, LILAC);
         for i in 0..3 {
             p.rect(
                 Rect::new(left + i as f32 * 83., y + 145., 73., 5.),
@@ -1213,20 +1189,23 @@ impl AppState {
         } else {
             "Search settings… (/)".into()
         };
-        let display_q = fit(p, &shown, input_rect.w - 24., font::LABEL);
-        label(
-            p,
+        // Typed words stay as typed.
+        let typed = has_query || self.search_focused;
+        let shown = if typed { shown.into() } else { tr(&shown) };
+        let display_q = fit_raw(p, &shown, input_rect.w - 24., font::LABEL);
+        p.text_raw(
             &display_q,
             input_rect.x + 12.,
             input_rect.y + 26.,
             font::LABEL,
             if locked {
                 DISABLED_TEXT
-            } else if has_query || self.search_focused {
+            } else if typed {
                 WHITE
             } else {
                 SUB
             },
+            false,
         );
         p.hit(SETTINGS_SEARCH, Part::Value, input_rect);
         self.mark(p, SETTINGS_SEARCH, input_rect);
@@ -2470,7 +2449,7 @@ impl AppState {
     }
     fn launching_view(&mut self, p: &mut Painter, x: f32, y: f32) {
         let r = Rect::new(x + 290., y + 210., 700., 340.);
-        boxy(p, r, PANEL.with_alpha(240));
+        glassy(p, r);
         label(p, "Starting the game", r.x + 40., r.y + 64., font::TITLE, WHITE);
         let (phase, fraction, message) = match &self.launch {
             Some(l) => (

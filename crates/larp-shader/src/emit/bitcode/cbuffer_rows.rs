@@ -1,5 +1,8 @@
-use super::{Bin, Const, Module, Op, V};
+#[cfg(test)]
+use super::Bin;
+use super::{Const, Module, Op, V};
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CbufferRow {
     pub(crate) space: Option<u32>,
@@ -22,19 +25,61 @@ impl Module {
         }
     }
 
-    fn binding_space_of(&self, handle: V) -> Option<u32> {
+    /// Space and register of the binding `handle` was made from; none for a
+    /// handle from the heap.
+    fn binding_of(&self, handle: V) -> Option<(u32, u32)> {
         let (name, args) = self.dx_call_of(handle)?;
         match name {
-            "dx.op.annotateHandle" => self.binding_space_of(*args.get(1)?),
+            "dx.op.annotateHandle" => self.binding_of(*args.get(1)?),
             "dx.op.createHandleFromBinding" => {
                 let V::Const(bind) = *args.get(1)? else { return None };
                 let Const::Aggregate(fields) = &self.consts[bind as usize].1 else { return None };
-                self.int_const_of(V::Const(*fields.get(2)?)).map(|space| space as u32)
+                let field = |k: usize| self.int_const_of(V::Const(*fields.get(k)?)).map(|x| x as u32);
+                Some((field(2)?, field(0)?))
             }
             _ => None,
         }
     }
 
+    #[cfg(test)]
+    fn binding_space_of(&self, handle: V) -> Option<u32> {
+        self.binding_of(handle).map(|(space, _)| space)
+    }
+
+    /// The constant-buffer loads of the module whose handle comes from a root
+    /// binding and whose row is a literal: instruction, space, register, row.
+    pub(crate) fn literal_root_rows(&self) -> Vec<(u32, u32, u32, u32)> {
+        self.blocks
+            .iter()
+            .flat_map(|b| b.body.iter().copied())
+            .filter_map(|i| {
+                let (name, args) = self.dx_call_of(V::Inst(i))?;
+                if !name.starts_with("dx.op.cbufferLoadLegacy.") {
+                    return None;
+                }
+                let row = self.int_const_of(*args.get(2)?)? as u32;
+                let (space, register) = self.binding_of(*args.get(1)?)?;
+                Some((i, space, register, row))
+            })
+            .collect()
+    }
+
+    /// Gives the constant-buffer load `load` the row `row`.
+    pub(crate) fn set_cbuffer_row(&mut self, load: u32, row: V) {
+        if let Op::Call(_, args) = &mut self.insts[load as usize].op {
+            args[2] = row;
+        }
+    }
+
+    /// Moves what was appended to `block` since it held `start` instructions
+    /// to its beginning.
+    pub(crate) fn lead_with(&mut self, block: usize, start: usize) {
+        let body = &mut self.blocks[block].body;
+        let made = body.split_off(start);
+        body.splice(0..0, made);
+    }
+
+    #[cfg(test)]
     pub(crate) fn cbuffer_rows(&self) -> Vec<CbufferRow> {
         let loads: Vec<(u32, V, V)> = self
             .blocks
@@ -78,6 +123,7 @@ impl Module {
     }
 }
 
+#[cfg(test)]
 mod tests {
     use super::super::{Attr, Bin, Term};
     use super::CbufferRow;

@@ -61,7 +61,7 @@ pub static BUILTIN_PRESETS: LazyLock<[Preset; 5]> = LazyLock::new(|| {
         builtin("ps5_pro", "series-x", "balanced", true, true, PS5_PRO_GAME),
         builtin("series_x", "series-x", "quality", false, true, &[]),
         builtin("series_s", "series-s", "balanced", false, false, &[]),
-        builtin("low_spec_8gb", "series-s", "quality", false, false, &[]),
+        builtin(LOW_SPEC, "series-s", "perf", false, true, LOW_SPEC_GAME),
         builtin(
             "high_end_pc",
             "series-x",
@@ -85,6 +85,7 @@ fn all_quality_keys() -> BTreeSet<(&'static str, &'static str)> {
     for raw in RAW_BLOCK_REGISTRY {
         keys.insert(("raw_block", raw.key));
     }
+    keys.extend(POPULATION.map(|key| ("graphics.game", key)));
     keys
 }
 
@@ -97,7 +98,7 @@ fn builtin(
     game: &[(&'static str, &str)],
 ) -> Preset {
     let mut doc = LmbDoc::new();
-    let low_spec = name == "low_spec_8gb";
+    let low_spec = name == LOW_SPEC;
     let crisp = matches!(name, "ps5_pro" | "high_end_pc");
     doc.set("meta", "console", console);
     for (key, value) in [
@@ -110,9 +111,9 @@ fn builtin(
             "latency_mode",
             if boost { "reflex_boost" } else { "reflex" },
         ),
-        ("low_memory", if low_spec { "on" } else { "auto" }),
+        ("low_memory", "auto"),
         ("ui_half", "default"),
-        ("vram_limit", if low_spec { "85" } else { "off" }),
+        ("vram_limit", "off"),
         ("rt_ultra", if crisp { "crisp" } else { "off" }),
         ("dlss_preset", "default"),
     ] {
@@ -130,16 +131,18 @@ fn builtin(
     ] {
         doc.set("graphics", key, LmbValue::Bool(value));
     }
-    doc.set(
-        "graphics",
-        "stream_budget",
-        LmbValue::Int(if low_spec { 3600 } else { 0 }),
-    );
+    doc.set("graphics", "stream_budget", LmbValue::Int(0));
+    if low_spec {
+        for key in POPULATION {
+            doc.set("graphics.game", key, LOW_SPEC_POPULATION);
+        }
+    }
 
     // Built-in presets own and reset EVERY PresetScope::Quality row and EVERY
     // RAW_BLOCK_REGISTRY key not explicitly stamped by this preset.
     let mut owned = all_quality_keys();
-    for &(key, value) in game {
+    let effects = if low_spec { LOW_SPEC_EFFECTS } else { &[] };
+    for &(key, value) in game.iter().chain(effects) {
         let (section, key) = game_location(key);
         let value = validated(section, key, &LmbValue::from(value))
             .expect("shipped game setting must match the registry");
@@ -173,6 +176,18 @@ fn game_location(key: &'static str) -> (&'static str, &'static str) {
 /// while leaving all `PresetScope::UserPersonal` settings untouched.
 pub fn apply_preset(doc: &mut LmbDoc, preset: &Preset) {
     migrate_in_place(doc);
+    let was_low_spec = ["launcher_preset", "profile"]
+        .iter()
+        .any(|key| doc.get("meta", key).and_then(LmbValue::as_str) == Some(LOW_SPEC));
+    if owns_raw_block(preset) && preset.name != LOW_SPEC && was_low_spec {
+        for &(key, value) in LOW_SPEC_EFFECTS {
+            let (section, key) = game_location(key);
+            let shipped = validated(section, key, &LmbValue::from(value));
+            if doc.get(section, key).and_then(|now| validated(section, key, now)) == shipped {
+                doc.remove(section, key);
+            }
+        }
+    }
     for &(section, key) in &preset.inherit {
         doc.remove(section, key);
         doc.remove_empty_section(section);
@@ -185,9 +200,7 @@ pub fn apply_preset(doc: &mut LmbDoc, preset: &Preset) {
         doc.remove_empty_section("raw_block");
     }
     for (path, key, value) in preset.settings.entries() {
-        if let [section] = path.as_slice() {
-            doc.set(section, key, value.clone());
-        }
+        doc.set(&path.join("."), key, value.clone());
     }
 }
 
@@ -204,6 +217,9 @@ fn is_default_or_inherited(section: &str, key: &str, value: &LmbValue) -> bool {
     }
     if section == "raw_block" {
         return false;
+    }
+    if section == "graphics.game" {
+        return value.as_str() == Some("100%");
     }
     let Some(def) = REGISTRY
         .iter()
@@ -223,9 +239,7 @@ pub fn detect_active_preset<'a>(doc: &LmbDoc, presets: &'a [Preset]) -> &'a str 
             let entries = preset.settings.entries();
             !entries.is_empty()
                 && entries.into_iter().all(|(path, key, expected)| {
-                    let [section] = path.as_slice() else {
-                        return false;
-                    };
+                    let section = &path.join(".");
                     let actual = doc.get(section, key);
                     actual == Some(expected)
                         || actual.is_some_and(|actual| {
@@ -290,7 +304,8 @@ fn portable_settings(doc: &LmbDoc, strict: bool) -> Result<(LmbDoc, Vec<String>)
                     && def.kind != crate::registry::Kind::Text
                     && !matches!(key, "card_budget" | "profile")
             }) || (section == "raw_block"
-                && RAW_BLOCK_REGISTRY.iter().any(|raw| raw.key == key)));
+                && RAW_BLOCK_REGISTRY.iter().any(|raw| raw.key == key)))
+            || (section == "graphics.game" && POPULATION.contains(&key));
         if !allowed || value.as_str().is_some_and(looks_like_path) {
             stripped_keys.insert(format!("{section}.{key}"));
             continue;
@@ -344,11 +359,76 @@ fn validated(section: &str, key: &str, value: &LmbValue) -> Option<LmbValue> {
             .text;
         return Some(LmbValue::from(token));
     }
+    if section == "graphics.game" {
+        let token = value.scalar_text()?;
+        let share = token.strip_suffix('%')?.parse::<u8>().ok()?;
+        return (POPULATION.contains(&key) && share <= 150).then(|| LmbValue::from(token.as_str()));
+    }
     let def = REGISTRY
         .iter()
         .find(|def| def.section == section && def.key == key)?;
     canonical_value(def, value)
 }
+
+const LOW_SPEC: &str = "low_spec_8gb";
+
+/// The settings Satella ships by default: tuned on an RTX 2060 6 GB at 1080p.
+const LOW_SPEC_GAME: &[(&str, &str)] = &[
+    ("dlss_preset", "k"),
+    ("rr_mode", "perf"),
+    ("sharpen_mode", "nis"),
+    ("fg_backend", "fsr"),
+    ("texture_detail", "2 levels down"),
+    ("view_distance", "0.75"),
+    ("lod_scale", "0.25"),
+    ("heatwave", "off"),
+    ("weather_fix", "off"),
+    ("taa", "0"),
+    ("soft_shadows", "low"),
+    ("directional_shadow_quality", "low"),
+    ("local_shadow_quality", "low"),
+    ("volumetrics_quality", "low"),
+    ("reflection_quality", "low"),
+    ("water_quality", "low"),
+    ("alpha_transmission", "low"),
+    ("decoration_resolution_shift", "3"),
+    ("deepsurface_quality", "low"),
+    ("fur_display_quality", "low"),
+    ("grass_lod", "0.25"),
+    ("mirror_quality", "low"),
+    ("particle_quality", "low"),
+    ("ped_max_texture_quality", "low"),
+    ("ped_prop_max_texture_quality", "low"),
+    ("pom_quality", "low"),
+    ("rt_directional_shadows", "low"),
+    ("rt_dynamic_shadows", "off"),
+    ("rt_local_shadows", "low"),
+    ("shadow_particle_shadows", "off"),
+    ("small_cull_threshold", "4"),
+    ("subsurface_scatter_quality", "low"),
+    ("tessellation", "low"),
+    ("water_lighting_quality", "low"),
+    ("water_reflection_res_x", "256"),
+    ("water_reflection_res_y", "128"),
+    ("water_reflection_ssr", "off"),
+    ("water_simulation_quality", "low"),
+    ("water_surface_wave_sim_quality", "low"),
+];
+
+/// Picture effects LOW SPEC turns off. They are personal settings, so the other
+/// cards leave them alone unless LOW SPEC set them.
+const LOW_SPEC_EFFECTS: &[(&str, &str)] = &[
+    ("motion_blur", "off"),
+    ("motion_blur_scale", "0.25"),
+    ("depth_of_field", "off"),
+    ("vignette", "off"),
+    ("aim_vignette", "off"),
+];
+
+/// People and vehicles in the streets. The game reads both from `[graphics.game]`
+/// and they have no registry row.
+const POPULATION: [&str; 2] = ["crowd_density", "traffic_density"];
+const LOW_SPEC_POPULATION: &str = "40%";
 
 const HIGH_END_GAME: &[(&str, &str)] = &[
     ("lighting_quality", "ultra"),

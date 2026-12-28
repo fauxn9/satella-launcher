@@ -830,6 +830,10 @@ pub(crate) fn prepare_ngx() -> Result<String, String> {
 }
 
 #[cfg(test)]
+#[path = "cost_test.rs"]
+mod cost_test;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn ngx_program_data_folder_resolves_and_links_shell32() {

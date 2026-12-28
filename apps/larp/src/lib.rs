@@ -2,6 +2,7 @@
 //! keeps its own installer and CLI in main.rs.
 #![cfg(windows)]
 
+mod additions;
 mod advisor;
 mod agility;
 #[path = "native/async_lend.rs"]

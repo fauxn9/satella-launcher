@@ -368,10 +368,24 @@ fn zeroed_words(host: &crate::host::Host, name: &'static str, dwords: u32) -> Op
     let bytes = u64::from(dwords) * 4;
     let (buffer, data) = host
         .card_mapped_buffer(crate::hostmem::Pool::Bind, bytes)
+        .or_else(|| host.window_mapped_buffer(crate::hostmem::Pool::Bind, bytes))
         .or_else(|| host.upload_buffer(crate::hostmem::Pool::Bind, bytes))?;
     unsafe { std::ptr::write_bytes(data, 0, bytes as usize) };
     crate::host::name(&buffer, || name.to_owned());
     Some((buffer, data.cast()))
+}
+
+/// Pages of lists' own records in the card's memory, on a host that keeps the records' own
+/// buffer in the PC's: 32 MiB, some three frames of a busy street of them.
+fn card_record_pages(host: &crate::host::Host) -> Option<(ID3D12Resource, *mut u32, u32)> {
+    const DWORDS: u32 = 1 << 23;
+    if !crate::pc_bindless::native_emit() {
+        return None;
+    }
+    let (buffer, data) = host.window_mapped_buffer(crate::hostmem::Pool::Bind, u64::from(DWORDS) * 4)?;
+    unsafe { std::ptr::write_bytes(data, 0, DWORDS as usize * 4) };
+    crate::host::name(&buffer, || "pc record pages in the card's memory".to_owned());
+    Some((buffer, data.cast(), DWORDS))
 }
 
 const STATIC_SLICES: usize = 256;
@@ -419,6 +433,8 @@ pub(crate) struct IdentityHeap {
     disagreements: AtomicU64,
     published: crate::pc_bindless::emit::PublishedViews,
     records_window: Option<Window>,
+    /// The window of the lists' pages in the card's memory ([`card_record_pages`]), and where it starts.
+    pages_window: Option<(Window, u64)>,
     static_slices: Arc<StaticSlices>,
     raw_identity: u32,
     pub(super) raw_record_tags: Arc<[AtomicU32]>,
@@ -491,7 +507,17 @@ impl IdentityHeap {
             return None;
         }
         let records_shown = record_buffer.clone();
-        let records = unsafe { PcMaterialRecords::over_card(card, material_base, record_dwords, Box::new(record_buffer)) };
+        let mut records =
+            unsafe { PcMaterialRecords::over_card(card, material_base, record_dwords, Box::new(record_buffer)) };
+        // (These before the pages: they are small, and the driver's window holds only so much.)
+        let strides = SlotWords::new(host, "pc element strides by view heap slot")?;
+        let shifts = SlotWords::new(host, "pc raw view shifts by view heap slot")?;
+        let pages_shown = card_record_pages(host).and_then(|(buffer, card, dwords)| {
+            let base = unsafe { buffer.GetGPUVirtualAddress() };
+            let shown = buffer.clone();
+            unsafe { Arc::get_mut(&mut records)?.add_card_pages(card, base, dwords, Box::new(buffer)) };
+            Some((shown, base, u64::from(dwords) * 4))
+        });
         crate::pc_bindless::records::watch_usage(&records);
         let transient = pool.layout().transient.clone();
         let starts = transient.step_by(LIST_SLOTS as usize).filter(|start| pool.layout().transient.contains(&(start + LIST_SLOTS - 1)));
@@ -514,13 +540,14 @@ impl IdentityHeap {
             batches,
             windows: OnceLock::new(),
             store_windows: OnceLock::new(),
-            strides: SlotWords::new(host, "pc element strides by view heap slot")?,
-            shifts: SlotWords::new(host, "pc raw view shifts by view heap slot")?,
+            strides,
+            shifts,
             material_base,
             records,
             disagreements: AtomicU64::new(0),
             published: crate::pc_bindless::emit::PublishedViews::new(if crate::pc_bindless::native_emit() { title_records } else { 0 }),
             records_window: None,
+            pages_window: None,
             static_slices: Arc::default(),
             raw_identity,
             raw_record_tags,
@@ -539,6 +566,14 @@ impl IdentityHeap {
         if crate::pc_bindless::native_emit() {
             made.records_window = made.window_over(&records_shown, ViewKind::RawBuffer, 0, made.records.capacity_bytes());
         }
+        if let Some((buffer, base, bytes)) = &pages_shown
+            && made.records_window.is_some()
+        {
+            made.pages_window = made.window_over(buffer, ViewKind::RawBuffer, 0, *bytes).map(|window| (window, *base));
+            if made.pages_window.is_some() {
+                made.records.open_card_pages();
+            }
+        }
         if crate::perf_flags::pc_material_cut3() {
             watch::open(title_records);
         }
@@ -546,7 +581,12 @@ impl IdentityHeap {
             null_of_kind(NULL_KIND_CBV, made.stored(index));
             made.copy_to(index, made.at(index));
         }
-        tracing::info!(title_records, record_mib = made.records.capacity_bytes() >> 20, "pc identity heap: made");
+        tracing::info!(
+            title_records,
+            record_mib = made.records.capacity_bytes() >> 20,
+            page_mib_on_card = made.pages_window.map_or(0, |(window, _)| window.bytes >> 20),
+            "pc identity heap: made"
+        );
         Some(made)
     }
 
@@ -576,8 +616,8 @@ impl IdentityHeap {
     }
 
     pub(crate) fn material_va(&self, dword: u32) -> u64 {
-        debug_assert!(dword < self.records.dwords() && dword.is_multiple_of(64));
-        self.material_base + u64::from(dword) * 4
+        debug_assert!(dword.is_multiple_of(64));
+        self.records.address_of(dword)
     }
 
     pub(crate) fn records(&self) -> &Arc<PcMaterialRecords> {
@@ -602,9 +642,22 @@ impl IdentityHeap {
     }
 
     pub(crate) fn records_place(&self, gpu: u64) -> Option<(Window, u32)> {
-        let window = self.records_window?;
-        let past = gpu.checked_sub(self.material_base).filter(|past| *past < window.bytes)?;
-        Some((window, u32::try_from(past).ok()?))
+        self.record_windows().find_map(|(window, base)| {
+            let past = gpu.checked_sub(base).filter(|past| *past < window.bytes)?;
+            Some((window, u32::try_from(past).ok()?))
+        })
+    }
+
+    /// The windows of the records and of the lists' pages in the card's memory, and where each starts.
+    fn record_windows(&self) -> impl Iterator<Item = (Window, u64)> {
+        self.pages_window.into_iter().chain(self.records_window.map(|window| (window, self.material_base)))
+    }
+
+    /// The window of records in `slot`, and the address `past` bytes into it.
+    pub(crate) fn records_shown(&self, slot: u32, past: u32) -> Option<(Window, u64)> {
+        self.record_windows()
+            .find(|(window, _)| window.handle.index() == slot && u64::from(past) < window.bytes)
+            .map(|(window, base)| (window, base + u64::from(past)))
     }
 
     pub(crate) fn book(&self) -> &Arc<MaterialBook> {

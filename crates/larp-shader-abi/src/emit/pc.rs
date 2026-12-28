@@ -226,6 +226,9 @@ pub const PC_INLINE_CONST_DWORDS: u32 = 12;
 pub const PC_INLINE_GROUP_X_BASE_DWORD: u32 = 9;
 /// `b4 space0` DWORD offset for quad mask (`D10`).
 pub const PC_INLINE_QUAD_MASK_DWORD: u32 = 10;
+/// `b4 space0` DWORD offset of a word that is 0 in every packet (`D11`): NVIDIA's
+/// graphics stages add it to the rows they read root-bound constants at (#2811).
+pub const PC_INLINE_ZERO_DWORD: u32 = 11;
 pub const PC_DRAW_RECORD_TITLE_DWORDS: u32 = 4;
 pub const PC_DRAW_RECORD_NO_SLOT: u8 = 0xff;
 pub const PC_DRAW_RECORD_MAX_BYTES: u32 = 1024;
@@ -526,7 +529,7 @@ pub const UNIVERSAL_PC_ROOT_PARAMS: [PcRootParam; PcRootOrdinal::COUNT] = [
         },
         visibility: PcShaderVisibility::All,
         dwords: PC_INLINE_CONST_DWORDS,
-        purpose: "D0..7 inline IDs, D8 reserved, D9 group X base, D10 quad mask, D11 reserved",
+        purpose: "D0..7 inline IDs, D8 reserved, D9 group X base, D10 quad mask, D11 zero",
     },
     PcRootParam {
         ordinal: PcRootOrdinal::PassIdBlockCbv,

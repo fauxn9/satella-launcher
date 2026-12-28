@@ -63,9 +63,18 @@ impl Guard {
         if self.protected.len() <= limit {
             return;
         }
+        let over = self.protected.len() - limit;
+        // (Local change: the one that goes, found with no list of them all. A store that holds
+        // a few hundred is one over at most of its finds.)
+        if over == 1 {
+            let first = self.protected.iter().map(|(&name, &last)| (last, name)).min();
+            if let Some((_, name)) = first {
+                self.protected.remove(&name);
+            }
+            return;
+        }
         let mut by_use: Vec<(u64, Key)> = self.protected.iter().map(|(&name, &last)| (last, name)).collect();
         by_use.sort_unstable();
-        let over = by_use.len() - limit;
         for (_, name) in by_use.into_iter().take(over) {
             self.protected.remove(&name);
         }
@@ -83,6 +92,7 @@ impl Guard {
     pub(crate) fn asked(&mut self, name: Key, now: u64, limit: usize) {
         let Some(at) = self.dropped.remove(&name) else { return };
         add(AGAIN, 1);
+        WAITS[place(&WAIT_MS, now.saturating_sub(at))].fetch_add(1, Relaxed);
         if now.saturating_sub(at) > AGAIN_MS {
             return;
         }
@@ -144,6 +154,47 @@ fn add(at: usize, n: u64) {
     COUNTS[at].fetch_add(n, Relaxed);
 }
 
+/// Local addition: what the kept textures were of use for, and what went (`mips`, "The tail").
+/// Counted since the last line of [`second`]: taken back, their bytes, the bytes dropped.
+static USE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+/// The frames between a texture's letting go and its taking back, by [`AGE_FRAMES`] and past them.
+static AGES: [AtomicU64; AGE_FRAMES.len() + 1] = [const { AtomicU64::new(0) }; AGE_FRAMES.len() + 1];
+const AGE_FRAMES: [u64; 4] = [1, 3, 10, 100];
+/// The time between a texture's drop and its being asked for again, by [`WAIT_MS`] and past them.
+static WAITS: [AtomicU64; WAIT_MS.len() + 1] = [const { AtomicU64::new(0) }; WAIT_MS.len() + 1];
+const WAIT_MS: [u64; 5] = [100, 500, 2_000, 10_000, 60_000];
+
+fn place(limits: &[u64], n: u64) -> usize {
+    limits.iter().position(|&limit| n <= limit).unwrap_or(limits.len())
+}
+
+/// A kept texture of `bytes`, let go of `frames` frames before, is a handle's again.
+pub(crate) fn taken_back(bytes: u64, frames: u64) {
+    USE[0].fetch_add(1, Relaxed);
+    USE[1].fetch_add(bytes, Relaxed);
+    AGES[place(&AGE_FRAMES, frames)].fetch_add(1, Relaxed);
+}
+
+/// A kept texture of `bytes` was dropped.
+pub(crate) fn went(bytes: u64) {
+    USE[2].fetch_add(bytes, Relaxed);
+}
+
+fn use_line([taken, taken_bytes, went_bytes]: [u64; 3], ages: [u64; 5], waits: [u64; 6], kept: u64, tail: u64) -> String {
+    let [one, three, ten, hundred, older] = ages;
+    let [a, b, c, d, e, later] = waits;
+    format!(
+        "kept textures taken back: the last 30 s: {taken} ({} MB), with no read and no texture made; let go of 1 frame \
+         before at most {one}, 3 {three}, 10 {ten}, 100 {hundred}, more {older}; dropped {} MB; asked for again after the \
+         drop within 0.1 s {a}, 0.5 s {b}, 2 s {c}, 10 s {d}, 60 s {e}, later {later}; kept now {} MB, of which {} MB \
+         stay whatever the card's use (LARP_KEPT_FLOOR_MB)",
+        taken_bytes >> 20,
+        went_bytes >> 20,
+        kept >> 20,
+        tail >> 20,
+    )
+}
+
 pub(crate) fn second() {
     static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
     static WAS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
@@ -157,6 +208,13 @@ pub(crate) fn second() {
             return;
         }
         *t = std::time::Instant::now();
+    }
+    let used = USE.each_ref().map(|n| n.swap(0, Relaxed));
+    let ages = AGES.each_ref().map(|n| n.swap(0, Relaxed));
+    let waits = WAITS.each_ref().map(|n| n.swap(0, Relaxed));
+    if used[0] != 0 || used[2] != 0 {
+        let (kept, tail) = (crate::mips::kept_bytes_approx(), crate::mips::tail_most());
+        tracing::info!("{}", use_line(used, ages, waits, kept, tail));
     }
     let c: [u64; 5] = std::array::from_fn(|i| COUNTS[i].load(Relaxed));
     let d: [u64; 5] = std::array::from_fn(|i| c[i] - WAS[i].swap(c[i], Relaxed));
@@ -307,6 +365,36 @@ mod tests {
         assert_eq!(g.holding(), 0);
         assert!(Guard::forced(true).active());
         assert!(!Guard::forced(false).active());
+    }
+
+    #[test]
+    fn one_past_the_share_goes_as_it_would_from_the_sorted_list() {
+        let protected = || {
+            let mut g = Guard::forced(true);
+            for i in 0..40u32 {
+                g.dropped((i, i % 3, 0), 0);
+                // (Three asked for at the same moment: the least name of them goes first.)
+                g.asked((i, i % 3, 0), 10 + u64::from((i * 7 % 40) / 3), 40);
+            }
+            g
+        };
+        let (mut at_once, mut one_by_one) = (protected(), protected());
+        at_once.hold_to(11);
+        for limit in (11..40).rev() {
+            one_by_one.hold_to(limit);
+            assert_eq!(one_by_one.holding(), limit);
+        }
+        assert_eq!(at_once.protected, one_by_one.protected);
+    }
+
+    #[test]
+    fn the_line_of_what_was_taken_back_says_how_soon() {
+        assert_eq!([0, 1, 2, 3, 100, 101].map(|n| place(&AGE_FRAMES, n)), [0, 0, 1, 1, 3, 4]);
+        assert_eq!([0, 100, 101, 60_000, 60_001].map(|n| place(&WAIT_MS, n)), [0, 0, 1, 4, 5]);
+        let l = use_line([9, 5 << 20, 7 << 20], [1, 2, 3, 0, 3], [6, 5, 4, 3, 2, 1], 70 << 20, 64 << 20);
+        assert!(l.starts_with("kept textures taken back: the last 30 s: 9 (5 MB), with no read and no texture made;"), "{l}");
+        assert!(l.contains("let go of 1 frame before at most 1, 3 2, 10 3, 100 0, more 3; dropped 7 MB;"), "{l}");
+        assert!(l.contains("within 0.1 s 6, 0.5 s 5, 2 s 4, 10 s 3, 60 s 2, later 1; kept now 70 MB, of which 64 MB"), "{l}");
     }
 
     #[test]

@@ -85,7 +85,8 @@ use std::time::{Duration, Instant};
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_COMMAND_LIST_TYPE_DIRECT, D3D12_FENCE_FLAG_NONE, D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES,
     D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-    D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_NONE,
+    D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+    D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, D3D12_RESOURCE_FLAG_NONE,
     D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
     D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET,
     D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATES, ID3D12CommandAllocator, ID3D12CommandList, ID3D12Fence,
@@ -2100,10 +2101,19 @@ struct OwnList {
 struct Pictures {
     kept: ID3D12Resource,
     generated: Vec<ID3D12Resource>,
-    over: Vec<(ID3D12Resource, DXGI_FORMAT)>,
+    over: Vec<Laid>,
     made_for: (u32, u32, i32),
     /// Width, height and format of each of the title's planes over it.
     over_for: Vec<(u64, u32, i32)>,
+}
+
+/// Our copy of a plane the title lays over its picture.
+struct Laid {
+    texture: ID3D12Resource,
+    viewed: DXGI_FORMAT,
+    /// The size it is drawn at as it is taken ([`crate::planes::reduce`]);
+    /// none: it is copied as it is.
+    reduced: Option<[u32; 2]>,
 }
 
 /// What a generator's feature is made for: one is made again when any of
@@ -2316,6 +2326,8 @@ struct Presenting {
     /// True after a single transient `0xBAD0_0002` (`PlatformError`) evaluation
     /// triggered a clean NGX feature recreate with `DLSSG.Reset = 1`.
     platform_error_retried: bool,
+    /// The player's car's marks for FSR frame generation ([`crate::fgcar`]).
+    car: Option<crate::fgcar::mask::Mask>,
 }
 
 // SAFETY: host objects that are free-threaded (a swap chain, a fence, lists
@@ -2395,6 +2407,68 @@ impl Drop for PacerTimer {
     fn drop(&mut self) {
         // SAFETY: this is the timer's only owner.
         unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+/// Whether the pacer sleeps until the card has made a picture, instead of
+/// asking it over and over: a poll of [`MADE_POLL`] is shorter than the spin
+/// tail of [`PacerTimer::wait`], so all of the wait was spun, a third or more
+/// of a processor at the highest priority while the card works.
+/// `LARP_FG_MADE_EVENT=0`: the polling.
+fn made_event_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let raw = std::env::var("LARP_FG_MADE_EVENT").ok();
+        let on = crate::perf_flags::flag_on_default_on(raw.as_deref());
+        tracing::info!(on, "frame generation pacer: sleeps until the card has made a picture (LARP_FG_MADE_EVENT)");
+        on
+    })
+}
+
+/// An event the card's fence sets once a waiting picture is made.
+struct MadeEvent {
+    event: windows_sys::Win32::Foundation::HANDLE,
+    /// The fence and the value it was last asked for: asked once each.
+    asked: (usize, u64),
+}
+
+impl MadeEvent {
+    /// The longest one sleep: a value that never comes (a lost card) is
+    /// looked at again, as is a picture taken back without a word.
+    const MOST_MS: u32 = 4;
+
+    fn new() -> Option<Self> {
+        // SAFETY: an unnamed auto-reset event, unsignalled at first.
+        let event = unsafe {
+            windows_sys::Win32::System::Threading::CreateEventW(std::ptr::null(), 0, 0, std::ptr::null())
+        };
+        (!event.is_null()).then_some(Self { event, asked: (0, 0) })
+    }
+
+    /// Sleeps until `fence` reaches `value`, `wake` is set, or
+    /// [`MadeEvent::MOST_MS`] is over. False if the fence cannot tell.
+    fn wait(&mut self, fence: &ID3D12Fence, value: u64, wake: usize) -> bool {
+        use windows_sys::Win32::Foundation::{HANDLE, WAIT_FAILED};
+        use windows_sys::Win32::System::Threading::WaitForMultipleObjects;
+        let key = (fence.as_raw() as usize, value);
+        if self.asked != key {
+            // SAFETY: a live fence, and an event of ours that outlives it:
+            // the thread that owns it never ends.
+            if unsafe { fence.SetEventOnCompletion(value, windows::Win32::Foundation::HANDLE(self.event)) }.is_err() {
+                return false;
+            }
+            self.asked = key;
+        }
+        let both = [self.event, wake as HANDLE];
+        // SAFETY: two events alive for the wait.
+        unsafe { WaitForMultipleObjects(2, both.as_ptr(), 0, Self::MOST_MS) != WAIT_FAILED }
+    }
+}
+
+impl Drop for MadeEvent {
+    fn drop(&mut self) {
+        // SAFETY: this is the event's only owner.
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.event) };
     }
 }
 
@@ -2616,6 +2690,7 @@ impl Presenting {
             step: Duration::from_micros(33_333),
             failures: 0,
             platform_error_retried: false,
+            car: None,
         })
     }
 
@@ -2706,7 +2781,7 @@ impl Presenting {
         if finished == u64::MAX || shown == u64::MAX {
             return None;
         }
-        self.retiring.retain(|(value, shown_value, _)| *value > finished || *shown_value > shown);
+        release_finished(&mut self.retiring, finished, shown);
         Some((finished, shown))
     }
 
@@ -2870,6 +2945,14 @@ impl Presenting {
         Some(Some(cadence_due(self.cadence, made, front.shown.nth(batch.last), batch.last, batch.step, batch.by)))
     }
 
+    /// What the first waiting picture still needs of the card: the fence, and
+    /// the value it passes once the picture is made.
+    fn awaited(&self) -> Option<(ID3D12Fence, u64)> {
+        let front = self.waiting.front()?;
+        let batch = self.batches[front.slot].as_ref()?;
+        batch.made.is_none().then(|| (self.fence.clone(), batch.eval))
+    }
+
     fn show_now(&mut self, host: &Host, slot: usize) {
         self.show(host, slot, Shown::Kept);
         let now = Instant::now();
@@ -3010,8 +3093,8 @@ impl Presenting {
                             crate::planes::record(host, list, &back, size, format, source, viewed, false);
                         }
                         BackStep::Layers => {
-                            for (plane, viewed) in &pictures.over {
-                                crate::planes::record(host, list, &back, size, format, plane, *viewed, true);
+                            for plane in &pictures.over {
+                                crate::planes::record(host, list, &back, size, format, &plane.texture, plane.viewed, true);
                             }
                         }
                         BackStep::Panel => panel = crate::overlay::record(host, list, &back, format, size[0], size[1]),
@@ -3209,11 +3292,17 @@ impl Presenting {
     fn pictures_for(&mut self, slot: usize, size: [u32; 2], format: DXGI_FORMAT, count: usize, over: &[Over]) -> Option<Arc<Pictures>> {
         let key = (size[0], size[1], format.0);
         let (over_descs, over_for): (Vec<_>, Vec<_>) = over.iter().map(|plane| describe(&plane.0.texture)).unzip();
+        let window = self.window.0;
+        let reduced = |i: usize| {
+            let (width, height, _) = over_for[i];
+            crate::planes::reduced_size([width, u64::from(height)], over[i].1, window)
+        };
         if let Some(p) = self.pictures[slot].as_ref().filter(|p| {
             p.made_for == key
                 && p.generated.len() >= count
                 && p.generated.len() <= MOST_GENERATED as usize
                 && p.over_for == over_for
+                && p.over.iter().enumerate().all(|(i, laid)| laid.reduced == reduced(i))
         }) {
             return Some(p.clone());
         }
@@ -3231,14 +3320,30 @@ impl Presenting {
         let kept = texture(&desc, PICTURE_REST)?;
         let generated = (0..count).map(|_| texture(&desc, PICTURE_REST)).collect::<Option<Vec<_>>>()?;
         // As the title's, less what only its own use needs: a copy is
-        // written by copies and read by the draw.
+        // written by copies and read by the draw. One larger than the window
+        // is kept at the window's size, written by a draw.
         let over = over_descs
             .into_iter()
             .zip(over)
-            .map(|(mut desc, plane)| {
+            .enumerate()
+            .map(|(i, (mut desc, plane))| {
+                let viewed = plane.1;
+                let reduced = reduced(i);
                 desc.Alignment = 0;
                 desc.Flags = D3D12_RESOURCE_FLAG_NONE;
-                Some((texture(&desc, OVER_REST)?, plane.1))
+                if let Some([width, height]) = reduced {
+                    tracing::info!(plane = ?(desc.Width, desc.Height), kept = ?(width, height), slot, "frame generation: the interface is kept at the window's size");
+                    desc = D3D12_RESOURCE_DESC {
+                        Width: u64::from(width),
+                        Height: height,
+                        DepthOrArraySize: 1,
+                        MipLevels: 1,
+                        Format: viewed,
+                        Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                        ..desc
+                    };
+                }
+                Some(Laid { texture: texture(&desc, OVER_REST)?, viewed, reduced })
             })
             .collect::<Option<Vec<_>>>()?;
         let made = Arc::new(Pictures { kept, generated, over, made_for: key, over_for });
@@ -3275,9 +3380,59 @@ fn pictures_vram_bytes(p: &Pictures) -> u64 {
     let over_bytes: u64 = p
         .over_for
         .iter()
-        .map(|&(w, h, fmt)| w.saturating_mul(u64::from(h)).saturating_mul(format_bytes_per_pixel(fmt)))
+        .zip(&p.over)
+        .map(|(&(w, h, fmt), laid)| {
+            let (w, h) = laid.reduced.map_or((w, u64::from(h)), |[w, h]| (u64::from(w), u64::from(h)));
+            w.saturating_mul(h).saturating_mul(format_bytes_per_pixel(fmt))
+        })
         .sum();
     pic_bytes.saturating_add(over_bytes)
+}
+
+/// Lets go of what no list of ours names any more: our fence has passed `finished`,
+/// the shown pictures' `shown`.
+pub(crate) fn release_finished(retiring: &mut Vec<(u64, u64, Box<dyn std::any::Any + Send>)>, finished: u64, shown: u64) {
+    retiring.retain(|(value, shown_value, _)| *value > finished || *shown_value > shown);
+}
+
+/// Records the car's marks into `list` ([`crate::fgcar`]) and returns the field made of
+/// them; none (said once): FSR generates as AMD's does. `old` gets the marks of another
+/// size and `table` what the list names, both to be kept until it has run.
+fn car_field<'a>(
+    car: &'a mut Option<crate::fgcar::mask::Mask>,
+    old: &mut Option<crate::fgcar::mask::Mask>,
+    table: &mut Option<crate::fgcar::mask::Table>,
+    list: &ID3D12GraphicsCommandList,
+    inputs: &Inputs,
+    reset: bool,
+    shadow: bool,
+) -> Option<&'a ID3D12Resource> {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    let said = |why: &String| {
+        if !SAID.swap(true, Relaxed) {
+            tracing::warn!("FSR frame generation car fix: no car mask ({why})");
+        }
+    };
+    if car.as_ref().is_some_and(|c| c.size() != inputs.render) {
+        *old = car.take();
+    }
+    if car.is_none() {
+        *car = crate::fgcar::mask::Mask::new(inputs.render).inspect_err(said).ok();
+    }
+    let from = crate::fgcar::mask::Inputs {
+        depth: &inputs.copies.depth,
+        vectors: &inputs.copies.vectors,
+        render: inputs.render,
+        vectors_size: inputs.vectors_size,
+        vectors_scale: inputs.vectors_scale,
+        depth_inverted: inputs.depth_inverted,
+        reset,
+        shadow,
+        fov: inputs.fov,
+    };
+    let (field, held) = car.as_mut()?.record(list, &from).inspect_err(said).ok()?;
+    *table = Some(held);
+    Some(field)
 }
 
 /// Makes the feature `made` names (NGX's on `list`).
@@ -4494,7 +4649,7 @@ fn present_frame(
         && !crate::hdr::hdr_active()
         && pictures.over.len() == 1
         && pictures.over_for.first().is_some_and(|&(w, h, _)| w == u64::from(size[0]) && h == size[1]))
-    .then(|| &pictures.over[0].0);
+    .then(|| &pictures.over[0].texture);
     let fence = unsafe {
         [
             framewarp::Due {
@@ -4518,6 +4673,9 @@ fn present_frame(
     let mvf_present_seq = crate::qa_remote::present_seq().wrapping_add(1);
     let slot_read = p.batches[slot].as_ref().map_or(0, |b| b.read);
     let after_shown = slot_read.max(p.warp_read);
+    let mut car = p.car.take();
+    let mut car_old = None;
+    let mut car_table = None;
     let run_outcome = p.run(host, after_shown, |list| {
         if each != 0 && feature.is_none() {
             made = Some(make_feature(list, wanted).map(Arc::new));
@@ -4530,8 +4688,12 @@ fn present_frame(
         // their states of rest, which they are left in.
         unsafe {
             let (mut read, mut unread) = crate::barriers::bracket(shown, crate::barriers::ACCESS_COPY_SOURCE);
-            for plane in over {
-                let (there, from) = crate::barriers::bracket(plane.0, crate::barriers::ACCESS_COPY_SOURCE);
+            for (ours, plane) in pictures.over.iter().zip(over) {
+                let reads = match ours.reduced {
+                    Some(_) => crate::barriers::ACCESS_SHADER_RESOURCE,
+                    None => crate::barriers::ACCESS_COPY_SOURCE,
+                };
+                let (there, from) = crate::barriers::bracket(plane.0, reads);
                 read.extend(there);
                 unread.extend(from);
             }
@@ -4541,10 +4703,19 @@ fn present_frame(
             if bundle.0 != 0 {
                 burst_copy = crate::bug_bundle::record_burst_copy(&host.device, list, &shown.texture);
             }
-            for ((ours, _), plane) in pictures.over.iter().zip(over) {
-                list.ResourceBarrier(&[transition(ours, OVER_REST, D3D12_RESOURCE_STATE_COPY_DEST)]);
-                list.CopyResource(ours, &plane.0.texture);
-                list.ResourceBarrier(&[transition(ours, D3D12_RESOURCE_STATE_COPY_DEST, OVER_REST)]);
+            for (Laid { texture: ours, viewed, reduced }, plane) in pictures.over.iter().zip(over) {
+                let written = match reduced {
+                    Some(_) => D3D12_RESOURCE_STATE_RENDER_TARGET,
+                    None => D3D12_RESOURCE_STATE_COPY_DEST,
+                };
+                list.ResourceBarrier(&[transition(ours, OVER_REST, written)]);
+                match reduced {
+                    Some(size) => {
+                        crate::planes::reduce(host, list, ours, *size, &plane.0.texture, *viewed);
+                    }
+                    None => list.CopyResource(ours, &plane.0.texture),
+                }
+                list.ResourceBarrier(&[transition(ours, written, OVER_REST)]);
             }
             crate::barriers::record_textures_q(list, &unread, false);
             list.ResourceBarrier(&[transition(
@@ -4632,6 +4803,12 @@ fn present_frame(
                             }
                         });
                         let [right, up, forward, position] = view.axes();
+                        let distortion = if context.patched.disocclusion {
+                            let shadow = context.patched.interpolation && crate::fgcar::shadow_on();
+                            car_field(&mut car, &mut car_old, &mut car_table, list, &inputs, reset, shadow)
+                        } else {
+                            None
+                        };
                         let frame = crate::fsrfg::Frame {
                             swap_chain,
                             depth: &inputs.copies.depth,
@@ -4652,6 +4829,7 @@ fn present_frame(
                             right,
                             forward,
                             hudless: if bare_used { None } else { hudless },
+                            distortion,
                         };
                         failure = context.generate(list, &frame).err();
                         if let (false, None, Some(bare)) = (bare_used, &failure, bare) {
@@ -4743,6 +4921,15 @@ fn present_frame(
         warp.invalidate();
     }
     let ran = run_outcome.submitted();
+    p.car = car;
+    if let Some(old) = car_old {
+        // Lists before this one may name it, so also where this one did not run.
+        if run_outcome == RunOutcome::SignalFailed {
+            p.quarantined_objects.push(Box::new(old));
+        } else {
+            p.retire(Box::new(old));
+        }
+    }
     p.warp = warp;
     p.was_bare = ran && bare_used;
     let warp_batch = (ran && prepared)
@@ -4772,6 +4959,7 @@ fn present_frame(
                 hudless.clone(),
                 shown.texture.clone(),
                 over_textures,
+                car_table,
             )),
         );
     }
@@ -5147,6 +5335,7 @@ fn pacer() {
         }
     });
     let timer = (wake != 0).then(PacerTimer::new).flatten();
+    let mut made = (wake != 0 && made_event_on()).then(MadeEvent::new).flatten();
     let wait = |guard: std::sync::MutexGuard<'static, Option<Presenting>>, deadline: Instant, allow_spin: bool| {
         if let Some(timer) = &timer {
             drop(guard);
@@ -5169,7 +5358,24 @@ fn pacer() {
         let next = presenting.as_mut().and_then(Presenting::next_due);
         presenting = match next {
             None => WAITING.wait(presenting).unwrap_or_else(|e| e.into_inner()),
-            Some(None) => wait(presenting, Instant::now() + MADE_POLL, false),
+            Some(None) => {
+                let awaited = presenting.as_ref().and_then(Presenting::awaited);
+                match (awaited, made.as_mut()) {
+                    (Some((fence, value)), Some(event)) => {
+                        drop(presenting);
+                        let told = event.wait(&fence, value, wake);
+                        // Before the lock is asked for: the picture's owner may
+                        // hold it, and wait for its last user to let go.
+                        drop(fence);
+                        if !told {
+                            tracing::warn!("frame generation pacer: the card's fence sets no event; asking it over and over");
+                            made = None;
+                        }
+                        held(&PRESENTING)
+                    }
+                    _ => wait(presenting, Instant::now() + MADE_POLL, false),
+                }
+            }
             Some(Some(at)) if at > Instant::now() => wait(presenting, at, true),
             Some(Some(at)) => {
                 if let Some(p) = presenting.as_mut()
@@ -6919,6 +7125,15 @@ mod xefg_keep_tests {
         assert_eq!(fallback.warp_view.axes(), proj.axes());
     }
 }
+
+#[cfg(test)]
+mod fsr_device_test;
+
+#[cfg(test)]
+mod made_event_test;
+
+#[cfg(test)]
+mod marks_device_test;
 
 fn quarantine_unfenced<T: std::any::Any + Send>(
     outcome: RunOutcome,

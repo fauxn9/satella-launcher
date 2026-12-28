@@ -8,6 +8,9 @@
 //! - Converts steady-state subsequent builds at the same `guest_dest_va` with identical
 //!   `num_descs`, compatible flags, and a resident prior TLAS into in-place `PERFORM_UPDATE`
 //!   (`SourceAccelerationStructureData = DestAccelerationStructureData`, `ALLOW_UPDATE | PERFORM_UPDATE`).
+//! - Builds in full where the title's list no longer names the objects the tree was built from in
+//!   the same order (`LARP_PTLAS_SAME_LIST`, [`moved`]): a refit keeps the tree and only makes its
+//!   boxes larger, and one object put in the list shifts all those behind it.
 //! - Periodically forces a clean SAH full rebuild every `LARP_PTLAS_REBUILD_EVERY` frames
 //!   (default `30`).
 //! - Strictly fails closed to a normal non-`ALLOW_UPDATE` full build if `dest_size` or
@@ -15,7 +18,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R32G32B32_FLOAT;
@@ -316,6 +319,8 @@ pub(super) enum FullReason {
     CountChanged,
     /// Periodic SAH cadence (`updates_since_rebuild + 1 >= rebuild_every`) expired.
     CadenceRefresh,
+    /// As many objects, but not those the resident tree was built from ([`list_moved`]).
+    ListMoved,
     /// Build flags or host GPU address changed relative to the resident slot.
     Incompatible,
 }
@@ -331,14 +336,29 @@ pub(super) enum Decision {
     FallbackNormalFull,
 }
 
-/// Pure state-machine transition for one top-level acceleration structure build.
-pub(super) fn decide(
+/// [`decide_list`] over a list that never moves.
+#[cfg(test)]
+fn decide(
     prev: Option<Slot>,
     resident: Option<Resident>,
     num_descs: u32,
     raw_flags: u32,
     sizes: SizeBudget,
     every: u32,
+) -> Decision {
+    decide_list(prev, resident, num_descs, raw_flags, sizes, every, || false)
+}
+
+/// Pure state-machine transition for one top-level acceleration structure build. `moved` is asked
+/// last, only where all the rest lets the structure be refitted.
+pub(super) fn decide_list(
+    prev: Option<Slot>,
+    resident: Option<Resident>,
+    num_descs: u32,
+    raw_flags: u32,
+    sizes: SizeBudget,
+    every: u32,
+    moved: impl FnOnce() -> bool,
 ) -> Decision {
     let want_base_flags = (raw_flags & !PERFORM_UPDATE) | ALLOW_UPDATE;
     let cadence = every.max(1);
@@ -369,6 +389,9 @@ pub(super) fn decide(
                 Decision::FallbackNormalFull
             };
         }
+        if sizes.fits_for(false) && moved() {
+            return Decision::FullAllowUpdate(FullReason::ListMoved);
+        }
         return if sizes.fits_for(true) {
             Decision::PerformUpdate { next_updates: slot.updates_since_rebuild + 1 }
         } else {
@@ -398,7 +421,7 @@ pub(super) fn initial_updates_since_rebuild(reason: FullReason, every: u32) -> u
         FullReason::Initial => {
             stagger_phase_offset(NEXT_SLOT_PHASE.fetch_add(1, Ordering::Relaxed), every)
         }
-        FullReason::CountChanged | FullReason::CadenceRefresh | FullReason::Incompatible => 0,
+        FullReason::CountChanged | FullReason::CadenceRefresh | FullReason::ListMoved | FullReason::Incompatible => 0,
     }
 }
 
@@ -574,6 +597,7 @@ pub(super) struct Counters {
     pub(super) ptlas_size_fallbacks: u64,
     pub(super) ptlas_cadence_refreshes: u64,
     pub(super) ptlas_count_change_rebuilds: u64,
+    pub(super) ptlas_list_moved_rebuilds: u64,
     pub(super) ptlas_shadow_overlaps: u64,
 }
 
@@ -582,6 +606,7 @@ static PTLAS_FULL_REBUILDS: AtomicU64 = AtomicU64::new(0);
 static PTLAS_SIZE_FALLBACKS: AtomicU64 = AtomicU64::new(0);
 static PTLAS_CADENCE_REFRESHES: AtomicU64 = AtomicU64::new(0);
 static PTLAS_COUNT_CHANGE_REBUILDS: AtomicU64 = AtomicU64::new(0);
+static PTLAS_LIST_MOVED_REBUILDS: AtomicU64 = AtomicU64::new(0);
 static PTLAS_SHADOW_OVERLAPS: AtomicU64 = AtomicU64::new(0);
 static SHUTDOWN_LOGGED: AtomicBool = AtomicBool::new(false);
 
@@ -598,6 +623,9 @@ pub(super) fn record_decision(decision: Decision) {
                 }
                 FullReason::CountChanged => {
                     PTLAS_COUNT_CHANGE_REBUILDS.fetch_add(1, Ordering::Relaxed);
+                }
+                FullReason::ListMoved => {
+                    PTLAS_LIST_MOVED_REBUILDS.fetch_add(1, Ordering::Relaxed);
                 }
                 FullReason::Initial | FullReason::Incompatible => {}
             }
@@ -619,6 +647,7 @@ pub(super) fn snapshot_counters() -> Counters {
         ptlas_size_fallbacks: PTLAS_SIZE_FALLBACKS.load(Ordering::Relaxed),
         ptlas_cadence_refreshes: PTLAS_CADENCE_REFRESHES.load(Ordering::Relaxed),
         ptlas_count_change_rebuilds: PTLAS_COUNT_CHANGE_REBUILDS.load(Ordering::Relaxed),
+        ptlas_list_moved_rebuilds: PTLAS_LIST_MOVED_REBUILDS.load(Ordering::Relaxed),
         ptlas_shadow_overlaps: PTLAS_SHADOW_OVERLAPS.load(Ordering::Relaxed),
     }
 }
@@ -642,9 +671,376 @@ pub(super) fn log_shutdown() {
         ptlas_size_fallbacks = c.ptlas_size_fallbacks,
         ptlas_cadence_refreshes = c.ptlas_cadence_refreshes,
         ptlas_count_change_rebuilds = c.ptlas_count_change_rebuilds,
+        ptlas_list_moved_rebuilds = c.ptlas_list_moved_rebuilds,
         ptlas_shadow_overlaps = c.ptlas_shadow_overlaps,
         "host ray tracing: persistent TLAS (LARP_PTLAS) shutdown counters"
     );
+    lists::log_shutdown();
+}
+
+pub(super) use lists::{Place, forget_tree, list_moved, places, tree_built};
+
+/// The lists of objects the resident trees were built from, and whether a new one is still such a
+/// list (`LARP_PTLAS_SAME_LIST`).
+///
+/// Measured on an RTX 2060 over a made-up town of 2,937 and 7,937 objects, a pass of rays over
+/// 960x544: a refit costs the card 0.04 to 0.11 ms, a build 0.19 to 0.27. Over the same list, 40
+/// objects that went 1 to 16 m from where the tree was built change nothing; 40 that went 33 m, 5%.
+/// One object put in and one taken out elsewhere (as many as before): the rays take 10 to 20%
+/// more; two, up to twice as long; 64, four to ten times.
+mod lists {
+    use super::*;
+
+    /// One object of a top level: where the title puts it, and its bottom level.
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    pub(in crate::rt) struct Place {
+        pub(in crate::rt) at: [f32; 3],
+        pub(in crate::rt) bottom: u64,
+    }
+
+    /// The most an object may be from where the tree was built, in metres.
+    const FAR: f32 = 16.0;
+    /// The most objects that may have another bottom level where they stand (another level of
+    /// detail).
+    const OTHERS: usize = 32;
+
+    /// How many objects of a list are not where the tree has them.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(super) struct Moved {
+        /// Further than [`FAR`] from there.
+        pub(super) far: usize,
+        /// With a bottom level where there was none: the tree has no place for them.
+        pub(super) woken: usize,
+        /// With another bottom level and no place of their own (their vertices are in the world's
+        /// places), or more than [`OTHERS`] with another where they stand.
+        pub(super) others: usize,
+    }
+
+    impl Moved {
+        pub(super) fn any(self) -> bool {
+            self != Self::default()
+        }
+    }
+
+    /// The middle one of what some objects moved by, on each axis: what the title's origin moved
+    /// by, where it is not fixed.
+    fn common(tree: &[Place], now: &[Place]) -> [f32; 3] {
+        const SAMPLES: usize = 33;
+        let mut by = [[0f32; SAMPLES]; 3];
+        let mut taken = 0;
+        for (a, b) in tree.iter().zip(now).step_by(tree.len().div_ceil(SAMPLES).max(1)) {
+            let d: [f32; 3] = std::array::from_fn(|k| b.at[k] - a.at[k]);
+            if a.bottom != 0 && a.bottom == b.bottom && d.iter().all(|d| d.is_finite()) {
+                for (axis, d) in by.iter_mut().zip(d) {
+                    axis[taken] = d;
+                }
+                taken += 1;
+            }
+        }
+        by.map(|mut axis| {
+            axis[..taken].sort_unstable_by(f32::total_cmp);
+            axis[..taken].get(taken / 2).copied().unwrap_or(0.0)
+        })
+    }
+
+    /// What of the list `now` is not where the tree built from `tree` (as long a list) has it.
+    /// `reshaped`: whether the bottom level at an address is one the title updates (a character's,
+    /// which may have several that take turns).
+    pub(super) fn moved(tree: &[Place], now: &[Place], reshaped: impl Fn(u64) -> bool) -> Moved {
+        let mut m = Moved::default();
+        let common = common(tree, now);
+        let mut others = 0;
+        for (i, (a, b)) in tree.iter().zip(now).enumerate() {
+            if b.bottom == 0 {
+                continue;
+            }
+            if a.bottom == 0 {
+                m.woken += 1;
+                continue;
+            }
+            let d: f32 = (0..3).map(|k| (b.at[k] - a.at[k] - common[k]).powi(2)).sum();
+            if d > FAR * FAR {
+                m.far += 1;
+            } else if a.bottom != b.bottom && others <= OTHERS && !reshaped(b.bottom) {
+                let shared = b.at == [0.0; 3]
+                    || i > 0 && now[i - 1].at == b.at
+                    || now.get(i + 1).is_some_and(|next| next.at == b.at);
+                others += 1;
+                m.others += usize::from(shared);
+            }
+        }
+        if others > OTHERS {
+            m.others = others;
+        }
+        m
+    }
+
+    static TREES: Mutex<Option<HashMap<u64, Arc<Vec<Place>>>>> = Mutex::new(None);
+
+    static CHECKED: AtomicU64 = AtomicU64::new(0);
+    static OBJECTS: AtomicU64 = AtomicU64::new(0);
+    static MOST_OBJECTS: AtomicU64 = AtomicU64::new(0);
+    static UNREAD: AtomicU64 = AtomicU64::new(0);
+    static NS: AtomicU64 = AtomicU64::new(0);
+    /// Lists that moved, by how many of their objects did: 1, to 8, to 64, more.
+    static BY_SIZE: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    /// Lists that moved with an object of each kind ([`Moved`]).
+    static BY_KIND: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+    fn timed<T>(work: impl FnOnce() -> T) -> T {
+        let from = std::time::Instant::now();
+        let done = work();
+        NS.fetch_add(from.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        done
+    }
+
+    /// The objects of the `count` descriptions of 64 bytes at `at` in the title's memory, as the
+    /// CPU wrote them, which is what the build reads. None without persistent top levels, or
+    /// where the memory cannot be read: the tree is then built in full.
+    pub(in crate::rt) fn places(at: u64, count: u32) -> Vec<Place> {
+        if !enabled() || !crate::perf_flags::ptlas_same_list() {
+            return Vec::new();
+        }
+        thread_local! {
+            static READ: std::cell::RefCell<Vec<[u32; 16]>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        timed(|| {
+            READ.with_borrow_mut(|read| {
+                read.resize((count as usize).max(read.len()), [0; 16]);
+                let read = &mut read[..count as usize];
+                // SAFETY: plain data of that many bytes.
+                let bytes = unsafe { std::slice::from_raw_parts_mut(read.as_mut_ptr().cast::<u8>(), read.len() * 64) };
+                if !crate::host::read_title(at as *const u8, bytes) {
+                    UNREAD.fetch_add(1, Ordering::Relaxed);
+                    return Vec::new();
+                }
+                let place = |d: &[u32; 16]| Place {
+                    at: [d[3], d[7], d[11]].map(f32::from_bits),
+                    bottom: u64::from(d[14]) | u64::from(d[15]) << 32,
+                };
+                read.iter().map(place).collect()
+            })
+        })
+    }
+
+    /// Whether the tree resident at `dest` must be built anew for the list `now`: it was built
+    /// from another one, or nothing says from which.
+    pub(in crate::rt) fn list_moved(dest: u64, now: &[Place], reshaped: impl Fn(u64) -> bool) -> bool {
+        if !crate::perf_flags::ptlas_same_list() {
+            return false;
+        }
+        // (the lock is not held over `reshaped`, which takes the structures')
+        let tree = TREES.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|t| t.get(&dest).cloned());
+        let Some(tree) = tree.filter(|tree| tree.len() == now.len() && !now.is_empty()) else {
+            return true;
+        };
+        let m = timed(|| moved(&tree, now, reshaped));
+        CHECKED.fetch_add(1, Ordering::Relaxed);
+        OBJECTS.fetch_add(now.len() as u64, Ordering::Relaxed);
+        MOST_OBJECTS.fetch_max(now.len() as u64, Ordering::Relaxed);
+        if m.any() {
+            let size = match m.far + m.woken + m.others {
+                0..=1 => 0,
+                2..=8 => 1,
+                9..=64 => 2,
+                _ => 3,
+            };
+            BY_SIZE[size].fetch_add(1, Ordering::Relaxed);
+            for (kind, n) in BY_KIND.iter().zip([m.far, m.woken, m.others]) {
+                kind.fetch_add(u64::from(n != 0), Ordering::Relaxed);
+            }
+        }
+        m.any()
+    }
+
+    /// The tree at `dest` is one built in full from the list `now`.
+    pub(in crate::rt) fn tree_built(dest: u64, now: Vec<Place>) {
+        if !crate::perf_flags::ptlas_same_list() {
+            return;
+        }
+        let mut trees = TREES.lock().unwrap_or_else(|e| e.into_inner());
+        let trees = trees.get_or_insert_with(HashMap::new);
+        // (the title has four at a few places each: more are ones it left)
+        if trees.len() >= 64 && !trees.contains_key(&dest) {
+            trees.clear();
+        }
+        trees.insert(dest, Arc::new(now));
+    }
+
+    /// The tree at `dest` is an earlier one again: the build over it was never sent.
+    pub(in crate::rt) fn forget_tree(dest: u64) {
+        if let Some(trees) = TREES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            trees.remove(&dest);
+        }
+    }
+
+    pub(super) fn log_shutdown() {
+        let checked = CHECKED.load(Ordering::Relaxed);
+        if checked == 0 {
+            return;
+        }
+        let of = |a: &AtomicU64| a.load(Ordering::Relaxed);
+        let [one, to_8, to_64, more] = [0, 1, 2, 3].map(|k| of(&BY_SIZE[k]));
+        let [far, woken, others] = [0, 1, 2].map(|k| of(&BY_KIND[k]));
+        tracing::info!(
+            checked,
+            moved = one + to_8 + to_64 + more,
+            one, to_8, to_64, more, far, woken, others,
+            objects = of(&OBJECTS) / checked,
+            most_objects = of(&MOST_OBJECTS),
+            unread = of(&UNREAD),
+            cpu_ms = of(&NS) / 1_000_000,
+            "host ray tracing: lists of objects looked at before a refit (LARP_PTLAS_SAME_LIST), and those that moved: built in full"
+        );
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn town(n: usize) -> Vec<Place> {
+            // (by sectors of 64 m, in no order within one)
+            (0..n)
+                .map(|i| {
+                    let (sector, r) = (i / 40, (i as u32).wrapping_mul(2_654_435_761));
+                    let of = |bits: u32, wide: f32| ((r >> bits) & 0xFF) as f32 / 256.0 * wide;
+                    Place {
+                        at: [(sector % 9) as f32 * 64.0 + of(0, 64.0), (sector / 9) as f32 * 64.0 + of(8, 64.0), 1.0 + of(16, 8.0)],
+                        bottom: 0x10_0000 + u64::from(r % 96) * 0x100,
+                    }
+                })
+                .collect()
+        }
+
+        const NEVER: fn(u64) -> bool = |_| false;
+
+        #[test]
+        fn a_list_is_the_same_while_its_objects_stay_near_where_the_tree_has_them() {
+            let tree = town(2829);
+            assert_eq!(moved(&tree, &tree, NEVER), Moved::default());
+            let mut now = tree.clone();
+            for car in now.iter_mut().step_by(70) {
+                car.at[0] += 11.0;
+                car.at[1] -= 11.0;
+            }
+            assert!(!moved(&tree, &now, NEVER).any(), "cars within 16 m");
+            now[701].at[1] += 17.0;
+            assert_eq!(moved(&tree, &now, NEVER), Moved { far: 1, ..Moved::default() });
+        }
+
+        #[test]
+        fn one_object_put_in_shifts_the_list() {
+            let tree = town(2829);
+            let mut now = tree.clone();
+            let last = now.pop().unwrap();
+            now.insert(1400, last);
+            assert!(moved(&tree, &now, NEVER).far > 500);
+        }
+
+        #[test]
+        fn an_origin_that_moves_with_the_camera_moves_no_object() {
+            let tree = town(2829);
+            let mut now = tree.clone();
+            for o in &mut now {
+                o.at[0] -= 120.0;
+                o.at[1] += 35.0;
+            }
+            assert!(!moved(&tree, &now, NEVER).any());
+            now[9].at[0] += 40.0;
+            assert_eq!(moved(&tree, &now, NEVER).far, 1);
+        }
+
+        #[test]
+        fn an_object_the_tree_has_no_place_for_and_one_that_goes_away() {
+            let mut tree = town(500);
+            tree[40].bottom = 0;
+            let mut now = tree.clone();
+            now[41].bottom = 0;
+            assert!(!moved(&tree, &now, NEVER).any(), "one that goes away leaves its place empty");
+            now[40].bottom = 0x10_0000;
+            assert_eq!(moved(&tree, &now, NEVER), Moved { woken: 1, ..Moved::default() });
+        }
+
+        #[test]
+        fn another_bottom_level_is_a_level_of_detail_where_the_object_has_its_own_place() {
+            let tree = town(500);
+            let mut now = tree.clone();
+            for o in now.iter_mut().step_by(20) {
+                o.bottom += 0x50;
+            }
+            assert!(!moved(&tree, &now, NEVER).any());
+            for o in now.iter_mut().skip(1).step_by(20) {
+                o.bottom += 0x50;
+            }
+            assert!(moved(&tree, &now, NEVER).others > OTHERS, "too many at once are another list");
+            assert!(!moved(&tree, &now, |_| true).any(), "characters' take turns");
+        }
+
+        #[test]
+        fn objects_whose_vertices_are_in_the_worlds_places_are_told_by_their_bottom_level() {
+            let mut tree = town(500);
+            for o in &mut tree[100..200] {
+                o.at = [0.0; 3];
+            }
+            let mut now = tree.clone();
+            now[100..200].rotate_left(1);
+            now[150] = tree[150];
+            let m = moved(&tree, &now, NEVER);
+            assert!(m.far == 0 && m.others > 0, "{m:?}");
+        }
+
+        #[test]
+        fn places_that_are_no_numbers_move_nothing() {
+            let mut tree = town(100);
+            tree[3].at = [f32::NAN; 3];
+            tree[4].at = [f32::INFINITY; 3];
+            assert!(!moved(&tree, &tree, NEVER).any());
+            assert!(!moved(&[], &[], NEVER).any());
+        }
+
+        #[test]
+        fn a_refit_needs_the_list_its_tree_was_built_from() {
+            let dest = 0x55_0000_0000;
+            let list = town(300);
+            assert!(list_moved(dest, &list, NEVER), "nothing says what the tree was built from");
+            tree_built(dest, list.clone());
+            assert!(!list_moved(dest, &list, NEVER));
+            assert!(list_moved(dest, &list[1..], NEVER) && list_moved(dest, &[], NEVER));
+            forget_tree(dest);
+            assert!(list_moved(dest, &list, NEVER));
+        }
+
+        #[test]
+        fn a_list_is_looked_at_in_the_titles_memory() {
+            let list = town(2829);
+            let mut described = vec![[0u32; 16]; list.len()];
+            for (d, o) in described.iter_mut().zip(&list) {
+                [d[3], d[7], d[11]] = o.at.map(f32::to_bits);
+                [d[14], d[15]] = [o.bottom as u32, (o.bottom >> 32) as u32];
+            }
+            assert_eq!(places(described.as_ptr() as u64, 2829), list);
+            assert!(places(0x10, 4).is_empty(), "memory that cannot be read");
+        }
+
+        #[test]
+        #[ignore = "a measure"]
+        fn measure_looking_at_a_list() {
+            let list = town(2829);
+            let mut now = list.clone();
+            now[2000].at[0] += 3.0;
+            let described = vec![[0u32; 16]; 2829 * 40];
+            let from = std::time::Instant::now();
+            for k in 0..400 {
+                std::hint::black_box(places(described[(k % 40) * 2829..].as_ptr() as u64, 2829));
+            }
+            let read = from.elapsed() / 400;
+            let from = std::time::Instant::now();
+            for _ in 0..400 {
+                std::hint::black_box(moved(std::hint::black_box(&list), &now, NEVER));
+            }
+            eprintln!("read {read:?}, looked at {:?}", from.elapsed() / 400);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -745,6 +1141,36 @@ mod tests {
             decide(Some(slot), Some(resident(gpu)), 2806, 0x4, sizes, 30),
             Decision::FullAllowUpdate(FullReason::CountChanged)
         );
+    }
+
+    #[test]
+    fn a_list_that_moved_is_built_in_full_and_is_asked_about_last() {
+        let sizes = generous_sizes();
+        let gpu = 0x2_5000_0000;
+        let slot = Slot {
+            num_descs: 2829,
+            base_flags: 0x4 | ALLOW_UPDATE,
+            gpu,
+            dest_bytes: 256 << 10,
+            updates_since_rebuild: 2,
+            record_id: 10,
+        };
+        let asked = |slot, num, sizes, every, moved| {
+            let mut asked = false;
+            let d = decide_list(Some(slot), Some(resident(gpu)), num, 0x4, sizes, every, || {
+                asked = true;
+                moved
+            });
+            (d, asked)
+        };
+        assert_eq!(asked(slot, 2829, sizes, 30, true), (Decision::FullAllowUpdate(FullReason::ListMoved), true));
+        assert_eq!(asked(slot, 2829, sizes, 30, false), (Decision::PerformUpdate { next_updates: 3 }, true));
+        assert_eq!(asked(slot, 2830, sizes, 30, true), (Decision::FullAllowUpdate(FullReason::CountChanged), false));
+        assert_eq!(asked(slot, 2829, sizes, 3, true), (Decision::FullAllowUpdate(FullReason::CadenceRefresh), false));
+        // (no room for a full build's scratch: refitted as before)
+        let small = SizeBudget { scratch_size: Some(64 << 10), ..sizes };
+        assert_eq!(asked(slot, 2829, small, 30, true), (Decision::PerformUpdate { next_updates: 3 }, false));
+        assert_eq!(initial_updates_since_rebuild(FullReason::ListMoved, 30), 0);
     }
 
     #[test]

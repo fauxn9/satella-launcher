@@ -4189,9 +4189,9 @@ fn low_spec_preset_preserves_explicit_memory_overrides_only() -> Result<()> {
 
     let mut cfg = LmbConfig::default();
     cfg.apply_profile("low-spec")?;
-    assert_eq!(cfg.graphics.stream_budget, 3600);
+    assert_eq!(cfg.graphics.stream_budget, 0);
     assert_eq!(cfg.graphics.upscaler, "dlss");
-    assert_eq!(cfg.graphics.upscaler_mode, "quality");
+    assert_eq!(cfg.graphics.upscaler_mode, "perf");
     assert_eq!(cfg.graphics.rr_rt_blend, "off");
 
     let (env, _) = v07_env(root, &cfg, &host)?;

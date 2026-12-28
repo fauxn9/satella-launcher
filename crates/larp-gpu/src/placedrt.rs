@@ -355,7 +355,7 @@ fn place(
         drop(heap);
         return Err(Fallback::Hold(e));
     }
-    if !(injected(Stage::Tag).is_ok() && crate::hostmem::try_heap(crate::hostmem::Pool::Textures, &heap)) {
+    if !(injected(Stage::Tag).is_ok() && crate::hostmem::try_heap(crate::hostmem::Pool::Textures, &heap, Some(shape_of(desc)))) {
         drop(texture);
         drop(heap);
         return Err(Fallback::Tag);
@@ -376,6 +376,18 @@ fn place(
     drop(texture);
     drop(heap);
     Err(why)
+}
+
+/// Local addition: for [`crate::minute`].
+fn shape_of(desc: &D3D12_RESOURCE_DESC1) -> crate::minute::Shape {
+    [
+        desc.Width as u32,
+        desc.Height,
+        u32::from(desc.DepthOrArraySize),
+        u32::from(desc.MipLevels),
+        desc.Format.0 as u32,
+        desc.Flags.0 as u32,
+    ]
 }
 
 fn castable_info(

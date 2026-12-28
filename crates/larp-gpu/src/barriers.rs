@@ -748,6 +748,7 @@ fn strip_illegal_compute_textures(read: &mut Read) -> usize {
     read.says = kept_says;
     read.zeroed = read.zeroed.iter().filter_map(|&i| remap.get(i).copied().flatten()).collect();
     read.copied = read.copied.iter().filter_map(|&i| remap.get(i).copied().flatten()).collect();
+    read.stored = read.stored.iter().filter_map(|&i| remap.get(i).copied().flatten()).collect();
     removed
 }
 
@@ -1736,6 +1737,9 @@ pub(crate) struct Read {
     /// As `zeroed`, of those that are [`Taken::Copied`]: recorded as the
     /// title states them, the zeros copied in behind ([`copied_batch`]).
     copied: Vec<usize>,
+    /// Those of `copied` that are cleared through an unordered view instead
+    /// ([`stores_zeros`]), on their way as those of `zeroed` are.
+    stored: Vec<usize>,
     /// `(texture_idx, PriorInList)` pairs resolved before `HostList::stated_all`
     /// appends this batch (reused across calls, matched by texture index).
     prior_in_list: Vec<(usize, PriorInList)>,
@@ -1774,6 +1778,7 @@ pub(crate) fn read(count: u32, groups: *const u8, read: &mut Read) {
     read.refused = 0;
     read.zeroed.clear();
     read.copied.clear();
+    read.stored.clear();
     read.prior_in_list.clear();
     read.guide_discard = None;
     read.guide_discard_flag = None;
@@ -2176,7 +2181,13 @@ impl Read {
                     zeros = verdict.zeroes();
                     if zeros {
                         let through_target = !self.direct || taken == Taken::Cleared;
-                        let list = if through_target { &mut self.zeroed } else { &mut self.copied };
+                        let list = if through_target {
+                            &mut self.zeroed
+                        } else if stores_zeros(copy, r.sub) {
+                            &mut self.stored
+                        } else {
+                            &mut self.copied
+                        };
                         list.push(self.textures.len());
                     } else if verdict == Verdict::OwnPages && !keeps_metadata(made_flags) {
                         flags &= !BARRIER_FLAG_DISCARD;
@@ -2338,6 +2349,13 @@ pub(crate) enum Wait {
     CopyAfter,
     /// After a buffer-only copy on the card.
     BufferCopyAfter,
+    /// Before an indirect draw of the distant windows' emissive mask
+    /// (`PS_DistantWindowEmissivesDeferred`, `LARP_WINDOW_FENCE`): its culling
+    /// dispatch wrote both the arguments and what the shaders read, and the
+    /// title orders neither. (Local addition, not of LarpMoreBetter's releases:
+    /// from VODKA 0.9.0, #4360 by @BUZZARDGTA, the barrier's design by @Obuk0,
+    /// GPL-3.0-or-later.)
+    WindowMask,
     /// Before the byte dump's copies (`LARP_DUMP_DRAW_BYTES`).
     #[cfg(feature = "diagnostics")]
     Dump,
@@ -2388,6 +2406,13 @@ impl Wait {
             Wait::CopyAfter | Wait::BufferCopyAfter => {
                 Global { sync: [SYNC_COPY, SYNC_ALL], access: [ACCESS_COPY_SOURCE | ACCESS_COPY_DEST, ACCESS_COMMON] }
             }
+            // The culling's compute writes before; the argument fetch and the
+            // shaders' reads after. ALL_SHADING holds the compute read of the
+            // arguments by a rectangle expansion too.
+            Wait::WindowMask => Global {
+                sync: [SYNC_COMPUTE_SHADING, SYNC_EXECUTE_INDIRECT | SYNC_ALL_SHADING],
+                access: [ACCESS_UNORDERED_ACCESS, ACCESS_INDIRECT_ARGUMENT | ACCESS_SHADER_RESOURCE],
+            },
             #[cfg(feature = "diagnostics")]
             Wait::Dump => Global { sync: [SYNC_ALL, SYNC_COPY], access: [ACCESS_COMMON, ACCESS_COMMON] },
         }
@@ -2401,6 +2426,7 @@ impl Wait {
             Wait::CopyBetween => "between the copies through a list buffer",
             Wait::CopyAfter => "after a copy on the card",
             Wait::BufferCopyAfter => "after a buffer copy on the card",
+            Wait::WindowMask => "before a distant window draw",
             Wait::Dump => "before the dump's copies of the draw above",
         }
     }
@@ -2411,6 +2437,7 @@ impl Wait {
             Wait::CopyBefore | Wait::BufferCopyBefore => stats::SITE_COPY_BEFORE,
             Wait::CopyBetween => stats::SITE_COPY_BETWEEN,
             Wait::CopyAfter | Wait::BufferCopyAfter => stats::SITE_COPY_AFTER,
+            Wait::WindowMask => stats::SITE_WINDOW_MASK,
             Wait::Dump => stats::SITE_DUMP,
         }
     }
@@ -3743,6 +3770,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
                 || !read.kept.is_empty()
                 || !read.zeroed.is_empty()
                 || !read.copied.is_empty()
+                || !read.stored.is_empty()
             {
                 list.t4_note_non_tex_barrier();
             }
@@ -3756,6 +3784,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
             && read.twins.is_empty()
             && read.zeroed.is_empty()
             && read.copied.is_empty()
+            && read.stored.is_empty()
             && exact_compute_uav(&read.kept, &read.textures)
             && list.store_prov_compute_uav_clean.load(Ordering::Relaxed)
             && !list.has_pending_barriers.load(Ordering::Relaxed)
@@ -3784,7 +3813,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         }
         #[cfg(feature = "diagnostics")]
         stated(list, read);
-        let has_zeros = !read.zeroed.is_empty() || !read.copied.is_empty();
+        let has_zeros = !read.zeroed.is_empty() || !read.copied.is_empty() || !read.stored.is_empty();
         let refine = crate::perf_flags::deep_barriers() && !has_zeros;
         capture_prior_before_stated(list, read);
         list.wait_for_copies_ahead(&mut read.textures);
@@ -3853,6 +3882,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         read.twins.clear();
         read.zeroed.clear();
         read.copied.clear();
+        read.stored.clear();
         read.prior_in_list.clear();
         read.orders_indirect
     })
@@ -3916,6 +3946,18 @@ fn should_zero_on_discard(
         DiscardZeroMode::All => true,
         DiscardZeroMode::Off => false,
     }
+}
+
+/// Whether the zeros of `sub` of `copy` are cleared in through unordered views
+/// (`crate::perf_flags::zero_stores`): it has them, and the range is of whole mips,
+/// as they are.
+fn stores_zeros(copy: &crate::resource::HostTexture, sub: [u32; 6]) -> bool {
+    if !crate::perf_flags::zero_stores() {
+        return false;
+    }
+    let [mips, slices, _] = copy.shape();
+    let (mip_range, slice_range) = clear_ranges(mips, slices, sub);
+    !mip_range.is_empty() && slice_range == (0..slices) && copy.zero_stores().is_some()
 }
 
 fn keeps_metadata(made: windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_FLAGS) -> bool {
@@ -4343,6 +4385,7 @@ fn zeroed_batch(textures: &[Texture], zeroed: &[usize], scratch: &mut BatchScrat
 /// flushing dirty L2 UAV/RT/copy lines on Blackwell without a global barrier.
 /// Other S3 picks use `SYNC_ALL / ACCESS_NO_ACCESS` for `LAYOUT_UNDEFINED`
 /// and request a companion `FLUSH_FOR_RT_CLEAR` global barrier for prior writers.
+#[cfg(test)]
 fn zeroed_batch_with_prior(
     textures: &[Texture],
     zeroed: &[usize],
@@ -4359,8 +4402,20 @@ fn zeroed_batch_through(
     through: Through,
     scratch: &mut BatchScratch,
 ) {
-    scratch.split(textures.len(), zeroed.len());
-    for &i in zeroed {
+    zeroed_batch_stored(textures, (zeroed, through), &[], prior_in_list, scratch);
+}
+
+/// [`zeroed_batch_through`] with the entries of `stored` besides, each on its way
+/// through a layout its unordered view clears it in ([`through_store`]).
+fn zeroed_batch_stored(
+    textures: &[Texture],
+    (zeroed, through): (&[usize], Through),
+    stored: &[usize],
+    prior_in_list: &[(usize, PriorInList)],
+    scratch: &mut BatchScratch,
+) {
+    scratch.split(textures.len(), zeroed.len() + stored.len());
+    for (i, stored) in zeroed.iter().map(|&i| (i, false)).chain(stored.iter().map(|&i| (i, true))) {
         let t = textures[i];
         if scratch.cleared.iter().any(|&c| textures[c].resource == t.resource && textures[c].sub == t.sub) {
             continue;
@@ -4374,6 +4429,8 @@ fn zeroed_batch_through(
             .map_or(PriorInList::Untouched, |&(_, p)| p);
         scratch.cleared_prior.push(prior);
         let fin = textures[last];
+        let through = if stored { through_store(fin.layout[1]) } else { through };
+        scratch.cleared_through.push((through, stored));
         let (after_sync, after_access) = post_zero_after(fin.sync[1], fin.access[1]);
         if after_sync != fin.sync[1] {
             scratch.widened_sync.push((last, after_sync));
@@ -4399,6 +4456,7 @@ fn zeroed_batch_through(
         let mut e = *t;
         if let Some(cpos) = scratch.cleared.iter().position(|&c| c == idx) {
             let prior = scratch.cleared_prior[cpos];
+            let (through, stored) = scratch.cleared_through[cpos];
             let scoped_clear = t.sync[0] != SYNC_SPLIT && t.sync[1] != SYNC_SPLIT;
             if scoped_clear
                 && let PriorInList::Uniform(prior_layout, prior_sync_after) = prior
@@ -4426,7 +4484,11 @@ fn zeroed_batch_through(
                 if scoped_clear {
                     e.sync[0] = SYNC_ALL;
                     e.access[0] = ACCESS_NO_ACCESS;
-                    scratch.needs_rt_flush = true;
+                    if stored {
+                        scratch.needs_store_flush = true;
+                    } else {
+                        scratch.needs_rt_flush = true;
+                    }
                 }
                 e.layout[1] = through.layout;
                 e.access[1] = through.access;
@@ -4450,13 +4512,23 @@ const THROUGH_TARGET: Through =
 const THROUGH_COMPUTE_COPY: Through =
     Through { sync: SYNC_COPY, access: ACCESS_COPY_DEST, layout: LAYOUT_COMPUTE_COPY_DEST };
 
+/// Where an unordered view clears a texture whose chain ends in `layout`: there, if a
+/// direct list writes it in that layout, so that no layout changes behind the clear.
+fn through_store(layout: u32) -> Through {
+    let layout = if layout == LAYOUT_DIRECT_UNORDERED_ACCESS { layout } else { LAYOUT_UNORDERED_ACCESS };
+    Through { sync: SYNC_CLEAR_UAV, access: ACCESS_UNORDERED_ACCESS, layout }
+}
+
 /// Per-thread clear and copy batches. Only growth past the previous high
 /// water mark needs to allocate.
 #[derive(Default)]
 struct BatchScratch {
     cleared: Vec<usize>,
     cleared_prior: Vec<PriorInList>,
+    /// Where each of `cleared` is cleared, and whether through an unordered view.
+    cleared_through: Vec<(Through, bool)>,
     needs_rt_flush: bool,
+    needs_store_flush: bool,
     dropped: Vec<bool>,
     then: Vec<Texture>,
     first: Vec<Texture>,
@@ -4477,7 +4549,9 @@ impl BatchScratch {
     fn split(&mut self, textures: usize, zeroed: usize) {
         self.cleared.clear();
         self.cleared_prior.clear();
+        self.cleared_through.clear();
         self.needs_rt_flush = false;
+        self.needs_store_flush = false;
         self.widened_sync.clear();
         self.dropped.clear();
         self.dropped.resize(textures, false);
@@ -4624,10 +4698,31 @@ fn zero_on_compute(
     DISCARDS.zeroed(false, scratch.cleared.len());
 }
 
-fn ensure_rt_clear_flush(kept: &mut Vec<Global>) {
-    if !kept.iter().any(|&g| g == FULL || g == FLUSH_FOR_RT_CLEAR) {
-        kept.push(FLUSH_FOR_RT_CLEAR);
+fn ensure_clear_flush(kept: &mut Vec<Global>, flush: Global) {
+    if !kept.iter().any(|&g| g == FULL || g == flush) {
+        kept.push(flush);
     }
+}
+
+/// Clears through their unordered views the entries [`zeroed_batch_stored`] took
+/// `through` a layout for that, behind its first batch. The list is left with the
+/// heap of those views, which the next draw or dispatch replaces.
+fn clear_stored(list: &HostList, read: &Read, cleared: &[usize], through: &[(Through, bool)]) {
+    let Some(heap) = crate::resource::zero_store_heap() else { return };
+    let commands = list.list7();
+    // SAFETY: an open direct list, and a heap that is never let go.
+    unsafe { commands.SetDescriptorHeaps(&[Some(heap.clone())]) };
+    for (&i, _) in cleared.iter().zip(through).filter(|(_, (_, stored))| *stored) {
+        let Some(copy) = read.says.get(i).and_then(|&(at, _)| read.copies.get(at)) else { continue };
+        let Some(views) = copy.zero_stores() else { continue };
+        let [mips, slices, _] = copy.shape();
+        for (seen, plain) in clear_ranges(mips, slices, read.textures[i].sub).0.filter_map(|mip| views.handles(mip)) {
+            // SAFETY: views of a live texture the list holds (`HostList::stated_all`),
+            // which the batch before took to a layout its unordered views clear it in.
+            unsafe { commands.ClearUnorderedAccessViewUint(seen, plain, &copy.texture, &[0; 4], &[]) };
+        }
+    }
+    list.pass_took_heap();
 }
 
 /// Where the title's discard enters with `SYNC_NONE`, emit a companion
@@ -4702,9 +4797,9 @@ fn zero_textures(list: &HostList, read: &mut Read, base_idx: usize) {
             list.widen_stated_entry_sync(base_idx, &scratch.widened_sync);
             return;
         }
-        let planned = zero_plan_with_prior(
+        let mut planned = zero_plan_with_prior(
             &read.textures,
-            &read.zeroed,
+            (&read.zeroed, &read.stored),
             &read.prior_in_list,
             needed,
             reserve_views,
@@ -4717,6 +4812,11 @@ fn zero_textures(list: &HostList, read: &mut Read, base_idx: usize) {
                 SKIPPED.store(true, Relaxed);
                 tracing::warn!("alias pool: RTV allocation failed; discards keep the title batch without clears (said once)");
             }
+            if !read.stored.is_empty() {
+                // (Those take no target's view.)
+                zeroed_batch_stored(&read.textures, (&[], THROUGH_TARGET), &read.stored, &[], scratch);
+                planned = Some(());
+            }
         }
         let zeros = (!read.copied.is_empty()).then(zero_texels).flatten();
         if zeros.is_some() {
@@ -4728,21 +4828,31 @@ fn zero_textures(list: &HostList, read: &mut Read, base_idx: usize) {
         }
         let _ = !scratch.copied_picks.is_empty()
             && ensure_memory_drain(&mut read.kept, &read.textures, &scratch.cleared, &scratch.copied_picks);
+        if scratch.needs_store_flush {
+            // (A global barrier takes no narrower scope here: D3D12 refuses COMMON
+            // with `SYNC_CLEAR_UAV`, and any other access after COMMON.)
+            read.kept.clear();
+            read.kept.push(FULL);
+        }
         if scratch.needs_rt_flush {
-            ensure_rt_clear_flush(&mut read.kept);
+            ensure_clear_flush(&mut read.kept, FLUSH_FOR_RT_CLEAR);
         }
         // If RTV reservation failed, use the title batch without any clear
         // transitions. Copies still run when their zero buffer is available.
         let first = if planned.is_some() { &mut scratch.first } else { &mut read.textures };
         prepare_copy_transitions(first, &scratch.to_copy);
+        crate::cardzones::own(list, "layer: zeros of shared textures");
         record(list.list7(), &read.kept, first, false);
-        for &i in &scratch.cleared {
+        for (&i, _) in scratch.cleared.iter().zip(&scratch.cleared_through).filter(|(_, (_, stored))| !stored) {
             let t = &read.textures[i];
             if let Some(&(at, _)) = read.says.get(i)
                 && let Some(host_tex) = read.copies.get(at)
             {
                 clear_range_cached(list.list7(), host_tex, t.sub);
             }
+        }
+        if scratch.cleared_through.iter().any(|&(_, stored)| stored) {
+            clear_stored(list, read, &scratch.cleared, &scratch.cleared_through);
         }
         // (Behind the title's batch and the clears, whose textures are others.)
         if let Some(zeros) = zeros
@@ -4951,7 +5061,7 @@ fn zero_plan(
     reserve: impl FnOnce(usize) -> Result<(), ()>,
     scratch: &mut BatchScratch,
 ) -> Option<()> {
-    zero_plan_with_prior(textures, zeroed, &[], needed, reserve, scratch)
+    zero_plan_with_prior(textures, (zeroed, &[]), &[], needed, reserve, scratch)
 }
 
 /// The batches [`zero_textures`] records: [`zeroed_batch_with_prior`] of the
@@ -4963,7 +5073,7 @@ fn zero_plan(
 /// `scratch`, reused across calls.
 fn zero_plan_with_prior(
     textures: &[Texture],
-    zeroed: &[usize],
+    (zeroed, stored): (&[usize], &[usize]),
     prior_in_list: &[(usize, PriorInList)],
     needed: usize,
     reserve: impl FnOnce(usize) -> Result<(), ()>,
@@ -4974,13 +5084,15 @@ fn zero_plan_with_prior(
         // must not carry the last call's clears or restores into it.
         scratch.cleared.clear();
         scratch.cleared_prior.clear();
+        scratch.cleared_through.clear();
         scratch.needs_rt_flush = false;
+        scratch.needs_store_flush = false;
         scratch.widened_sync.clear();
         scratch.then.clear();
         scratch.first.clear();
         return None;
     }
-    zeroed_batch_with_prior(textures, zeroed, prior_in_list, scratch);
+    zeroed_batch_stored(textures, (zeroed, THROUGH_TARGET), stored, prior_in_list, scratch);
     Some(())
 }
 
@@ -5548,7 +5660,8 @@ pub(crate) mod stats {
     pub(crate) const TWINS_IN: usize = 31;
     pub(crate) const TWINS_OUT: usize = 32;
     pub(crate) const TWINS_NOT: usize = 33;
-    const COUNTERS: usize = 34;
+    pub(crate) const SITE_WINDOW_MASK: usize = 34;
+    const COUNTERS: usize = 35;
 
     static COUNT: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
     /// Entries by their four values (all read, kept or not).
@@ -5716,7 +5829,7 @@ pub(crate) mod stats {
         tracing::debug!(
             "  host barrier calls per frame by site: {:.1} for the title's groups, {:.1} before, {:.1} between and \
              {:.1} after copies on the card, {:.1} before the dump's copies, {:.1} for pipeline syncs, {:.1} after a \
-             clamp; {:.1} of these between \
+             clamp, {:.1} before distant window draws; {:.1} of these between \
              two draws of one target set in a host list (an upper bound on the render passes they end); pipeline \
              syncs seen: {:.1} 0x420, {:.1} 0x418",
             c[SITE_TITLE],
@@ -5726,6 +5839,7 @@ pub(crate) mod stats {
             c[SITE_DUMP],
             c[SITE_SYNC],
             c[SITE_CLAMP_AFTER],
+            c[SITE_WINDOW_MASK],
             c[BETWEEN_DRAWS],
             c[SYNC_420],
             c[SYNC_418],
@@ -6267,6 +6381,25 @@ mod tests {
         assert_eq!(taken(compute, [ACCESS_RENDER_TARGET, ACCESS_SHADER_RESOURCE]), (vec![[ACCESS_COMMON; 2]], 1));
         let unpaired = Global { sync: [SYNC_NONE, SYNC_ALL], access: [ACCESS_UNORDERED_ACCESS; 2] };
         assert!(!unpaired.global_takes());
+    }
+
+    #[test]
+    fn window_mask_wait_covers_the_argument_fetch_and_shader_reads() {
+        use windows::Win32::Graphics::Direct3D12::{
+            D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT, D3D12_BARRIER_ACCESS_SHADER_RESOURCE,
+            D3D12_BARRIER_ACCESS_UNORDERED_ACCESS, D3D12_BARRIER_SYNC_ALL_SHADING, D3D12_BARRIER_SYNC_COMPUTE_SHADING,
+            D3D12_BARRIER_SYNC_EXECUTE_INDIRECT,
+        };
+        let g = Wait::WindowMask.global();
+        assert!(g.orders_indirect());
+        assert!(g.global_takes());
+        let indirect_and_shaders = D3D12_BARRIER_SYNC_EXECUTE_INDIRECT.0 | D3D12_BARRIER_SYNC_ALL_SHADING.0;
+        assert_eq!(g.sync, [D3D12_BARRIER_SYNC_COMPUTE_SHADING.0 as u32, indirect_and_shaders as u32]);
+        let reads = D3D12_BARRIER_ACCESS_INDIRECT_ARGUMENT.0 | D3D12_BARRIER_ACCESS_SHADER_RESOURCE.0;
+        assert_eq!(g.access, [D3D12_BARRIER_ACCESS_UNORDERED_ACCESS.0 as u32, reads as u32]);
+        // It never stands for a copy's wait, nor is one put in its place.
+        assert!(!can_collapse_copy_wait(Some(Wait::CopyAfter), Wait::WindowMask, false));
+        assert!(!can_collapse_copy_wait(Some(Wait::WindowMask), Wait::CopyBefore, false));
     }
 
     #[test]
@@ -7768,7 +7901,7 @@ mod tests {
         let drained = ensure_memory_drain(&mut kept, &mixed_textures, &scratch.cleared, &[1]);
         assert!(!drained);
         if scratch.needs_rt_flush && !drained {
-            ensure_rt_clear_flush(&mut kept);
+            ensure_clear_flush(&mut kept, FLUSH_FOR_RT_CLEAR);
         }
         assert!(kept.contains(&FLUSH_FOR_RT_CLEAR), "mixed Cleared+Copied batch must not lose RT flush");
 
@@ -7778,9 +7911,9 @@ mod tests {
             access: [ACCESS_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE],
         };
         let mut kept2 = vec![narrow];
-        ensure_rt_clear_flush(&mut kept2);
+        ensure_clear_flush(&mut kept2, FLUSH_FOR_RT_CLEAR);
         assert_eq!(kept2, vec![narrow, FLUSH_FOR_RT_CLEAR]);
-        ensure_rt_clear_flush(&mut kept2);
+        ensure_clear_flush(&mut kept2, FLUSH_FOR_RT_CLEAR);
         assert_eq!(kept2.len(), 2);
     }
 

@@ -1,3 +1,22 @@
+# Crédits
+
+Satella Launcher est une version modifiée de [LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) 0.9.1. Presque tout le travail est le leur, et celui de [larp-frontier](https://git.gtahub.st/cuddlyblanket/larp-frontier) (CuddlyBlanket), dont LarpMoreBetter part. Leur page de crédits est gardée telle quelle plus bas.
+
+Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf mention contraire :
+
+| Quoi | D'où |
+|---|---|
+| Densité de la foule et du trafic, fenêtres lointaines la nuit, ordre de lecture des textures | skuza-oss/vodka |
+| Un seul arrêt de la carte pour toutes les fenêtres | recompdev/tequila |
+| Cinq calculs réécrits | InternalEXE/coroq 1.5.1, adaptés |
+| Un cadrage par fil d'éclairage | bugs trouvés par skuza-oss/vodka (3051 et 5123), corrigés aussi par recompdev/tequila et DKSus17/Suspect 2.3.0 |
+| Génération d'images FSR | sazory28/vodka-nomesh-lowspec et cgz12345/vodka-legacy, sur les sources d'AMD FidelityFX SDK 2.4.0 (licence MIT, en tête de chaque fichier) |
+| Garde des constantes sur NVIDIA | LarpMoreBetter 0.8.0 : PoPoGH (constat) et alfredhermesthethird |
+
+L'image animée du fond appartient à son auteur (signature « SENJOUGAHARA » dans l'image). Elle n'est pas sous GPL.
+
+---
+
 # Credits and Build Lineage
 
 ## Upstream foundation
@@ -51,6 +70,10 @@ Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
 cargo test --locked --release
 cargo build --locked --release --target x86_64-pc-windows-msvc -p larp-launcher
 ```
+
+## Programs of other projects
+
+The programs of `crates/larp-gpu/src/shaders/rewritten/` (two gathers of diffuse light, its resolve over time, two sorts of the pieces of objects) are by the Coroq contributors, Copyright (C) 2026, `GPL-3.0-or-later` (Coroq 1.5.1). They are changed here: the registers are those of our native root signature, and what they compute was brought to what our translations of the title's programs compute. (Added by Satella Launcher, not in LarpMoreBetter's releases.)
 
 ## Third-party notices
 

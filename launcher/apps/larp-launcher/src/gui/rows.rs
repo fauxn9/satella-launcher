@@ -410,6 +410,23 @@ impl Row {
     }
 }
 
+/// Lower case without accents, so "detail" finds "Détail".
+pub(crate) fn search_form(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'à' | 'â' | 'ä' => 'a',
+            'ç' => 'c',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'î' | 'ï' => 'i',
+            'ô' | 'ö' => 'o',
+            'ù' | 'û' | 'ü' => 'u',
+            '_' | '-' | '’' | '\'' => ' ',
+            c => c,
+        })
+        .collect()
+}
+
 pub(crate) fn index(key: &str) -> usize {
     ROWS.iter()
         .position(|row| row.key == key)

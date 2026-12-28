@@ -1,0 +1,43 @@
+# Publie une version du launcher. `scripts/publier.ps1` envoie sur la branche
+# `publication` : le zip en morceaux (GitHub refuse les fichiers de plus de
+# 100 Mo), SHA256SUMS.txt, VERSION et NOTES.md. Ici, le zip est recollé et
+# vérifié, la version est créée, puis la branche est effacée.
+name: Publier une version
+
+on:
+  push:
+    branches: [publication]
+
+permissions:
+  contents: write
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Prendre les fichiers
+        run: |
+          set -euo pipefail
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Recoller et vérifier le zip
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          zip="SatellaLauncher-v$version.zip"
+          cat "$zip".[0-9][0-9][0-9] > "$zip"
+          grep -q "  $zip\$" SHA256SUMS.txt
+          sha256sum --strict -c SHA256SUMS.txt
+          echo "version=$version" >> "$GITHUB_ENV"
+          echo "zip=$zip" >> "$GITHUB_ENV"
+      - name: Créer la version
+        run: >
+          gh release create "v$version" "$zip" SHA256SUMS.txt
+          --repo "$GITHUB_REPOSITORY" --verify-tag --latest
+          --title "Satella Launcher $version" --notes-file NOTES.md
+      - name: Effacer la branche
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/publication"

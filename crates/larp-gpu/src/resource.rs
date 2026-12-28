@@ -1521,6 +1521,9 @@ pub(crate) struct HostTexture {
     zero_rtvs: std::sync::OnceLock<Option<CachedRtvViews>>,
     /// Frame throttle tag when `DISCARD_RTV_ARENA` cannot grow transiently.
     zero_rtvs_failed: std::sync::atomic::AtomicU64,
+    /// Lazy persistent unordered views, one a mip, for `DISCARD_ZERO` clears of a
+    /// texture that is no render target ([`HostTexture::zero_stores`]).
+    zero_stores: std::sync::OnceLock<Option<CachedStoreViews>>,
 }
 
 #[derive(Clone, Copy)]
@@ -1643,6 +1646,141 @@ static DISCARD_RTV_ARENA: std::sync::Mutex<DiscardRtvArena> = std::sync::Mutex::
     _heaps: Vec::new(),
     free: Vec::new(),
 });
+
+/// The unordered views a texture's zeros are cleared in through, one a mip: every
+/// slice of it, its whole depth. Their slots in [`StoreViews`] go back with the
+/// texture, which every list that cleared it holds until the card is done with it.
+pub(crate) struct CachedStoreViews {
+    slots: Box<[u32]>,
+}
+
+impl CachedStoreViews {
+    /// The view of `mip` as `ClearUnorderedAccessViewUint` takes it: in the heap the
+    /// list has set ([`zero_store_heap`]), and where the driver reads it at the call.
+    pub(crate) fn handles(
+        &self,
+        mip: u32,
+    ) -> Option<(
+        windows::Win32::Graphics::Direct3D12::D3D12_GPU_DESCRIPTOR_HANDLE,
+        windows::Win32::Graphics::Direct3D12::D3D12_CPU_DESCRIPTOR_HANDLE,
+    )> {
+        let views = store_views()?;
+        self.slots.get(mip as usize).map(|&slot| (views.seen(slot), views.at(views.plain_start, slot)))
+    }
+}
+
+impl Drop for CachedStoreViews {
+    fn drop(&mut self) {
+        if let Some(views) = store_views() {
+            views.free.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(&self.slots);
+        }
+    }
+}
+
+/// The slots of [`CachedStoreViews`], each in a heap shaders see and in one only the
+/// CPU reads, as the clear of an unordered view asks.
+struct StoreViews {
+    heap: windows::Win32::Graphics::Direct3D12::ID3D12DescriptorHeap,
+    _plain: windows::Win32::Graphics::Direct3D12::ID3D12DescriptorHeap,
+    seen_start: usize,
+    seen_gpu: u64,
+    plain_start: usize,
+    step: usize,
+    free: std::sync::Mutex<Vec<u32>>,
+}
+
+impl StoreViews {
+    /// The alias pool has some 650 members, few with more than one mip. A texture
+    /// that finds no slot is given its zeros by a copy.
+    const SLOTS: u32 = 4096;
+
+    /// (On discrete NVIDIA cards, where the clears were measured to be the faster
+    /// way: on an RTX 2060, 106 MB of 204 textures in 0.35 ms, copied in 1.18.)
+    fn make(host: &crate::host::Host) -> Option<Self> {
+        if !host.is_discrete_nvidia() {
+            return None;
+        }
+        use windows::Win32::Graphics::Direct3D12::{
+            D3D12_DESCRIPTOR_HEAP_DESC, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+            D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, ID3D12DescriptorHeap,
+        };
+        let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+        // SAFETY: plain creations and queries on our device.
+        unsafe {
+            let made = |flags| {
+                host.device.CreateDescriptorHeap::<ID3D12DescriptorHeap>(&D3D12_DESCRIPTOR_HEAP_DESC {
+                    Type: kind,
+                    NumDescriptors: Self::SLOTS,
+                    Flags: flags,
+                    NodeMask: 0,
+                })
+            };
+            let heap = made(D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE).ok()?;
+            let plain = made(D3D12_DESCRIPTOR_HEAP_FLAG_NONE).ok()?;
+            crate::host::name(&heap, || "views of the zeros of shared textures".to_owned());
+            Some(Self {
+                seen_start: heap.GetCPUDescriptorHandleForHeapStart().ptr,
+                seen_gpu: heap.GetGPUDescriptorHandleForHeapStart().ptr,
+                plain_start: plain.GetCPUDescriptorHandleForHeapStart().ptr,
+                step: host.device.GetDescriptorHandleIncrementSize(kind) as usize,
+                heap,
+                _plain: plain,
+                free: std::sync::Mutex::new((0..Self::SLOTS).rev().collect()),
+            })
+        }
+    }
+
+    fn at(&self, start: usize, slot: u32) -> windows::Win32::Graphics::Direct3D12::D3D12_CPU_DESCRIPTOR_HANDLE {
+        windows::Win32::Graphics::Direct3D12::D3D12_CPU_DESCRIPTOR_HANDLE { ptr: start + slot as usize * self.step }
+    }
+
+    fn seen(&self, slot: u32) -> windows::Win32::Graphics::Direct3D12::D3D12_GPU_DESCRIPTOR_HANDLE {
+        windows::Win32::Graphics::Direct3D12::D3D12_GPU_DESCRIPTOR_HANDLE {
+            ptr: self.seen_gpu + u64::from(slot) * self.step as u64,
+        }
+    }
+
+    fn take(&self, count: u32) -> Option<Box<[u32]>> {
+        let mut free = self.free.lock().unwrap_or_else(|e| e.into_inner());
+        let left = free.len().checked_sub(count as usize)?;
+        Some(free.split_off(left).into())
+    }
+}
+
+fn store_views() -> Option<&'static StoreViews> {
+    static VIEWS: std::sync::OnceLock<Option<StoreViews>> = std::sync::OnceLock::new();
+    VIEWS.get_or_init(|| StoreViews::make(crate::host::host()?)).as_ref()
+}
+
+/// The heap a list sets before it clears through [`CachedStoreViews`].
+pub(crate) fn zero_store_heap() -> Option<&'static windows::Win32::Graphics::Direct3D12::ID3D12DescriptorHeap> {
+    store_views().map(|views| &views.heap)
+}
+
+/// The format of the unordered view that clears a texture of `format` to zero, given
+/// the formats it is castable to: its own, or one of its family that stores (zero is
+/// the same bits in all of them). `None` for a family with none.
+fn zero_store_format(format: u32, casts: &[u32]) -> Option<u32> {
+    match format {
+        1 => Some(3),   // R32G32B32A32_TYPELESS -> R32G32B32A32_UINT
+        9 => Some(12),  // R16G16B16A16_TYPELESS -> R16G16B16A16_UINT
+        15 => Some(17), // R32G32_TYPELESS -> R32G32_UINT
+        23 => Some(25), // R10G10B10A2_TYPELESS -> R10G10B10A2_UINT
+        27 => Some(30), // R8G8B8A8_TYPELESS -> R8G8B8A8_UINT
+        33 => Some(36), // R16G16_TYPELESS -> R16G16_UINT
+        39 => Some(42), // R32_TYPELESS -> R32_UINT
+        48 => Some(50), // R8G8_TYPELESS -> R8G8_UINT
+        53 => Some(57), // R16_TYPELESS -> R16_UINT
+        60 => Some(62), // R8_TYPELESS -> R8_UINT
+        90 => Some(87), // B8G8R8A8_TYPELESS -> B8G8R8A8_UNORM
+        92 => Some(88), // B8G8R8X8_TYPELESS -> B8G8R8X8_UNORM
+        // An sRGB texture has no unordered view of its own format.
+        29 => [30, 28].into_iter().find(|cast| casts.contains(cast)),
+        91 => casts.contains(&87).then_some(87),
+        _ if crate::barriers::is_typeless_format(format) => None,
+        _ => Some(format),
+    }
+}
 
 /// The layouts of a host texture's subresources ([`HostTexture::layouts`]):
 /// one for all, or one each (by subresource index: mip, then slice, then
@@ -2644,6 +2782,7 @@ impl HostTexture {
             zero_copy: std::sync::OnceLock::new(),
             zero_rtvs: std::sync::OnceLock::new(),
             zero_rtvs_failed: std::sync::atomic::AtomicU64::new(0),
+            zero_stores: std::sync::OnceLock::new(),
             texture,
             bytes,
             flags: desc.Flags.0 as u32,
@@ -2942,6 +3081,86 @@ impl HostTexture {
         }
         let _ = self.zero_rtvs.set(Some(views));
         self.zero_rtvs.get().and_then(Option::as_ref)
+    }
+
+    /// The unordered views its zeros are cleared in through, made at the first call.
+    /// `None` for good where it has none: no unordered access, a format the card does
+    /// not store, several samples or planes, or no slot left.
+    pub(crate) fn zero_stores(&self) -> Option<&CachedStoreViews> {
+        self.zero_stores.get_or_init(|| self.make_zero_stores()).as_ref()
+    }
+
+    fn make_zero_stores(&self) -> Option<CachedStoreViews> {
+        use windows::Win32::Graphics::Direct3D12::*;
+        use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
+        use windows::core::Interface;
+
+        let [mips, slices, planes] = self.shape;
+        let flags = D3D12_RESOURCE_FLAGS(self.flags as i32);
+        if planes != 1
+            || self.samples != 1
+            || !flags.contains(D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)
+            || flags.contains(D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL)
+        {
+            return None;
+        }
+        let format = zero_store_format(self.format, &self.casts).filter(|&f| crate::descriptor::host::typed_store(f))?;
+        let kind = crate::barriers::rtv_kind(self.desc.Dimension, self.desc.DepthOrArraySize > 1)?;
+        let host = crate::host::host()?;
+        let mut made_on: Option<ID3D12Device> = None;
+        // SAFETY: a plain query of a live texture.
+        unsafe { self.texture.GetDevice(&mut made_on) }.ok()?;
+        if made_on?.as_raw() != host.device.as_raw() {
+            return None;
+        }
+        let heaps = store_views()?;
+        let views = CachedStoreViews { slots: heaps.take(mips)? };
+        for (mip, &slot) in (0..mips).zip(&views.slots) {
+            let (dimension, whole) = match kind {
+                crate::barriers::RtvKind::Texture1D => (
+                    D3D12_UAV_DIMENSION_TEXTURE1D,
+                    D3D12_UNORDERED_ACCESS_VIEW_DESC_0 { Texture1D: D3D12_TEX1D_UAV { MipSlice: mip } },
+                ),
+                crate::barriers::RtvKind::Texture1DArray => (
+                    D3D12_UAV_DIMENSION_TEXTURE1DARRAY,
+                    D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                        Texture1DArray: D3D12_TEX1D_ARRAY_UAV { MipSlice: mip, FirstArraySlice: 0, ArraySize: slices },
+                    },
+                ),
+                crate::barriers::RtvKind::Texture2D => (
+                    D3D12_UAV_DIMENSION_TEXTURE2D,
+                    D3D12_UNORDERED_ACCESS_VIEW_DESC_0 { Texture2D: D3D12_TEX2D_UAV { MipSlice: mip, PlaneSlice: 0 } },
+                ),
+                crate::barriers::RtvKind::Texture2DArray => (
+                    D3D12_UAV_DIMENSION_TEXTURE2DARRAY,
+                    D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                        Texture2DArray: D3D12_TEX2D_ARRAY_UAV {
+                            MipSlice: mip,
+                            FirstArraySlice: 0,
+                            ArraySize: slices,
+                            PlaneSlice: 0,
+                        },
+                    },
+                ),
+                crate::barriers::RtvKind::Texture3D => (
+                    D3D12_UAV_DIMENSION_TEXTURE3D,
+                    D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                        Texture3D: D3D12_TEX3D_UAV { MipSlice: mip, FirstWSlice: 0, WSize: u32::MAX },
+                    },
+                ),
+            };
+            let view = D3D12_UNORDERED_ACCESS_VIEW_DESC {
+                Format: DXGI_FORMAT(format as i32),
+                ViewDimension: dimension,
+                Anonymous: whole,
+            };
+            for start in [heaps.seen_start, heaps.plain_start] {
+                // SAFETY: a slot of our own that no list on the card reads
+                // ([`CachedStoreViews`]), and a view of a mip the live texture has.
+                unsafe { host.device.CreateUnorderedAccessView(&self.texture, None, Some(&view), heaps.at(start, slot)) };
+            }
+        }
+        Some(views)
     }
 
     /// The layout each of its subresources has after the lists submitted
@@ -3957,6 +4176,22 @@ pub(crate) fn committed_for_paging_test() -> This {
     let desc = ResourceDesc {
         dimension: 3, alignment: 0, width: 16, height: 16, depth_or_array_size: 1,
         mip_levels: 1, format: 28, sample_count: 1, sample_quality: 0, layout: 0, flags: 0,
+    };
+    let heap = HeapProperties { kind: 1, cpu_pages: 0, pool: 0, creation_nodes: 1, visible_nodes: 1 };
+    let mut this = std::ptr::null();
+    let hr = create_committed(
+        std::ptr::null(), &heap, 0, &desc, 0, std::ptr::null(), &RESOURCE_IIDS[0], &mut this,
+    );
+    assert_eq!(hr, S_OK);
+    this
+}
+
+/// A square texture of `size` with memory of its own, in the console's plain layout.
+#[cfg(test)]
+pub(crate) fn plain_texture_for_test(size: u32, format: u32, flags: u32) -> This {
+    let desc = ResourceDesc {
+        dimension: 3, alignment: 0, width: u64::from(size), height: size, depth_or_array_size: 1,
+        mip_levels: 1, format, sample_count: 1, sample_quality: 0, layout: 0x100, flags,
     };
     let heap = HeapProperties { kind: 1, cpu_pages: 0, pool: 0, creation_nodes: 1, visible_nodes: 1 };
     let mut this = std::ptr::null();

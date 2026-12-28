@@ -376,7 +376,7 @@ pub(crate) fn enqueue(device: &ID3D12Device, resource: &ID3D12Resource) -> bool 
     // enqueue alone; the paging queue signals `value` once resident.
     let batch = [Some(pageable)];
     let make_resident = |flags| unsafe { paging_device.EnqueueMakeResident(flags, &batch, &f.fence, value) };
-    let (asked, owed) = resident_or_owed(retries, make_resident, crate::cardmem::relieve);
+    let (asked, owed) = resident_or_owed(retries, make_resident, crate::cardmem::relieve_refused);
     if owed {
         owe_residency(device, resource);
     }

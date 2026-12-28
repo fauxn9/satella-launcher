@@ -2265,7 +2265,7 @@ mod tests {
 
     #[test]
     fn v09_and_v08_runtimes_verify_natively_and_future_series_are_refused() -> Result<()> {
-        for version in ["v0.8.0", "v0.8.1", "v0.9.0"] {
+        for version in ["v0.8.0", "v0.8.1", "v0.9.0", "1.0.0", "v1.2.3"] {
             let d = tempfile::tempdir()?;
             fs::create_dir(d.path().join("bin"))?;
             let manifest = serde_json::json!({
@@ -2297,7 +2297,7 @@ mod tests {
             );
             assert!(verify_for_launch_with_options(d.path(), false)?.is_v07);
         }
-        for version in ["v0.10.0", "v1.0.0", "v0.5.0"] {
+        for version in ["v0.10.0", "v2.0.0", "v0.5.0"] {
             let d = tempfile::tempdir()?;
             fs::create_dir(d.path().join("bin"))?;
             fs::write(

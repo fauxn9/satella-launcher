@@ -36,6 +36,7 @@ mod relocate;
 mod replay;
 pub mod resolve;
 mod stacks;
+mod stall_watch;
 mod threads;
 mod thunks;
 mod tls;
@@ -58,6 +59,7 @@ pub use hooks::{know_watchdog_kills, watchdog_heartbeat, watchdog_quit_flag};
 pub use resolve::{ImportResolver, Provenance, Resolution};
 pub use rea_prof::{ScoreWindowSource, rea_profiler_frame, start_rea_profiler};
 pub use stacks::{dump_stacks, dump_stacks_on_schedule};
+pub use stall_watch::start_stall_watch;
 pub use threads::{disable_thread_calls, set_before_detach};
 pub use thunks::UnimplementedPolicy;
 pub use tls::{

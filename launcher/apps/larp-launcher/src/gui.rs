@@ -31,6 +31,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 mod achievements_view;
+mod backdrop;
 mod design;
 #[cfg(windows)]
 mod desktop;
@@ -222,7 +223,7 @@ const PRESET_KEEP: u32 = 2095;
 const ACH_ITEM_BASE: u32 = 2100;
 const CHOICE: u32 = 2700;
 const TEMPLATE: u32 = 3000;
-const RELEASES: &str = "https://github.com/larp-more-better/larp-more-better/releases";
+const RELEASES: &str = updater::DEFAULT_RELEASES_PAGE;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Page {
@@ -546,14 +547,9 @@ pub struct AppState {
     pub text: Option<TextSystem>,
     seq: u64,
     pub backdrop: Image,
-    alternate: Option<Image>,
-    pub home_bg: bool,
+    live_backdrop: backdrop::LiveBackdrop,
     pub bg_revision: u64,
-    sources: Option<(Option<image::DynamicImage>, Option<image::DynamicImage>)>,
-    custom_art: bool,
-    logo_art: bool,
     pub live_resize: bool,
-    resampled: bool,
     springs: std::collections::HashMap<u32, Spring>,
     pub animate: bool,
     pub os_reduce: bool,
@@ -826,14 +822,9 @@ impl AppState {
             text: Some(TextSystem::new()),
             seq: 0,
             backdrop: Image::new(0, 0),
-            alternate: None,
-            home_bg: false,
+            live_backdrop: backdrop::LiveBackdrop::new(),
             bg_revision: 0,
-            sources: None,
-            custom_art: false,
-            logo_art: false,
             live_resize: false,
-            resampled: true,
             springs: Default::default(),
             animate: false,
             os_reduce: false,
@@ -910,6 +901,12 @@ impl AppState {
             s.start_native_scan()?;
         } else if !smoke && s.probe.is_none() {
             s.start_health();
+        }
+        if !smoke
+            && s.stamp.is_none()
+            && let Err(e) = s.apply_native_recommendation()
+        {
+            s.toast(format!("Could not apply recommended preset · {e:#}"), None);
         }
         Ok(s)
     }
@@ -1522,6 +1519,10 @@ impl AppState {
         }
     }
     fn active_preset(&self) -> &str {
+        // Setup applies the default card, so it shows from the first opening.
+        if !self.live() && self.stamp.is_none() {
+            return &BUILTIN_PRESETS[self.recommended()].name;
+        }
         let preferred = self
             .settings
             .get("meta", "launcher_preset")
@@ -1585,23 +1586,11 @@ impl AppState {
     }
     fn recommendation_label(&self) -> String {
         let name = preset_library::display_name(&BUILTIN_PRESETS[self.recommended()].name);
-        match self.hw.dedicated_mib.filter(|n| *n >= 512) {
-            Some(mib) => format!(
-                "Recommended for your {} GPU: {name}",
-                paint::readable_mib(mib)
-            ),
-            None => format!("Recommended preset: {name}"),
-        }
+        format!("Default preset: {name}")
     }
+    /// LOW SPEC on every graphics card.
     fn recommended(&self) -> usize {
-        let key = preflight::recommended_profile_for_vram(self.hw.dedicated_mib);
-        match key {
-            "ps5-pro" => 0,
-            "series-s" => 2,
-            "low-spec" | "low-end" => 3,
-            "high-end" => 4,
-            _ => 1,
-        }
+        3
     }
     fn apply_native_recommendation(&mut self) -> Result<()> {
         self.sync_external_if_clean()?;
@@ -1731,6 +1720,11 @@ impl AppState {
         } else {
             search_settings(query, true, SurfaceFilter::Launcher)
         };
+        let words = rows::search_form(query.trim_start_matches('/'));
+        let shown_label = |row: rows::Row| {
+            let label = rows::search_form(&larp_ui::locale::tr(row.title));
+            words.split_whitespace().all(|word| label.contains(word))
+        };
         let mut out = Vec::new();
         for section in Section::ALL {
             if query.is_empty()
@@ -1749,11 +1743,12 @@ impl AppState {
                     if query.is_empty() {
                         return self.visible(*i);
                     }
-                    matches.iter().any(|hit| match (*hit, row.source) {
-                        (SearchHit::Setting(a), SearchHit::Setting(b)) => a.id == b.id,
-                        (SearchHit::RawBlock(a), SearchHit::RawBlock(b)) => a.key == b.key,
-                        _ => false,
-                    })
+                    shown_label(**row)
+                        || matches.iter().any(|hit| match (*hit, row.source) {
+                            (SearchHit::Setting(a), SearchHit::Setting(b)) => a.id == b.id,
+                            (SearchHit::RawBlock(a), SearchHit::RawBlock(b)) => a.key == b.key,
+                            _ => false,
+                        })
                 })
                 .map(|(i, _)| i)
                 .collect::<Vec<_>>();
@@ -2083,7 +2078,24 @@ impl AppState {
         self.springs.remove(&901);
     }
     pub fn tick(&self) -> bool {
-        self.animate || self.polling() || self.until > 0. || !self.resampled
+        self.animate || self.polling() || self.until > 0.
+    }
+    /// The backdrop rests from the moment Play starts the game until it closes.
+    fn backdrop_moves(&self) -> bool {
+        !self.cfg.ui.reduce_motion
+            && !self.smoke
+            && !self.live_resize
+            && self.page != Page::Launching
+            && self.launch.is_none()
+            && !self.process_running
+    }
+    /// Shows the next backdrop frame once it is due. `true` asks for a repaint.
+    pub fn step_backdrop(&mut self, now: Instant) -> bool {
+        let moving = self.backdrop_moves();
+        self.live_backdrop.step(now, moving)
+    }
+    pub fn backdrop_wait(&self, now: Instant) -> Option<Duration> {
+        self.live_backdrop.wait(now)
     }
     fn start(
         &mut self,

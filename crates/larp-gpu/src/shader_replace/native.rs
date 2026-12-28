@@ -1,8 +1,25 @@
+//! Programs for the native root signature that take the place of the translations.
+//!
+//! - [`STEADY`], the steady resolve of indirect light, where it is asked for (`LARP_GI_STEADY`).
+//! - [`REWRITTEN`] (`LARP_REWRITTEN_SHADERS`, default ON; `LARP_SHADER_REPLACE=0` runs every shader as translated and
+//!   `LARP_SHADER_REPLACE_SKIP` leaves out those it names): five of the title's own computes written again by hand,
+//!   which find the same with less work of the card. The translation of a program written for the console's card keeps
+//!   that card's way of doing: textures read one texel at a time where one read brings four, products checked for a
+//!   zero that must win over an infinity where neither can be, bytes put together from words. The bodies are those of
+//!   the Coroq contributors (GPL-3.0-or-later), fitted to our root signature, then to our translations wherever the
+//!   two did not agree. Outside the game, on an RTX 2060, with the same inputs: the light gathers take 36 and 43 % less
+//!   time, its resolve 34 %, the sorts of pieces 13 and 28 %. The sorts list the same pieces; the light differs by the
+//!   rounding of its last digit. (Local addition, not of LarpMoreBetter's releases.)
+//!
+//! A program takes the place of a translation only where it reads what the translation reads, in the same places: each
+//! entry below says where that is, and [`NativeReplacement::check_interface`] holds it against the linked pass.
+
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use larp_shader_abi::pc::{
     PC_STATIC_VIEW_SRVS, PcBindingLocation, PcBindingSourceDesc, PcCbvBank, PcCbvBankSource, PcPassBlockAddr,
+    PcPassCbvWordDesc, PcPassCbvWordKind, PcResourceAccess, PcStage,
 };
 
 use super::gi_steady;
@@ -16,6 +33,15 @@ pub(crate) enum View {
     Raw(TableEntry, PcBindingLocation),
 }
 
+/// A view the program picks from the view heap: `at` holds its number, `bias` where its bytes begin in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Picked {
+    pub(crate) entry: TableEntry,
+    pub(crate) access: PcResourceAccess,
+    pub(crate) at: PcBindingLocation,
+    pub(crate) bias: Option<PcBindingLocation>,
+}
+
 pub(crate) struct NativeReplacement {
     pub(crate) file: &'static str,
     pub(crate) dxil: &'static [u8],
@@ -23,19 +49,35 @@ pub(crate) struct NativeReplacement {
     pub(crate) banks: &'static [(PcCbvBank, TableEntry)],
     pub(crate) srvs: &'static [View],
     pub(crate) uavs: &'static [View],
+    /// The title's words behind `b2`, for a program that reads them.
+    pub(crate) pass_words: &'static [PcPassCbvWordDesc],
+    /// The views of a program without the static table.
+    pub(crate) picked: &'static [Picked],
 }
+
+const ROOT_BLOB_SHA256: [u8; 32] = [
+    0x2e, 0x9d, 0x81, 0x96, 0x05, 0x1d, 0x37, 0xce, 0xfa, 0xaa, 0x9d, 0xe4, 0x76, 0xa9, 0xf7, 0x40, 0x0a, 0x05, 0x84,
+    0x44, 0x15, 0x52, 0xe7, 0xa1, 0xc4, 0x21, 0x58, 0xb6, 0x19, 0x90, 0x48, 0xf5,
+];
 
 const fn pass_word(row: u32, component: u8) -> PcBindingLocation {
     PcBindingLocation::PassIdBlock(PcPassBlockAddr { index: row * 4 + component as u32, row, component })
 }
 
+/// Word `index` of `b5`.
+const fn pass(index: u32) -> PcBindingLocation {
+    pass_word(index / 4, (index % 4) as u8)
+}
+
+/// Word `dword` of `b4`.
+const fn inline(dword: u8) -> PcBindingLocation {
+    PcBindingLocation::InlineRoot { dword }
+}
+
 pub(crate) const STEADY: NativeReplacement = NativeReplacement {
     file: "34fb51b8a0312e82.compute.steady.pc.dxil",
     dxil: include_bytes!("../shaders/steady.pc.dxil"),
-    root_blob_sha256: [
-        0x2e, 0x9d, 0x81, 0x96, 0x05, 0x1d, 0x37, 0xce, 0xfa, 0xaa, 0x9d, 0xe4, 0x76, 0xa9, 0xf7, 0x40, 0x0a, 0x05,
-        0x84, 0x44, 0x15, 0x52, 0xe7, 0xa1, 0xc4, 0x21, 0x58, 0xb6, 0x19, 0x90, 0x48, 0xf5,
-    ],
+    root_blob_sha256: ROOT_BLOB_SHA256,
     banks: &[
         (PcCbvBank::FrameB0, (0, 120)),
         (PcCbvBank::ViewB1, (0, 123)),
@@ -80,13 +122,151 @@ pub(crate) const STEADY: NativeReplacement = NativeReplacement {
         View::Image((1, 24)),
         View::Image((1, 26)),
     ],
+    pass_words: &[],
+    picked: &[],
 };
+
+/// The DXIL `build.rs` makes of a program of `src/shaders/rewritten`.
+macro_rules! rewritten {
+    ($hash:literal) => {
+        include_bytes!(concat!(env!("OUT_DIR"), "/", $hash, ".pc.dxil"))
+    };
+}
+
+/// The constants of both gathers of diffuse light.
+const GATHER_BANKS: &[(PcCbvBank, TableEntry)] =
+    &[(PcCbvBank::FrameB0, (0, 123)), (PcCbvBank::ViewB1, (1, 17)), (PcCbvBank::DrawMaterialB3, (1, 18))];
+
+/// What both gathers of diffuse light store.
+const GATHER_UAVS: &[View] = &[
+    View::Image((1, 15)),
+    View::Image((1, 14)),
+    View::Image((1, 11)),
+    View::Image((1, 12)),
+    View::Image((1, 13)),
+    View::Image((1, 16)),
+];
+
+/// The gather of diffuse light, with the light that comes through thin things.
+const THIN_GATHER: NativeReplacement = NativeReplacement {
+    file: "940c2635dc1312f4.pc.dxil",
+    dxil: rewritten!("940c2635dc1312f4"),
+    root_blob_sha256: ROOT_BLOB_SHA256,
+    banks: GATHER_BANKS,
+    srvs: &[
+        View::Raw((1, 3), pass(34)),
+        View::Image((1, 1)),
+        View::Image((0, 86)),
+        View::Image((0, 56)),
+        View::Image((0, 94)),
+        View::Image((0, 58)),
+        View::Image((0, 70)),
+        View::Image((0, 78)),
+        View::Image((0, 95)),
+        View::Image((0, 113)),
+        View::Raw((0, 31), pass(2)),
+        View::Raw((0, 51), pass(14)),
+        View::Image((0, 12)),
+        View::Raw((0, 28), inline(5)),
+        View::Image((1, 5)),
+        View::Image((0, 52)),
+        View::Image((0, 107)),
+        View::Image((0, 48)),
+        View::Raw((0, 35), pass(10)),
+        View::Image((0, 100)),
+        View::Raw((0, 33), pass(6)),
+        View::Raw((0, 23), inline(2)),
+        View::Image((1, 4)),
+        View::Image((0, 92)),
+        View::Image((0, 46)),
+        View::Image((1, 8)),
+        View::Image((1, 10)),
+        View::Image((0, 79)),
+        View::Image((1, 0)),
+    ],
+    uavs: GATHER_UAVS,
+    pass_words: &[],
+    picked: &[],
+};
+
+/// The gather of diffuse light without it.
+const GATHER: NativeReplacement = NativeReplacement {
+    file: "2dc364df5d3278b8.pc.dxil",
+    dxil: rewritten!("2dc364df5d3278b8"),
+    srvs: &[
+        View::Image((1, 1)),
+        View::Image((0, 86)),
+        View::Image((0, 56)),
+        View::Raw((1, 3), pass(26)),
+        View::Image((0, 94)),
+        View::Image((1, 5)),
+        View::Raw((0, 31), pass(2)),
+        View::Image((0, 58)),
+        View::Raw((0, 28), inline(4)),
+        View::Image((0, 48)),
+        View::Image((0, 52)),
+        View::Image((0, 107)),
+        View::Raw((0, 35), pass(10)),
+        View::Image((0, 100)),
+        View::Raw((0, 33), pass(6)),
+        View::Raw((0, 23), inline(1)),
+        View::Image((0, 92)),
+        View::Image((0, 46)),
+        View::Image((1, 8)),
+        View::Image((1, 10)),
+        View::Image((0, 79)),
+        View::Image((1, 0)),
+    ],
+    ..THIN_GATHER
+};
+
+/// The resolve of diffuse light over time: the title's own, where [`STEADY`] is another.
+const LIGHT_RESOLVE: NativeReplacement =
+    NativeReplacement { file: "34fb51b8a0312e82.pc.dxil", dxil: rewritten!("34fb51b8a0312e82"), ..STEADY };
+
+const fn title_word(dword: u32) -> PcPassCbvWordDesc {
+    PcPassCbvWordDesc { index: dword, stage: PcStage::Cs, slot: 1, root_kind: PcPassCbvWordKind::Constants, dword }
+}
+
+/// The sort of the pieces of objects by what is seen of them.
+const PIECE_SORT: NativeReplacement = NativeReplacement {
+    file: "3b471c122be79b3e.pc.dxil",
+    dxil: rewritten!("3b471c122be79b3e"),
+    root_blob_sha256: ROOT_BLOB_SHA256,
+    banks: &[],
+    srvs: &[],
+    uavs: &[],
+    pass_words: &[title_word(0), title_word(1)],
+    picked: &[
+        Picked { entry: (0, 0), access: PcResourceAccess::ReadOnly, at: inline(0), bias: Some(inline(1)) },
+        Picked { entry: (0, 1), access: PcResourceAccess::ReadOnly, at: inline(3), bias: Some(inline(4)) },
+        Picked { entry: (0, 2), access: PcResourceAccess::ReadOnly, at: inline(6), bias: None },
+        Picked { entry: (0, 3), access: PcResourceAccess::ReadWrite, at: inline(7), bias: None },
+        Picked { entry: (0, 4), access: PcResourceAccess::ReadWrite, at: pass(0), bias: Some(pass(1)) },
+    ],
+};
+
+/// The same sort within a ball and up to twelve walls.
+const WALLED_PIECE_SORT: NativeReplacement =
+    NativeReplacement { file: "764ca63daec9c616.pc.dxil", dxil: rewritten!("764ca63daec9c616"), ..PIECE_SORT };
+
+/// The computes written again by hand, by the title's hash.
+pub(crate) static REWRITTEN: [(&str, NativeReplacement); 5] = [
+    ("940c2635dc1312f4", THIN_GATHER),
+    ("2dc364df5d3278b8", GATHER),
+    ("34fb51b8a0312e82", LIGHT_RESOLVE),
+    ("3b471c122be79b3e", PIECE_SORT),
+    ("764ca63daec9c616", WALLED_PIECE_SORT),
+];
 
 impl NativeReplacement {
     pub(crate) fn expected_banks(&self) -> [PcCbvBankSource; PcCbvBank::COUNT] {
         let mut sources = [PcCbvBankSource::Unused; PcCbvBank::COUNT];
         for &(bank, (table_slot, entry_idx)) in self.banks {
             sources[bank.as_usize()] = PcCbvBankSource::TableCbv { table_slot, entry_idx };
+        }
+        if !self.pass_words.is_empty() {
+            sources[PcCbvBank::PassB2.as_usize()] = PcCbvBankSource::PassUserData;
         }
         sources
     }
@@ -100,6 +280,12 @@ impl NativeReplacement {
     pub(crate) fn check_interface(&self, shader: &PcCachedShader) -> Result<(), String> {
         if shader.cbv_bank_sources != self.expected_banks() {
             return Err("its constant banks come from other table entries".to_owned());
+        }
+        if !self.pass_words.is_empty() && shader.pass_cbv_words != self.pass_words {
+            return Err("its words of the pass come from other root constants".to_owned());
+        }
+        if let Some(view) = self.picked.iter().find(|view| linked_pick(shader, view.entry) != Some(**view)) {
+            return Err(format!("the view of its table entry {:?} is named elsewhere", view.entry));
         }
         let linked = shader.static_views.iter().map(|view| Some((view.slot, linked_view(shader, view)?)));
         if linked.eq(self.expected_views().map(Some)) {
@@ -122,26 +308,117 @@ fn linked_view(shader: &PcCachedShader, view: &larp_shader_abi::pc::PcStaticView
     Some(View::Raw((table_slot, entry_idx), bias))
 }
 
-pub(crate) fn candidate(hash: &str, stage: &str) -> Option<&'static NativeReplacement> {
-    let embedded = super::entry(hash, stage)?.path == std::path::Path::new(gi_steady::EMBEDDED_1M);
-    (embedded && !super::skipped_by_env(hash)).then_some(&STEADY)
+/// How the linked pass names the view of table entry `entry` in its own words.
+fn linked_pick(shader: &PcCachedShader, entry: TableEntry) -> Option<Picked> {
+    let (table_slot, entry_idx) = entry;
+    let source = PcBindingSourceDesc::TableEntry { table_slot, entry_idx, is_sampler: false };
+    let id = shader.binding_sources.iter().find(|(_, from)| *from == source)?.0;
+    let mut linked = shader.pass_layout.bindings.iter().filter(|binding| binding.key.semantic_id == id);
+    let binding = linked.next().filter(|binding| binding.stages.contains(&shader.pc_stage))?;
+    let one = linked.next().is_none() && binding.key.array_element == 0;
+    one.then_some(Picked { entry, access: binding.key.access, at: binding.location, bias: binding.metadata.raw_bias })
 }
 
-static BINDS: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
+/// The program that takes the place of the translation of `hash`: what the replacements ask for there, else the title's
+/// own written again.
+pub(crate) fn candidate(hash: &str, stage: &str) -> Option<&'static NativeReplacement> {
+    if super::skipped_by_env(hash) {
+        return None;
+    }
+    if let Some(asked) = super::entry(hash, stage) {
+        return (asked.path == std::path::Path::new(gi_steady::EMBEDDED_1M)).then_some(&STEADY);
+    }
+    let (_, again) = REWRITTEN.iter().find(|(title, _)| stage == "compute" && *title == hash)?;
+    (crate::perf_flags::rewritten_shaders() && !super::switched_off()).then_some(again)
+}
+
+/// The programs seen so far, and the file of the one that took the translation's place.
+static BINDS: Mutex<BTreeMap<String, Option<&'static str>>> = Mutex::new(BTreeMap::new());
 
 fn name(hash: &str, stage: &str) -> String {
     format!("{hash}.{stage}")
 }
 
-pub(crate) fn record(hash: &str, stage: &str, bound: bool) {
-    *BINDS.lock().unwrap_or_else(|e| e.into_inner()).entry(name(hash, stage)).or_default() |= bound;
+pub(crate) fn record(hash: &str, stage: &str, bound: Option<&'static str>) {
+    let mut binds = BINDS.lock().unwrap_or_else(|e| e.into_inner());
+    let was = binds.entry(name(hash, stage)).or_default();
+    *was = bound.or(*was);
 }
 
-pub(crate) fn is_bound(hash: &str, stage: &str) -> bool {
-    BINDS.lock().unwrap_or_else(|e| e.into_inner()).get(&name(hash, stage)).is_some_and(|&bound| bound)
+pub(crate) fn bound_file(hash: &str, stage: &str) -> Option<&'static str> {
+    BINDS.lock().unwrap_or_else(|e| e.into_inner()).get(&name(hash, stage)).copied().flatten()
 }
 
 pub(crate) fn names(bound: bool) -> Vec<String> {
     let binds = BINDS.lock().unwrap_or_else(|e| e.into_inner());
-    binds.iter().filter(|(_, was)| **was == bound).map(|(name, _)| name.clone()).collect()
+    binds.iter().filter(|(_, was)| was.is_some() == bound).map(|(name, _)| name.clone()).collect()
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::shader_cache::pc::{PcCacheError, decode_pc_shader};
+
+    /// The records of `LARP_RECORDS_DIR`: each `<hash>*.fiche` holds the bytes of one as they lie in the shader cache,
+    /// with any number of bytes behind it.
+    pub(crate) fn records_of_a_cache() -> Vec<PcCachedShader> {
+        let Some(dir) = std::env::var_os("LARP_RECORDS_DIR") else { return Vec::new() };
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()).collect();
+        files.sort();
+        let read = |file: &std::path::PathBuf| {
+            let bytes = std::fs::read(file).unwrap();
+            let (mut short, mut long) = (0, bytes.len());
+            loop {
+                let len = short + (long - short) / 2;
+                match decode_pc_shader(&bytes[..len], None) {
+                    Ok(shader) => break shader,
+                    Err(PcCacheError::Truncated) => short = len + 1,
+                    Err(PcCacheError::TrailingBytes) => long = len,
+                    // A count read past the end answers as a broken layout.
+                    Err(PcCacheError::InvalidLayout(_)) if len < long => short = len + 1,
+                    Err(why) => panic!("{}: {why}", file.display()),
+                }
+                assert!(short <= long, "{}: no length reads back", file.display());
+            }
+        };
+        files.iter().filter(|f| f.extension().is_some_and(|e| e == "fiche")).map(read).collect()
+    }
+
+    #[test]
+    #[ignore = "a tool: prints what a replacement must declare for records taken out of a shader cache"]
+    fn the_interface_of_records_taken_out_of_the_cache() {
+        let Some(dir) = std::env::var_os("LARP_RECORDS_DIR") else { return };
+        let root = crate::pipeline::pc_root::universal_pc_root_blob();
+        std::fs::write(std::path::Path::new(&dir).join("root.bin"), root).unwrap();
+        for shader in records_of_a_cache() {
+            println!("==== {:016x} {:?} wave {:?}", shader.shader_hash, shader.pc_stage, shader.wave_size);
+            let layout = &shader.pass_layout;
+            println!("inline {} pass words {}", layout.inline_count, layout.pass_id_block_dwords);
+            for (span, source) in layout.cbv_banks.iter().zip(&shader.cbv_bank_sources) {
+                if *source != PcCbvBankSource::Unused {
+                    println!("bank {:?} at {} len {} {source:?} {:?}", span.bank, span.byte_offset, span.byte_len, span.promotion);
+                }
+            }
+            for word in &shader.pass_cbv_words {
+                println!("pass cbv {word:?}");
+            }
+            let source = |id| shader.binding_sources.iter().find(|(at, _)| *at == id).map(|(_, source)| *source);
+            for binding in &layout.bindings {
+                let key = binding.key;
+                println!(
+                    "binding {:x} {:?} {:?} {:?} {:?}x{} stride {} at {:?} meta {:?}",
+                    key.semantic_id, source(key.semantic_id), key.access, key.shape, key.comp_type, key.comp_count, key.stride,
+                    binding.location, binding.metadata
+                );
+            }
+            for range in &layout.array_ranges {
+                println!("range {:x} count {}", range.producer.semantic_id, range.count);
+            }
+            for view in &shader.static_views {
+                println!("static {} raw {} {:x} {:?}", view.slot, view.raw, view.semantic_id, linked_view(&shader, view));
+            }
+            println!("raw least {:x?} zero tail {:x?}", shader.raw_srv_min, shader.raw_srv_zero_tail);
+            println!("constant reads {:?} keyed {:?}", shader.constant_reads, shader.keyed_constant_reads);
+        }
+    }
 }

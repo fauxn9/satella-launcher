@@ -72,7 +72,30 @@ pub(crate) fn low_end(dedicated: u64) -> bool {
 
 const MID_CARD: u64 = 16 << 30;
 const GEOMETRY_CARD: u64 = 6656 << 20;
+/// The largest heap streamed geometry's tiles have to themselves on a small
+/// card. On one of [`GEOMETRY_CARD`] or less a heap is a chunk of theirs
+/// ([`geometry_chunk`]), so that a chunk unmapped is the card's again.
 const GEOMETRY_TILES_HEAP: u64 = 4 << 20;
+/// Tile heaps on a card of at most [`GEOMETRY_CARD`], where only ray
+/// tracing's structure memory is cut from [`Kind::CardTiles`], 64 KiB at a
+/// time. In 16 MiB heaps those pieces, which live from a frame to minutes,
+/// pinned nearly empty heaps: two sessions on a 6 GB card had a median of
+/// 100 MB of the card's memory standing free in 5 to 10 of them, with that
+/// card past its target. A heap this small goes back with the last of its
+/// eight pieces, and making one takes a fifth of the time (190 us against
+/// 890, measured on that card).
+const SMALL_CARD_TILES_HEAP: u64 = 512 << 10;
+const CARD_TILES_HEAP: u64 = 16 << 20;
+/// [`Kind::Card`] heaps below [`TINY_CARD`]: as large as the largest piece
+/// cut from the 32 MiB ones they were, a piece may take one whole, and half
+/// as much stands empty between two frames' scratch.
+const TINY_CARD_HEAP: u64 = 16 << 20;
+/// Empty heaps of [`SMALL_CARD_TILES_HEAP`] or so kept for the next pieces.
+const SMALL_TILES_SPARES: usize = 4;
+/// A streamed geometry chunk on a card of at most [`GEOMETRY_CARD`], and on
+/// any other.
+const SMALL_CARD_GEOMETRY_CHUNK: u64 = 1 << 20;
+const GEOMETRY_CHUNK: u64 = 4 << 20;
 const LARGE_CARD_SLAB_HEAP: u64 = 16 << 20;
 const LARGE_CARD_GEOMETRY_HEAP: u64 = 32 << 20;
 
@@ -88,6 +111,64 @@ fn isolated_on_large_card(dedicated: u64, mid: bool, isolate: bool) -> bool {
     isolate && dedicated != 0 && !split_card(dedicated, mid)
 }
 
+fn small_card(dedicated: u64) -> bool {
+    dedicated != 0 && dedicated <= GEOMETRY_CARD
+}
+
+/// Kibibytes in `raw`, a power of two within `least..=most`, or `usual`.
+fn kib_override(raw: Option<&str>, least: u64, most: u64, usual: u64) -> u64 {
+    raw.and_then(|v| v.trim().parse::<u64>().ok())
+        .map_or(usual, |kib| (kib.clamp(least >> 10, most >> 10).next_power_of_two() << 10).min(most))
+}
+
+/// Ray tracing's structure tile heaps on a small card
+/// (`LARP_RT_TILES_HEAP_KB`, 128 to 16384; 16384 is the earlier size).
+fn small_tiles_heap() -> u64 {
+    static SIZE: OnceLock<u64> = OnceLock::new();
+    *SIZE.get_or_init(|| {
+        let raw = std::env::var("LARP_RT_TILES_HEAP_KB").ok();
+        kib_override(raw.as_deref(), 2 * STEP, CARD_TILES_HEAP, SMALL_CARD_TILES_HEAP)
+    })
+}
+
+/// The bytes of a streamed geometry buffer that get their memory together
+/// (`crate::pieces`), a heap of their own on a small card: large enough
+/// that the pieces made and released each frame map and unmap few of them,
+/// small against what a buffer holds. `LARP_GEOMETRY_CHUNK_KB` (256 to
+/// 4096) sets it on a small card; 4096 is the earlier size.
+pub(crate) fn geometry_chunk() -> u64 {
+    if small_card(dedicated()) { small_geometry_chunk() } else { GEOMETRY_CHUNK }
+}
+
+fn small_geometry_chunk() -> u64 {
+    static SIZE: OnceLock<u64> = OnceLock::new();
+    *SIZE.get_or_init(|| {
+        let raw = std::env::var("LARP_GEOMETRY_CHUNK_KB").ok();
+        kib_override(raw.as_deref(), 256 << 10, GEOMETRY_CHUNK, SMALL_CARD_GEOMETRY_CHUNK)
+    })
+}
+
+/// Where a buffer of ray tracing's that lives as long as a structure goes.
+/// On a small card not into [`Kind::Card`]: the frames' scratch and decoded
+/// inputs come and go there by the megabyte, and one small buffer that
+/// stays keeps a whole heap of theirs from going back.
+pub(crate) fn lasting(size: u64) -> Kind {
+    lasting_for(size, dedicated(), small_tiles_heap())
+}
+
+fn lasting_for(size: u64, dedicated: u64, tiles_heap: u64) -> Kind {
+    let fits = |kind, heap| piece_len(kind, size, heap).is_some();
+    if !small_card(dedicated) {
+        Kind::Card
+    } else if fits(Kind::CardTiles, tiles_heap) {
+        Kind::CardTiles
+    } else if fits(Kind::CardSlabs, card_heap_size_with(Kind::CardSlabs, dedicated, false)) {
+        Kind::CardSlabs
+    } else {
+        Kind::Card
+    }
+}
+
 fn geometry_tiles(kind: Kind, pool: crate::hostmem::Pool, dedicated: u64, len: u64) -> Kind {
     geometry_tiles_with(kind, pool, dedicated, len, crate::cardmem::mid_tier(), crate::perf_flags::card_subheaps())
 }
@@ -97,8 +178,7 @@ fn geometry_tiles_with(kind: Kind, pool: crate::hostmem::Pool, dedicated: u64, l
     if kind != Kind::CardTiles {
         return kind;
     }
-    let small_card = dedicated != 0 && dedicated <= GEOMETRY_CARD;
-    if pool == Geometry && small_card && len <= GEOMETRY_TILES_HEAP {
+    if pool == Geometry && small_card(dedicated) && len <= GEOMETRY_TILES_HEAP {
         return Kind::CardGeomTiles;
     }
     if !isolated_on_large_card(dedicated, mid, isolate) {
@@ -132,6 +212,30 @@ fn physical_ram() -> u64 {
 
 fn low_ram() -> bool {
     (1..=LOW_RAM).contains(&physical_ram())
+}
+
+/// Local addition: whether the layer keeps less of the PC's memory in reserve
+/// for itself (`LARP_LEAN_RAM`; by default on a PC of 16 GB or less): fewer
+/// read buffers wait for the next texture (`crate::mips`), and what goes up is
+/// cut from smaller buffers (`crate::texevents::arena_bytes`). In a game of 55
+/// minutes on such a PC the system was down to 445 MB free, and the read
+/// buffers held 125 MB of which little was used. (The standing copies of small
+/// buffers were the third part of this until 0.9 took them out.)
+pub(crate) fn lean_ram() -> bool {
+    static LEAN: OnceLock<bool> = OnceLock::new();
+    *LEAN.get_or_init(|| {
+        let lean = lean_ram_asked(std::env::var("LARP_LEAN_RAM").ok().as_deref()).unwrap_or_else(low_ram);
+        tracing::info!(lean, "the layer's own reserves in the PC's memory kept small (LARP_LEAN_RAM)");
+        lean
+    })
+}
+
+fn lean_ram_asked(raw: Option<&str>) -> Option<bool> {
+    match raw?.trim().to_ascii_lowercase().as_str() {
+        "1" | "on" | "true" | "yes" => Some(true),
+        "0" | "off" | "false" | "no" => Some(false),
+        _ => None,
+    }
 }
 
 pub(crate) fn idle_pool_ttl() -> Duration {
@@ -180,9 +284,11 @@ fn card_heap_size_with(kind: Kind, dedicated: u64, mid: bool) -> u64 {
         };
     }
     match kind {
-        Kind::Card if dedicated < TINY_CARD => 32 << 20,
+        Kind::Card if dedicated < TINY_CARD => TINY_CARD_HEAP,
         Kind::Card => 64 << 20,
-        Kind::CardTiles => 16 << 20,
+        Kind::CardTiles if small_card(dedicated) => small_tiles_heap(),
+        Kind::CardTiles => CARD_TILES_HEAP,
+        Kind::CardGeomTiles if small_card(dedicated) => small_geometry_chunk(),
         Kind::CardGeomTiles => GEOMETRY_TILES_HEAP,
         Kind::CardSlabs | Kind::CardRtTiles if dedicated < TINY_CARD => 2 << 20,
         Kind::CardSlabs | Kind::CardRtTiles => 8 << 20,
@@ -191,7 +297,8 @@ fn card_heap_size_with(kind: Kind, dedicated: u64, mid: bool) -> u64 {
 }
 
 fn piece_len(kind: Kind, size: u64, heap: u64) -> Option<u64> {
-    let cap = if matches!(kind, Kind::CardSlabs | Kind::CardGeomTiles) { heap } else { heap / 2 };
+    let whole = matches!(kind, Kind::CardSlabs | Kind::CardGeomTiles) || (kind == Kind::Card && heap <= TINY_CARD_HEAP);
+    let cap = if whole { heap } else { heap / 2 };
     let len = size.max(1).checked_next_multiple_of(STEP)?;
     (len <= MOST.min(cap)).then_some(len)
 }
@@ -258,6 +365,7 @@ impl Kind {
         match self {
             Kind::Card if !split(dedicated) => card_spares(),
             Kind::CardSlabs | Kind::CardRtTiles | Kind::CardGeomTiles => 0,
+            Kind::CardTiles if small_card(dedicated) && small_tiles_heap() <= 1 << 20 => SMALL_TILES_SPARES,
             _ => 1,
         }
     }
@@ -1114,7 +1222,11 @@ pub(crate) fn tiles(device: &ID3D12Device, kind: Kind, pool: crate::hostmem::Poo
     }
     let dedicated = dedicated();
     let kind = fit_or_card(geometry_tiles(kind, pool, dedicated, len).resolved(dedicated), len, dedicated);
-    let bytes = heap_size(kind, dedicated);
+    let mut bytes = heap_size(kind, dedicated);
+    if kind == Kind::CardGeomTiles && small_card(dedicated) {
+        // A buffer cut in larger chunks (made before the card was known).
+        bytes = bytes.max(len);
+    }
     let len = piece_len(kind, len, bytes)?;
     let (heap, number, at) = take(device, kind, bytes, len)?;
     crate::hostmem::piece(pool, kind.place(), len);
@@ -1211,6 +1323,14 @@ mod tests {
                 }
             },
         );
+    }
+
+    #[test]
+    fn lean_ram_is_asked_for_or_refused_by_name_and_else_follows_the_pc() {
+        assert_eq!(super::lean_ram_asked(Some(" ON ")), Some(true));
+        assert_eq!(super::lean_ram_asked(Some("0")), Some(false));
+        assert_eq!(super::lean_ram_asked(Some("auto")), None);
+        assert_eq!(super::lean_ram_asked(None), None);
     }
 
     #[test]
@@ -1560,18 +1680,51 @@ mod lifetime_heap_tests {
     fn heap_sizes_and_piece_limits_follow_physical_vram() {
         let tiny = 6 << 30;
         let small = 8 << 30;
-        for (kind, tiny_mib, small_mib) in [
-            (Kind::Card, 32, 64), (Kind::CardSlabs, 2, 8),
-            (Kind::CardTiles, 16, 16), (Kind::CardRtTiles, 2, 8),
-            (Kind::CardGeomTiles, 4, 4),
+        for (kind, tiny_kib, small_kib) in [
+            (Kind::Card, 16 << 10, 64 << 10), (Kind::CardSlabs, 2 << 10, 8 << 10),
+            (Kind::CardTiles, 512, 16 << 10), (Kind::CardRtTiles, 2 << 10, 8 << 10),
+            (Kind::CardGeomTiles, 1 << 10, 4 << 10),
         ] {
             assert_eq!(kind.resolved_with(tiny, false, true), kind);
-            assert_eq!(card_heap_size(kind, tiny), tiny_mib << 20);
-            assert_eq!(card_heap_size(kind, small), small_mib << 20);
-            let whole = matches!(kind, Kind::CardSlabs | Kind::CardGeomTiles);
-            let cap = if whole { tiny_mib << 20 } else { tiny_mib << 19 };
+            assert_eq!(card_heap_size(kind, tiny), tiny_kib << 10);
+            assert_eq!(card_heap_size(kind, small), small_kib << 10);
+            let whole = matches!(kind, Kind::Card | Kind::CardSlabs | Kind::CardGeomTiles);
+            let cap = if whole { tiny_kib << 10 } else { tiny_kib << 9 };
             assert_eq!(piece_len(kind, cap, card_heap_size(kind, tiny)), Some(cap));
             assert_eq!(piece_len(kind, cap + 1, card_heap_size(kind, tiny)), None);
+        }
+        // The largest scratch piece is what it was in heaps of 32 MiB.
+        assert_eq!(piece_len(Kind::Card, 16 << 20, card_heap_size(Kind::Card, tiny)), Some(16 << 20));
+        assert_eq!(piece_len(Kind::Card, 32 << 20, card_heap_size(Kind::Card, small)), Some(32 << 20));
+        assert_eq!(piece_len(Kind::Card, (32 << 20) + 1, card_heap_size(Kind::Card, small)), None);
+        assert_eq!(Kind::CardTiles.spares(tiny), SMALL_TILES_SPARES);
+        assert_eq!(Kind::CardTiles.spares(small), 1);
+        assert_eq!(Kind::Card.spares(tiny), 1);
+    }
+
+    #[test]
+    fn a_heap_size_switch_is_a_power_of_two_within_its_bounds() {
+        let kib = |raw| kib_override(raw, 128 << 10, 16 << 20, 512 << 10);
+        for (raw, kib_expected) in [
+            (None, 512), (Some(""), 512), (Some("x"), 512), (Some("-4"), 512), (Some("0"), 128), (Some("1"), 128),
+            (Some("256"), 256), (Some(" 1024 "), 1024), (Some("1025"), 2048), (Some("16384"), 16 << 10),
+            (Some("99999999"), 16 << 10),
+        ] {
+            assert_eq!(kib(raw), kib_expected << 10, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn what_lives_as_long_as_a_structure_stays_out_of_the_scratch_heaps_on_a_small_card() {
+        let six = 6 << 30;
+        assert_eq!(lasting_for(256, six, 512 << 10), Kind::CardTiles);
+        assert_eq!(lasting_for(256 << 10, six, 512 << 10), Kind::CardTiles);
+        assert_eq!(lasting_for((256 << 10) + 1, six, 512 << 10), Kind::CardSlabs);
+        assert_eq!(lasting_for(2 << 20, six, 512 << 10), Kind::CardSlabs);
+        assert_eq!(lasting_for((2 << 20) + 1, six, 512 << 10), Kind::Card);
+        assert_eq!(lasting_for(8 << 20, six, 16 << 20), Kind::CardTiles);
+        for other in [0, 8 << 30, 12 << 30, 24 << 30] {
+            assert_eq!(lasting_for(256, other, 512 << 10), Kind::Card, "{other}");
         }
     }
 
@@ -1658,8 +1811,9 @@ mod lifetime_heap_tests {
         assert_eq!(geometry_tiles(Kind::CardTiles, Use::Geometry, 0, piece), Kind::CardTiles);
         assert_eq!(geometry_tiles(Kind::CardTiles, Use::RayTracing, 6 << 30, piece), Kind::CardTiles);
         assert_eq!(geometry_tiles(Kind::Card, Use::Geometry, 6 << 30, piece), Kind::Card);
+        // No buffer is cut in chunks this large: refused, not beside the structures' in a heap of theirs.
         let (heap, len) = (card_heap_size(Kind::CardTiles, 6 << 30), 8 << 20);
-        assert_eq!(piece_len(geometry_tiles(Kind::CardTiles, Use::Geometry, 6 << 30, len), len, heap), Some(len));
+        assert_eq!(piece_len(geometry_tiles(Kind::CardTiles, Use::Geometry, 6 << 30, len), len, heap), None);
         assert!(Kind::CardGeomTiles.on_card());
         assert_eq!(Kind::CardGeomTiles.spares(6 << 30), 0);
         assert_eq!(piece_len(Kind::CardGeomTiles, 4 << 20, 4 << 20), Some(4 << 20));
@@ -1674,7 +1828,9 @@ mod lifetime_heap_tests {
                 crate::cardmem::ask(Some(6 << 30));
                 let host = crate::host::host().expect("D3D12 host");
                 assert_eq!(host.adapter_memory(), 6 << 30);
-                assert_eq!(crate::cardmem::figures().expect("DXGI budget").budget, 6 << 30);
+                // (The system keeps a part of a card that has no more than this for itself.)
+                let budget = crate::cardmem::figures().expect("DXGI budget").budget;
+                assert!(budget <= 6 << 30, "{budget}");
                 let card = tiles(&host.device, Kind::Card, crate::hostmem::Pool::Copies, STEP).expect("transient");
                 let slab = tiles(&host.device, Kind::CardSlabs, crate::hostmem::Pool::RayTracing, STEP).expect("slab");
                 let rt = tiles(&host.device, Kind::CardRtTiles, crate::hostmem::Pool::RayTracing, STEP).expect("RT tiles");

@@ -2231,10 +2231,11 @@ fn scheduler(t: &mut Targets, o: &Originals, base: usize, tls: u32, threads: usi
         sr::SPLIT_3WAY_INSTALLED.store(true, Release);
         sr::SPLIT_4WAY_INSTALLED.store(true, Release);
         tracing::info!(
-            "lighting split: installed (3-way={} 4-way={} sync={:?}: A1=0x3e..0x15b511b, A2=0x15b5120..0x48, B=0x49..0x4b, C=0x15b63ab..0x53)",
+            "lighting split: installed (3-way={} 4-way={} sync={:?} own viewports={}: A1=0x3e..0x15b511b, A2=0x15b5120..0x48, B=0x49..0x4b, C=0x15b63ab..0x53)",
             sr::lighting_split_3way_enabled(),
             sr::lighting_split_4way_enabled(),
-            sr::lighting_3way_sync()
+            sr::lighting_3way_sync(),
+            sr::lighting_own_viewports_enabled()
         );
     }
     if sr::p11_split_enabled() {

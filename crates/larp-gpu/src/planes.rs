@@ -454,8 +454,49 @@ pub(crate) fn record(
     viewed: DXGI_FORMAT,
     blend: bool,
 ) -> bool {
-    let Some(pass) = pass(&host.device) else { return false };
-    let Some(pipeline) = pass.pipeline(&host.device, format, blend) else { return false };
+    let Some(target) = begin(host, list, back, format, plane, viewed, blend) else { return false };
+    let hdr = crate::hdr::hdr_active();
+    let exposure_mul = if blend { 1.0f32 } else { exposure_ev().exp2() };
+    let paper_white = crate::hdr::paper_white();
+    let flags: u32 = if hdr && blend {
+        2
+    } else if hdr {
+        1
+    } else {
+        0
+    };
+    let window_viewport = aspect_viewport(size);
+    let mut vp = window_viewport.unwrap_or(whole(size));
+    let mut bar_u_scale = 0.0f32;
+    if maps_interface(blend, crate::hud_layout::active(), larp_core::NATIVE_OUTPUT.get().copied(), size) {
+        // SAFETY: a live resource.
+        let source = unsafe { plane.GetDesc() };
+        let source = [source.Width, u64::from(source.Height)];
+        bar_u_scale = interface_u_scale(size, source);
+        vp = interface_viewport(vp, size, source);
+    }
+    if !blend && window_viewport.is_some() {
+        // SAFETY: an open list and the view `begin` made.
+        unsafe { list.ClearRenderTargetView(target, &[0.0, 0.0, 0.0, 1.0], None) };
+    }
+    cover(list, target, vp, size, [exposure_mul.to_bits(), paper_white.to_bits(), flags, bar_u_scale.to_bits()]);
+    true
+}
+
+/// Sets `list` up to draw `plane`, read as `viewed`, into `into`, of
+/// `format`: its view of the target. `None` where there is nothing to draw
+/// it with.
+fn begin(
+    host: &crate::host::Host,
+    list: &ID3D12GraphicsCommandList,
+    into: &ID3D12Resource,
+    format: DXGI_FORMAT,
+    plane: &ID3D12Resource,
+    viewed: DXGI_FORMAT,
+    blend: bool,
+) -> Option<D3D12_CPU_DESCRIPTOR_HANDLE> {
+    let pass = pass(&host.device)?;
+    let pipeline = pass.pipeline(&host.device, format, blend)?;
     let slot = pass.next.fetch_add(1, Ordering::Relaxed) % VIEWS;
     let view = D3D12_SHADER_RESOURCE_VIEW_DESC {
         Format: viewed,
@@ -467,7 +508,7 @@ pub(crate) fn record(
     };
     let cpu = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + (slot * pass.step) as usize };
     let gpu = D3D12_GPU_DESCRIPTOR_HANDLE { ptr: pass.gpu + u64::from(slot * pass.step) };
-    let target = host.rtv(0, Some(back), None);
+    let target = host.rtv(0, Some(into), None);
     // SAFETY: an open list; a slot of our heap; live resources and objects
     // (the pass's own live as long as the process).
     unsafe {
@@ -477,43 +518,95 @@ pub(crate) fn record(
         list.SetGraphicsRootSignature(&pass.root);
         list.SetPipelineState(&pipeline);
         list.SetGraphicsRootDescriptorTable(0, gpu);
-        let hdr = crate::hdr::hdr_active();
-        let exposure_mul = if blend { 1.0f32 } else { exposure_ev().exp2() };
-        let paper_white = crate::hdr::paper_white();
-        let flags: u32 = if hdr && blend {
-            2
-        } else if hdr {
-            1
-        } else {
-            0
-        };
-        let window_viewport = aspect_viewport(size);
-        let mut vp = window_viewport.unwrap_or(D3D12_VIEWPORT {
-            TopLeftX: 0.0,
-            TopLeftY: 0.0,
-            Width: size[0] as f32,
-            Height: size[1] as f32,
-            MinDepth: 0.0,
-            MaxDepth: 1.0,
-        });
-        let mut bar_u_scale = 0.0f32;
-        if maps_interface(blend, crate::hud_layout::active(), larp_core::NATIVE_OUTPUT.get().copied(), size) {
-            let source = plane.GetDesc();
-            let source = [source.Width, u64::from(source.Height)];
-            bar_u_scale = interface_u_scale(size, source);
-            vp = interface_viewport(vp, size, source);
-        }
-        let constants = [exposure_mul.to_bits(), paper_white.to_bits(), flags, bar_u_scale.to_bits()];
+    }
+    Some(target)
+}
+
+/// Draws the plane [`begin`] set `list` up for over `viewport` of `target`,
+/// of `size`.
+fn cover(
+    list: &ID3D12GraphicsCommandList,
+    target: D3D12_CPU_DESCRIPTOR_HANDLE,
+    viewport: D3D12_VIEWPORT,
+    size: [u32; 2],
+    constants: [u32; 4],
+) {
+    // SAFETY: an open list with the pass's root signature, pipeline and
+    // view set, and a view of a live target.
+    unsafe {
         list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
-        if !blend && window_viewport.is_some() {
-            list.ClearRenderTargetView(target, &[0.0, 0.0, 0.0, 1.0], None);
-        }
         list.OMSetRenderTargets(1, Some(&target), false, None);
-        list.RSSetViewports(&[vp]);
+        list.RSSetViewports(&[viewport]);
         list.RSSetScissorRects(&[RECT { left: 0, top: 0, right: size[0] as i32, bottom: size[1] as i32 }]);
         list.IASetPrimitiveTopology(windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY(4));
         list.DrawInstanced(3, 1, 0, 0);
     }
+}
+
+fn whole(size: [u32; 2]) -> D3D12_VIEWPORT {
+    D3D12_VIEWPORT {
+        TopLeftX: 0.0,
+        TopLeftY: 0.0,
+        Width: size[0] as f32,
+        Height: size[1] as f32,
+        MinDepth: 0.0,
+        MaxDepth: 1.0,
+    }
+}
+
+/// `LARP_UI_PLANE_REDUCE` (default on): frame generation, which keeps a copy
+/// of every plane laid over the picture for each frame it paces, keeps one
+/// larger than the window at the window's size ([`reduce`]). The title's
+/// interface plane is 3840x2160 whatever the window: over a 1920x1080 one
+/// that is a quarter of the memory, and one filtered draw instead of one
+/// for every picture shown.
+fn reduces() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    crate::perf_flags::env_bool_default_on(
+        &ON, "LARP_UI_PLANE_REDUCE", "frame generation keeps the interface plane at the window's size",
+    )
+}
+
+/// The size to keep a copy of a plane of `plane`, read as `viewed`, at, to
+/// lay it over a window of `window`: the window's, where the plane is the
+/// larger and covers all of it as it is. `None`: as the title made it.
+pub(crate) fn reduced_size(plane: [u64; 2], viewed: DXGI_FORMAT, window: [u32; 2]) -> Option<[u32; 2]> {
+    if !larger(plane, window) || !reduces() || crate::hdr::hdr_active() || aspect_viewport(window).is_some() {
+        return None;
+    }
+    // (The interface is centred on a window of another shape than its own.)
+    if u64::from(window[0]) * 9 != u64::from(window[1]) * 16
+        && maps_interface(true, crate::hud_layout::active(), larp_core::NATIVE_OUTPUT.get().copied(), window)
+    {
+        return None;
+    }
+    let host = crate::host::host()?;
+    pass(&host.device)?.pipeline(&host.device, viewed, false).map(|_| window)
+}
+
+fn larger(plane: [u64; 2], window: [u32; 2]) -> bool {
+    let window = window.map(u64::from);
+    window[0] != 0 && window[1] != 0 && plane[0] >= window[0] && plane[1] >= window[1] && plane != window
+}
+
+/// Records into `list` the draw of `plane`, read as `viewed`, into all of
+/// `into`, a render target of ours of `size` and that format: each pixel
+/// the mean of the texels it covers, as [`record`] takes them for a window
+/// of that size. What `record` then blends of it, a texel to a pixel, is
+/// what it would have of the plane itself.
+#[inline(never)]
+pub(crate) fn reduce(
+    host: &crate::host::Host,
+    list: &ID3D12GraphicsCommandList,
+    into: &ID3D12Resource,
+    size: [u32; 2],
+    plane: &ID3D12Resource,
+    viewed: DXGI_FORMAT,
+) -> bool {
+    let Some(target) = begin(host, list, into, viewed, plane, viewed, false) else { return false };
+    // SAFETY: an open list and a target of ours, drawn over whole.
+    unsafe { list.DiscardResource(into, None) };
+    cover(list, target, whole(size), size, [1.0f32.to_bits(), 0, 0, 0]);
     true
 }
 
@@ -523,6 +616,154 @@ mod tests {
 
     fn near(a: [f32; 4], b: [f32; 4]) -> bool {
         a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5)
+    }
+
+    #[test]
+    fn only_a_plane_larger_than_the_window_is_reduced() {
+        assert!(larger([3840, 2160], [1920, 1080]));
+        assert!(larger([3840, 2160], [2560, 1440]));
+        assert!(larger([3840, 2160], [3840, 1600]), "along one axis alone");
+        assert!(!larger([1920, 1080], [1920, 1080]), "of its size");
+        assert!(!larger([1920, 1080], [2560, 1440]));
+        assert!(!larger([3840, 1080], [1920, 1440]), "drawn larger along the other axis");
+        assert!(!larger([3840, 2160], [0, 0]));
+    }
+
+    /// What frame generation shows of an interface it keeps at the window's
+    /// size, against what it shows of the title's own: every pixel of two
+    /// windows, over noise weighted by its alpha.
+    #[test]
+    #[ignore = "requires D3D12"]
+    fn a_reduced_plane_is_laid_as_the_whole_one_is() {
+        use crate::host::transition;
+        use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+        use windows::core::Interface;
+
+        let host = crate::host::host().expect("D3D12 device");
+        let format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        let texture = |[width, height]: [u32; 2], state| {
+            let desc = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                Width: u64::from(width),
+                Height: height,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                Format: format,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Flags: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET,
+                ..Default::default()
+            };
+            crate::dlssfg::texture(&desc, state).expect("texture")
+        };
+        // Noise: every colour no more than its alpha.
+        let noise = |[width, height]: [u32; 2], opaque: bool| -> Vec<u8> {
+            let mut x = 0x9e37_79b9u32;
+            (0..width * height)
+                .flat_map(|_| {
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    let [r, g, b, a] = x.to_le_bytes();
+                    let a = if opaque { 255 } else { a };
+                    let of = |c: u8| (u32::from(c) * u32::from(a) / 255) as u8;
+                    [of(r), of(g), of(b), a]
+                })
+                .collect()
+        };
+        let upload = |bytes: &[u8]| {
+            let (buffer, data) = host.upload_buffer(crate::hostmem::Pool::Upload, bytes.len() as u64).expect("upload buffer");
+            // SAFETY: a mapped buffer of that many bytes.
+            unsafe {
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), data, bytes.len());
+                buffer.Unmap(0, None);
+            }
+            buffer
+        };
+        let own = [3840, 2160];
+        let (rest, target, source) =
+            (D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        let plane = texture(own, D3D12_RESOURCE_STATE_COPY_DEST);
+        let plane_bytes = upload(&noise(own, false));
+        for window in [[1920, 1080], [2560, 1440]] {
+            assert_eq!(reduced_size(own.map(u64::from), format, window), Some(window));
+            let backs = [texture(window, D3D12_RESOURCE_STATE_COPY_DEST), texture(window, D3D12_RESOURCE_STATE_COPY_DEST)];
+            let back_bytes = upload(&noise(window, true));
+            let small = texture(window, rest);
+            // SAFETY: a list and a queue of the test's own, run and waited
+            // for while everything they name is held.
+            unsafe {
+                let allocator: ID3D12CommandAllocator = host.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).unwrap();
+                let list: ID3D12GraphicsCommandList =
+                    host.device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).unwrap();
+                let fill = |to: &ID3D12Resource, from: &ID3D12Resource, [width, height]: [u32; 2]| {
+                    let to = D3D12_TEXTURE_COPY_LOCATION {
+                        pResource: std::mem::transmute_copy(to),
+                        Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                        Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+                    };
+                    let from = D3D12_TEXTURE_COPY_LOCATION {
+                        pResource: std::mem::transmute_copy(from),
+                        Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                        Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                            PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                                Offset: 0,
+                                Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
+                                    Format: format,
+                                    Width: width,
+                                    Height: height,
+                                    Depth: 1,
+                                    RowPitch: width * 4,
+                                },
+                            },
+                        },
+                    };
+                    list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
+                };
+                fill(&plane, &plane_bytes, own);
+                list.ResourceBarrier(&[transition(&plane, D3D12_RESOURCE_STATE_COPY_DEST, rest)]);
+                for back in &backs {
+                    fill(back, &back_bytes, window);
+                    list.ResourceBarrier(&[transition(back, D3D12_RESOURCE_STATE_COPY_DEST, target)]);
+                }
+                assert!(record(host, &list, &backs[0], window, format, &plane, format, true));
+                list.ResourceBarrier(&[transition(&small, rest, target)]);
+                assert!(reduce(host, &list, &small, window, &plane, format));
+                list.ResourceBarrier(&[transition(&small, target, rest)]);
+                assert!(record(host, &list, &backs[1], window, format, &small, format, true));
+                let read = backs.each_ref().map(|back| {
+                    list.ResourceBarrier(&[transition(back, target, source)]);
+                    crate::capture::read_back(&host.device, &list, back).expect("readback")
+                });
+                list.ResourceBarrier(&[transition(&plane, rest, D3D12_RESOURCE_STATE_COPY_DEST)]);
+                list.Close().unwrap();
+                let queue: ID3D12CommandQueue = host
+                    .device
+                    .CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC { Type: D3D12_COMMAND_LIST_TYPE_DIRECT, ..Default::default() })
+                    .unwrap();
+                let fence: ID3D12Fence = host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).unwrap();
+                let event = CreateEventW(None, false, false, None).unwrap();
+                queue.ExecuteCommandLists(&[Some(list.cast().unwrap())]);
+                queue.Signal(&fence, 1).unwrap();
+                fence.SetEventOnCompletion(1, event).unwrap();
+                assert_eq!(WaitForSingleObject(event, 10_000), WAIT_OBJECT_0);
+                CloseHandle(event).unwrap();
+                let [whole, reduced] = read.map(|(buffer, footprint)| {
+                    let (row, pitch) = (window[0] as usize * 4, footprint.Footprint.RowPitch as usize);
+                    let mut data = std::ptr::null_mut();
+                    buffer.Map(0, None, Some(&mut data)).unwrap();
+                    let bytes = std::slice::from_raw_parts(data.cast::<u8>(), pitch * window[1] as usize);
+                    let rows: Vec<u8> = bytes.chunks(pitch).flat_map(|line| line[..row].iter().copied()).collect();
+                    buffer.Unmap(0, None);
+                    rows
+                });
+                assert!(whole.iter().any(|&b| b != whole[0]), "nothing was drawn");
+                let most = whole.iter().zip(&reduced).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+                let apart = whole.iter().zip(&reduced).filter(|(a, b)| a != b).count();
+                eprintln!("{window:?}: {apart} of {} values apart, by {most} of 255 at most", whole.len());
+                assert!(most <= 1, "{window:?}: {most}");
+            }
+        }
     }
 
     #[test]

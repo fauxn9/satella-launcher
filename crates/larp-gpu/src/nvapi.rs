@@ -1411,6 +1411,27 @@ pub(crate) fn create_cpu_visible_heap(device: &ID3D12Device, size: u64) -> windo
     }
 }
 
+/// [`create_cpu_visible_heap`] on a card that maps no more than 256 MiB of its memory: such a
+/// card does not say how much of that is free (`QueryCpuVisibleVidmem` fails on Turing), so
+/// the caller bounds what it asks for in all ([`crate::host::Host::window_mapped_buffer`]).
+pub(crate) fn create_window_heap(device: &ID3D12Device, size: u64) -> windows::core::Result<ID3D12Heap> {
+    let bytes = heap_size_bytes(size).ok_or_else(|| windows::core::Error::from(E_INVALIDARG))?;
+    create_cpu_visible_heap_inner(device, bytes)
+}
+
+/// Whether what was made between `before` and now, of `bytes`, is in the card's own memory
+/// and not in the PC's, by the system's count of both ([`segment_usage`]).
+pub(crate) fn landed_on_card(adapter: Option<&IDXGIAdapter3>, before: [Option<u64>; 2], bytes: u64) -> bool {
+    let after = segment_usage(adapter);
+    let [local, other] = [0, 1].map(|at| Some(i64::try_from(after[at]?).ok()? - i64::try_from(before[at]?).ok()?));
+    verify_cvv_local_placement(bytes, None, local, other)
+}
+
+/// Bytes this process uses of the card's own memory and of the PC's that the card reads.
+pub(crate) fn segment_usage(adapter: Option<&IDXGIAdapter3>) -> [Option<u64>; 2] {
+    query_adapter_segment_usage(adapter)
+}
+
 /// Allocates a temporary `4 MiB` `CUSTOM + WRITE_COMBINE + L0` CVV heap with a placed
 /// `ALLOW_UNORDERED_ACCESS` buffer, maps it, and verifies via `QueryCpuVisibleVidmem` `free`
 /// delta and/or `IDXGIAdapter3::QueryVideoMemoryInfo(LOCAL)` `CurrentUsage` delta that the driver

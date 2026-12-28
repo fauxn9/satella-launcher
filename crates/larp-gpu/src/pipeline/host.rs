@@ -1264,6 +1264,10 @@ pub(crate) struct HostPipeline {
     /// True for exposure histogram sums (`214cae4f6e1ef745`), which the title
     /// dispatches right after clearing the histograms without a barrier.
     pub(crate) exposure_wait: bool,
+    /// Whether its pixel program is the distant windows' emissive mask
+    /// ([`distant_windows`]): its indirect draws wait for their culling
+    /// (`crate::barriers::Wait::WindowMask`).
+    pub(crate) window_mask: bool,
     /// Root parameter indices whose RS 1.1 data volatility is static-while-set
     /// (or data-static), derived from the final root signature layout.
     pub(crate) static_data_params: u64,
@@ -1512,6 +1516,13 @@ fn record_mesh_replacement_refused(key: MeshFallbackKey) -> bool {
         REFUSED_MESH_COUNT.store(guard.len(), std::sync::atomic::Ordering::Release);
     }
     inserted
+}
+
+/// Whether these stages draw the distant windows' emissive mask at night
+/// (`PS_DistantWindowEmissivesDeferred`): the draws read arguments and instances
+/// that the windows' culling wrote. (Local addition, from VODKA 0.9.0: #4360.)
+pub(crate) fn distant_windows(shaders: &[Arc<Shader>]) -> bool {
+    shaders.iter().any(|s| s.stage == "pixel" && s.hash == "a09dcf112c9345a7")
 }
 
 /// Logs a pipeline that gets no host pipeline, once per reason.
@@ -1930,6 +1941,7 @@ impl HostPipeline {
             fast_bind_const_only: false,
             quad_stage: false,
             exposure_wait: shaders.iter().any(|s| s.hash == "214cae4f6e1ef745"),
+            window_mask: false,
             static_data_params: super::pc_root::PC_BANK_PARAMS,
             rtas_params: 0,
             vignette_cb: None,
@@ -2077,6 +2089,7 @@ impl HostPipeline {
             fast_bind_const_only: false,
             quad_stage: rect.quad.generated().is_some(),
             exposure_wait: false,
+            window_mask: distant_windows(shaders),
             static_data_params: super::pc_root::PC_BANK_PARAMS,
             rtas_params: 0,
             vignette_cb: None,
@@ -2936,6 +2949,7 @@ impl HostPipeline {
                 fast_bind_const_only: fast_bind_const_only && rtas_params == 0,
                 quad_stage: false,
                 exposure_wait: shaders.iter().any(|s| s.hash == "214cae4f6e1ef745"),
+                window_mask: false,
                 static_data_params,
                 rtas_params,
                 vignette_cb,
@@ -3061,6 +3075,7 @@ impl HostPipeline {
                 fast_bind_const_only: fast_bind_const_only && rtas_params == 0,
                 quad_stage: quad_stage.is_some(),
                 exposure_wait: false,
+                window_mask: distant_windows(shaders),
                 static_data_params,
                 rtas_params,
                 vignette_cb,
@@ -3169,6 +3184,7 @@ impl HostPipeline {
                 fast_bind_const_only: fast_bind_const_only && rtas_params == 0,
                 quad_stage: quad_stage.is_some(),
                 exposure_wait: false,
+                window_mask: distant_windows(shaders),
                 static_data_params,
                 rtas_params,
                 vignette_cb,
@@ -3381,6 +3397,7 @@ impl HostPipeline {
             fast_bind_const_only: fast_bind_const_only && rtas_params == 0,
             quad_stage: quad_stage.is_some(),
             exposure_wait: false,
+            window_mask: distant_windows(shaders),
             static_data_params,
             rtas_params,
             vignette_cb,
@@ -4680,6 +4697,7 @@ impl HostPipeline {
             fast_bind_const_only: true,
             quad_stage: false,
             exposure_wait: false,
+            window_mask: false,
             static_data_params: 0,
             rtas_params: 0,
             vignette_cb: None,

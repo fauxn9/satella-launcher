@@ -278,6 +278,7 @@ fn mem_snapshot() -> MemSnap {
 
 /// Called on every `Present` from `larp-gpu`. Zero overhead when profiler is off.
 pub fn rea_profiler_frame(interval_us: u32, total_draws: u64) {
+    crate::stall_watch::frame_shown();
     if !ACTIVE.load(Ordering::Relaxed) {
         return;
     }
@@ -426,7 +427,7 @@ fn snapshot_modules() -> Vec<ModInfo> {
 }
 
 #[derive(Clone)]
-struct Resolver {
+pub(crate) struct Resolver {
     title_base: usize,
     title_end: usize,
     larp_base: usize,
@@ -437,7 +438,7 @@ struct Resolver {
 }
 
 impl Resolver {
-    fn new(title_base: usize, title_size: usize) -> Self {
+    pub(crate) fn new(title_base: usize, title_size: usize) -> Self {
         let mods = snapshot_modules();
         let larp_base = unsafe { GetModuleHandleW(std::ptr::null()) as usize };
         let larp_end = mods
@@ -455,7 +456,7 @@ impl Resolver {
         }
     }
 
-    fn maybe_refresh(&mut self) {
+    pub(crate) fn maybe_refresh(&mut self) {
         if self.last_refresh.elapsed() >= Duration::from_secs(3) {
             self.mods = snapshot_modules();
             self.last_refresh = Instant::now();
@@ -495,7 +496,7 @@ impl Resolver {
             .filter(|_| !self.is_game(pc) && !self.is_host(pc))
     }
 
-    fn fmt_pc(&self, pc: usize) -> String {
+    pub(crate) fn fmt_pc(&self, pc: usize) -> String {
         self.stub_label(pc)
             .map_or_else(|| self.fmt_raw_pc(pc), str::to_owned)
     }
@@ -596,7 +597,7 @@ impl Drop for ThreadRec {
     }
 }
 
-fn thread_name(thread: HANDLE) -> String {
+pub(crate) fn thread_name(thread: HANDLE) -> String {
     let mut name = std::ptr::null_mut();
     unsafe {
         if GetThreadDescription(thread, &mut name) < 0 || name.is_null() {
@@ -623,7 +624,7 @@ fn thread_start(thread: HANDLE) -> usize {
     start
 }
 
-fn sample_stack(thread: HANDLE, copy_buf: &mut [u8], copy_limit: usize, max_frames: usize, out: &mut Vec<u64>) -> i32 {
+pub(crate) fn sample_stack(thread: HANDLE, copy_buf: &mut [u8], copy_limit: usize, max_frames: usize, out: &mut Vec<u64>) -> i32 {
     out.clear();
     let mut info = BasicInfo {
         exit_status: 0,

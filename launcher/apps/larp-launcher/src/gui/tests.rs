@@ -2184,8 +2184,8 @@ fn hdr_defaults_display_auto_edid_and_vanilla_without_clamping_zero() -> Result<
 fn preset_and_external_overrides_persist_across_reopen_setup_and_saves() -> Result<()> {
     let d = tempfile::tempdir()?;
     let mut a = app(d.path())?;
-    a.hw.dedicated_mib = Some(32 * 1024); // 5090 -> recommends High-End PC
-    assert_eq!(a.recommended(), 4);
+    a.hw.dedicated_mib = Some(32 * 1024);
+    assert_eq!(a.recommended(), 3);
 
     // Template selection persists as a label while settings are copied into the document.
     click(&mut a, PRESET)?;
@@ -2198,7 +2198,7 @@ fn preset_and_external_overrides_persist_across_reopen_setup_and_saves() -> Resu
     assert_eq!(reopened.selected(), Some(0));
     assert_eq!(reopened.active_preset(), "ps5_pro");
 
-    // Re-entering Setup ("Change game" -> Next through Setup(2)) must NOT overwrite PS5 Pro with High-End PC.
+    // Re-entering Setup ("Change game" -> Next through Setup(2)) must NOT overwrite PS5 Pro with the default card.
     reopened.goto(Page::Setup(1));
     frame(&mut reopened)?;
     click(&mut reopened, NEXT)?;
@@ -2421,7 +2421,7 @@ fn recomplauncher_manifest_is_valid() -> Result<()> {
     let raw = fs::read(&manifest_path).context("recomplauncher.json missing at workspace root")?;
     let json: serde_json::Value = larp_settings::parse(&raw)?;
     assert_eq!(json["format"], 1);
-    assert_eq!(json["repo"], "larp-more-better/larp-more-better");
+    assert_eq!(json["repo"], "fauxn9/satella-launcher");
     assert_eq!(json["start"]["program"][0], "larp-launcher.exe");
     assert_eq!(json["start"]["args"][0], "--play");
     assert!(json["saves"].as_array().is_some_and(|s| !s.is_empty()));
@@ -2844,7 +2844,7 @@ fn shipped_preset_stamps_survive_upgrade_and_personal_edits() -> Result<()> {
             ("ps5_pro", "PS5 Pro"),
             ("series_x", "Series X"),
             ("series_s", "Series S"),
-            ("low_spec_8gb", "Low-Spec 8GB"),
+            ("low_spec_8gb", "LOW SPEC"),
             ("high_end_pc", "High-End PC"),
         ] {
             let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -2960,7 +2960,7 @@ fn low_spec_v080_via_v081_to_v082_preserves_preset_label() -> Result<()> {
 
     a.reload_cfg();
     assert_eq!(a.active_preset(), "low_spec_8gb");
-    assert_eq!(a.preset_label(), "Low-Spec 8GB");
+    assert_eq!(a.preset_label(), "LOW SPEC");
     assert_eq!(fs::read_to_string(&config)?, v081_text);
 
     ship(&mut a, "v0.8.2", None, None);
@@ -2973,18 +2973,18 @@ fn low_spec_v080_via_v081_to_v082_preserves_preset_label() -> Result<()> {
         Some(current.as_str())
     );
     assert_eq!(a.active_preset(), "low_spec_8gb");
-    assert_eq!(a.preset_label(), "Low-Spec 8GB");
+    assert_eq!(a.preset_label(), "LOW SPEC");
 
     a.set_row(key("gamma"), "22")?;
     a.set_row(key("prompts"), "xbox")?;
     a.flush()?;
     a.reload_cfg();
-    assert_eq!(a.preset_label(), "Low-Spec 8GB");
+    assert_eq!(a.preset_label(), "LOW SPEC");
 
     a.set_row(key("upscaler_mode"), "perf")?;
     a.flush()?;
     a.reload_cfg();
-    assert_eq!(a.preset_label(), "Low-Spec 8GB (modified)");
+    assert_eq!(a.preset_label(), "LOW SPEC (modified)");
 
     // Editing ui_half to "off" or changing a quality setting still fails the legacy stamp.
     let mut ui_off = doc.clone();
@@ -3013,7 +3013,7 @@ fn stale_or_missing_legacy_stamp_does_not_override_quality_edits() -> Result<()>
     let config = d.path().join("lmb.toml");
     fs::write(&config, doc.to_toml())?;
     ship(&mut a, "v0.8.2", None, None);
-    assert_eq!(a.preset_label(), "Low-Spec 8GB (modified)");
+    assert_eq!(a.preset_label(), "LOW SPEC (modified)");
     assert_eq!(
         saved(&a)?
             .document()
@@ -3023,7 +3023,7 @@ fn stale_or_missing_legacy_stamp_does_not_override_quality_edits() -> Result<()>
     doc.remove("meta", "launcher_preset_settings");
     fs::write(&config, doc.to_toml())?;
     a.reload_cfg();
-    assert_eq!(a.preset_label(), "Low-Spec 8GB (modified)");
+    assert_eq!(a.preset_label(), "LOW SPEC (modified)");
     Ok(())
 }
 
@@ -3602,7 +3602,7 @@ fn sun_shadow_sharpness_row_persistence_env_and_preset_invariance() -> Result<()
         (0, "PS5 Pro"),
         (1, "Series X"),
         (2, "Series S"),
-        (3, "Low-Spec 8GB"),
+        (3, "LOW SPEC"),
         (4, "High-End PC"),
     ] {
         a.preset(preset_idx)?;
@@ -4968,7 +4968,7 @@ fn common_defaults_and_search_reach_every_advanced_setting() -> Result<()> {
     assert!(!a.items().contains(&Item::Row(key("hdr_peak_nits"))));
     for mib in [None, Some(0)] {
         a.hw.dedicated_mib = mib;
-        assert!(a.recommendation_label().starts_with("Recommended preset: "));
+        assert!(a.recommendation_label().starts_with("Default preset: LOW SPEC"));
     }
     Ok(())
 }

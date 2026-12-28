@@ -279,12 +279,12 @@ pub(crate) fn admit_replacement(
     let Some(candidate) = candidate else {
         if crate::shader_replace::has_active_replacement(hash, stage) {
             tracing::info!(hash, stage, "pc pass: the replacement has no universal-root build, the translation binds");
-            native::record(hash, stage, false);
+            native::record(hash, stage, None);
         }
         return false;
     };
     let admitted = check_replacement(hash, stage, shader, candidate);
-    native::record(hash, stage, admitted.is_ok());
+    native::record(hash, stage, admitted.is_ok().then_some(candidate.file));
     match admitted {
         Ok(()) => {
             shader.dxil = candidate.dxil.to_vec();
@@ -456,12 +456,13 @@ mod tests {
     use larp_shader::HwStage;
     use larp_shader_abi::emit::store_provenance::StoreProvenance;
     use larp_shader_abi::pc::{
-        PcAccessFlags, PcBindingMetadataNeeds, PcBindingSourceDesc, PcCbvBankSpan, PcComponentType,
+        PcAccessFlags, PcBindingLocation, PcBindingMetadataNeeds, PcBindingSourceDesc, PcCbvBankSpan, PcComponentType,
         PcPassCbvWordDesc, PcPassCbvWordKind, PcPassLayout, PcProgramLayout, PcResourceAccess, PcResourceShape,
         PcStage, empty_cbv_banks,
     };
 
     use super::*;
+    use crate::perf_flags::REWRITTEN_SHADERS;
     use crate::pipeline::catalog::ContainerBytes;
     use crate::pipeline::pc_root::synthetic_pc_dxil_for_test;
 
@@ -705,20 +706,28 @@ mod tests {
     }
 
     fn steady_translation(policies: &PcPolicies) -> PcCachedShader {
-        use larp_shader_abi::pc::{PcBindingSpec, PcStaticView};
+        translation_like(0x34fb_51b8_a031_2e82, &native::STEADY, policies)
+    }
+
+    /// A translation of the title's program `hash` that reads and stores where `made` says it does.
+    fn translation_like(hash: u64, made: &NativeReplacement, policies: &PcPolicies) -> PcCachedShader {
+        use larp_shader_abi::pc::{PC_STATIC_VIEW_SRVS, PcBindingSpec, PcStaticView};
 
         let mut sources = Vec::new();
         let mut views = Vec::new();
         let mut specs = Vec::new();
-        for (slot, view) in native::STEADY.expected_views() {
-            let ((table_slot, entry_idx), raw) = match view {
+        let laid = made.expected_views().map(|(slot, view)| {
+            let (entry, raw) = match view {
                 native::View::Image(entry) => (entry, false),
                 native::View::Raw(entry, _) => (entry, true),
             };
+            (Some(slot), entry, raw, u32::from(slot) >= PC_STATIC_VIEW_SRVS)
+        });
+        let picked = made.picked.iter().map(|view| (None, view.entry, view.bias.is_some(), view.access == PcResourceAccess::ReadWrite));
+        for (slot, (table_slot, entry_idx), raw, writes) in laid.chain(picked) {
             let semantic_id = (1 << 24) | (u32::from(table_slot) << 15) | u32::from(entry_idx);
-            let writes = u32::from(slot) >= larp_shader_abi::pc::PC_STATIC_VIEW_SRVS;
             sources.push((semantic_id, PcBindingSourceDesc::TableEntry { table_slot, entry_idx, is_sampler: false }));
-            views.push(PcStaticView { slot, raw, semantic_id });
+            views.extend(slot.map(|slot| PcStaticView { slot, raw, semantic_id }));
             specs.push(PcBindingSpec {
                 semantic_id,
                 array_element: 0,
@@ -730,30 +739,30 @@ mod tests {
                 stride: 0,
                 comparison: false,
                 statically_addressed: true,
-                metadata: PcBindingMetadataNeeds { byte_length: raw, raw_bias: raw, ..PcBindingMetadataNeeds::NONE },
+                metadata: PcBindingMetadataNeeds { byte_length: raw && !writes, raw_bias: raw, ..PcBindingMetadataNeeds::NONE },
             });
         }
-        let promotion = larp_shader_abi::pc::PcPromotion {
-            table_slot: 1,
-            entry_idx: 27,
-            reach: 480,
-            stages: 1 << PcStage::Cs as u8,
-        };
         let mut banks = empty_cbv_banks();
-        for (bank, bytes) in [(PcCbvBank::FrameB0, 768), (PcCbvBank::ViewB1, 2560), (PcCbvBank::DrawMaterialB3, 768)] {
-            banks[bank as usize] = PcCbvBankSpan::new(bank, 0, bytes).unwrap();
+        for &(bank, (table_slot, entry_idx)) in made.banks {
+            let promotion = larp_shader_abi::pc::PcPromotion { table_slot, entry_idx, reach: 480, stages: 1 << PcStage::Cs as u8 };
+            banks[bank as usize] = match bank {
+                PcCbvBank::PromoB9 => PcCbvBankSpan { promotion: Some(promotion), bank, byte_offset: 0, byte_len: 512 },
+                _ => PcCbvBankSpan::new(bank, 0, 3072).unwrap(),
+            };
         }
-        banks[PcCbvBank::PromoB9 as usize] =
-            PcCbvBankSpan { promotion: Some(promotion), bank: PcCbvBank::PromoB9, byte_offset: 0, byte_len: 512 };
+        if !made.pass_words.is_empty() {
+            banks[PcCbvBank::PassB2 as usize] = PcCbvBankSpan::new(PcCbvBank::PassB2, 0, 256).unwrap();
+        }
         let family = PcPipelineFamily::Compute;
         let program =
             PcProgramLayout::build_with_manifest(family, PcStage::Cs, 0, specs, banks, PcAccessFlags::WRITES_UAV).unwrap();
         let pass_layout = PcPassLayout::link(family, 0, &[program]).unwrap();
         PcCachedShader {
             identity: cache::PcCacheIdentity::current(pass_layout.link_hash, policies.sampler, policies.feature),
-            shader_hash: 0x34fb_51b8_a031_2e82,
+            shader_hash: hash,
             pass_layout,
-            cbv_bank_sources: native::STEADY.expected_banks(),
+            cbv_bank_sources: made.expected_banks(),
+            pass_cbv_words: made.pass_words.to_vec(),
             static_views: views,
             binding_sources: sources,
             ..cached(family, PcStage::Cs, HwStage::Cs, policies)
@@ -767,18 +776,73 @@ mod tests {
         let stock = shader.dxil.clone();
         assert!(!admit_replacement("00000000000000aa", "compute", &mut shader, None));
         assert_eq!(shader.dxil, stock);
-        assert!(!native::is_bound("00000000000000aa", "compute"));
+        assert_eq!(native::bound_file("00000000000000aa", "compute"), None);
     }
 
     #[test]
     fn the_title_temporal_resolve_binds_unless_steady_is_requested() {
         crate::shader_replace::open().unwrap();
         let (hash, stage) = ("34fb51b8a0312e82", "compute");
-        assert!(native::candidate(hash, stage).is_none());
+        let candidate = |on| crate::perf_flags::with_forced(REWRITTEN_SHADERS, on, || native::candidate(hash, stage));
+        assert_eq!(candidate(true).map(|again| again.file), Some("34fb51b8a0312e82.pc.dxil"), "the title's, written again");
+        assert!(candidate(false).is_none());
         let mut shader = steady_translation(&policies());
         let title = shader.dxil.clone();
-        assert!(!admit_replacement(hash, stage, &mut shader, native::candidate(hash, stage)));
+        assert!(!admit_replacement(hash, stage, &mut shader, candidate(false)));
         assert_eq!(shader.dxil, title);
+    }
+
+    #[test]
+    fn the_programs_written_again_take_the_place_of_translations_that_read_the_same() {
+        crate::shader_replace::open().unwrap();
+        let p = policies();
+        for (hash, made) in &native::REWRITTEN {
+            let offered = |stage, on| crate::perf_flags::with_forced(REWRITTEN_SHADERS, on, || native::candidate(hash, stage));
+            assert_eq!(offered("compute", true).map(|again| again.file), Some(made.file));
+            assert!(offered("compute", false).is_none() && offered("pixel", true).is_none(), "{hash}");
+            let title = translation_like(u64::from_str_radix(hash, 16).unwrap(), made, &p);
+            assert_eq!(check_replacement(hash, "compute", &title, made), Ok(()), "{hash}");
+
+            for word in 0..title.pass_cbv_words.len() {
+                let mut other = title.clone();
+                other.pass_cbv_words[word].dword += 1;
+                assert!(check_replacement(hash, "compute", &other, made).is_err(), "{hash}: word {word}");
+            }
+            for view in 0..title.pass_layout.bindings.len() {
+                let mut other = title.clone();
+                let binding = &mut other.pass_layout.bindings[view];
+                // The static table shows its views wherever the pass's words name them; what a view's bytes begin at
+                // is read by both kinds.
+                let read = binding.metadata.raw_bias.is_some() || !made.picked.is_empty();
+                binding.location = PcBindingLocation::MaterialRow { dword: 1 };
+                binding.metadata.raw_bias = binding.metadata.raw_bias.map(|_| binding.location);
+                assert_eq!(check_replacement(hash, "compute", &other, made).is_err(), read, "{hash}: view {view}");
+            }
+            for view in 0..title.binding_sources.len() {
+                let mut other = title.clone();
+                other.binding_sources[view].1 = PcBindingSourceDesc::TableEntry { table_slot: 7, entry_idx: 7, is_sampler: false };
+                assert!(check_replacement(hash, "compute", &other, made).is_err(), "{hash}: source {view}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "needs LARP_RECORDS_DIR, with records of the five computes taken out of a shader cache"]
+    fn the_programs_written_again_fit_the_records_of_a_cache() {
+        crate::shader_replace::open().unwrap();
+        let mut fitted = std::collections::BTreeSet::new();
+        for mut title in native::tests::records_of_a_cache() {
+            let hash = format!("{:016x}", title.shader_hash);
+            let Some((_, made)) = native::REWRITTEN.iter().find(|(again, _)| *again == hash) else { continue };
+            assert_eq!(check_replacement(&hash, "compute", &title, made), Ok(()), "{hash}");
+            let picks = super::super::dxil_ops::may_access_textures;
+            assert_eq!(picks(&title.dxil), picks(made.dxil), "{hash}: what it may pick from the heap");
+            assert!(admit_replacement(&hash, "compute", &mut title, native::candidate(&hash, "compute")));
+            assert_eq!(title.dxil, made.dxil);
+            println!("{hash}: {} takes the place of the translation", made.file);
+            fitted.insert(hash);
+        }
+        assert_eq!(fitted.len(), native::REWRITTEN.len(), "records of {fitted:?} alone");
     }
 
     #[test]
@@ -788,7 +852,7 @@ mod tests {
         let mut shader = steady_translation(&policies());
         assert!(admit_replacement(hash, stage, &mut shader, Some(&native::STEADY)));
         assert_eq!(shader.dxil, native::STEADY.dxil);
-        assert!(native::is_bound(hash, stage));
+        assert_eq!(native::bound_file(hash, stage), Some(native::STEADY.file));
         assert_eq!(
             crate::shader_replace::lookup_replace_file(hash, stage, true).as_deref(),
             Some(native::STEADY.file)
@@ -856,6 +920,9 @@ mod tests {
             made
         };
         make(native::STEADY.dxil).expect("the steady resolve on the universal root");
+        for (hash, made) in &native::REWRITTEN {
+            make(made.dxil).unwrap_or_else(|why| panic!("{hash} on the universal root: {why}"));
+        }
         assert!(make(include_bytes!("../shaders/steady.1m.dxil")).is_err(), "the heap build needs another root");
     }
 

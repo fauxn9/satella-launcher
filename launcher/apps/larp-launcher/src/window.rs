@@ -55,7 +55,7 @@ struct Chain {
     latency: HANDLE,
     heap: ID3D12DescriptorHeap,
     cmd: OneShot,
-    background: [Option<Background>; 2],
+    background: Option<Background>,
     bg_rev: u64,
     atlas: u64,
     occluded: bool,
@@ -137,7 +137,7 @@ impl Chain {
                 latency,
                 heap,
                 cmd,
-                background: [None, None],
+                background: None,
                 bg_rev: 0,
                 atlas: 0,
                 occluded: false,
@@ -167,12 +167,16 @@ impl Chain {
                 self.atlas = 0;
             }
             if self.bg_rev != a.bg_revision {
-                self.background = [None, None];
+                match &mut self.background {
+                    Some(background) if background.fits(&a.backdrop) => {
+                        background.refresh(&mut self.gpu, &a.backdrop)?
+                    }
+                    background => *background = None,
+                }
                 self.bg_rev = a.bg_revision;
             }
-            let background = &mut self.background[a.home_bg as usize];
-            if background.is_none() {
-                *background = Some(Background::upload(&mut self.gpu, &a.backdrop)?);
+            if self.background.is_none() {
+                self.background = Some(Background::upload(&mut self.gpu, &a.backdrop)?);
             }
             let atlas = a.text.as_ref().unwrap().atlas();
             if self.atlas != atlas.revision() {
@@ -228,7 +232,7 @@ impl Chain {
                         .is_err()
                 );
             }
-            background.as_ref().unwrap().restore(list, &target)?;
+            self.background.as_ref().unwrap().restore(list, &target)?;
             let rec = self.ui.record_into_target(
                 &self.gpu,
                 list,
@@ -568,7 +572,7 @@ impl Surface {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 class,
-                w!("LMB Launcher"),
+                w!("Satella Launcher"),
                 WS_OVERLAPPEDWINDOW,
                 area.left + (area.right - area.left - width) / 2,
                 area.top + (area.bottom - area.top - height) / 2,
@@ -903,21 +907,21 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
         match effect? {
             Action::None => {}
             Action::Pick => {
-                if let Some(dir) = folder(hwnd, w!("Select game folder"))
+                if let Some(dir) = folder(hwnd, w!("Choisis le dossier du jeu"))
                     .context("Could not open folder picker")?
                 {
                     a.choose(dir)?;
                 }
             }
             Action::PickNativeSource => {
-                if let Some(dir) = folder(hwnd, w!("Select source game folder"))
+                if let Some(dir) = folder(hwnd, w!("Choisis le dossier source du jeu"))
                     .context("Could not open folder picker")?
                 {
                     a.choose_native_source(dir)?;
                 }
             }
             Action::PickNativeInstall => {
-                if let Some(dir) = folder(hwnd, w!("Select extracted Native installation"))
+                if let Some(dir) = folder(hwnd, w!("Choisis le dossier du launcher extrait"))
                     .context("Could not open folder picker")?
                 {
                     return Ok(match a.choose_native_install(&dir)? {
@@ -927,14 +931,14 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                 }
             }
             Action::PickCache => {
-                if let Some(dir) = folder(hwnd, w!("Select shader cache folder"))
+                if let Some(dir) = folder(hwnd, w!("Choisis le dossier du cache de shaders"))
                     .context("Could not open folder picker")?
                 {
                     a.choose_cache_dir(dir)?;
                 }
             }
             Action::PickSave => {
-                if let Some(dir) = folder(hwnd, w!("Select a folder with saves"))
+                if let Some(dir) = folder(hwnd, w!("Choisis un dossier avec des sauvegardes"))
                     .context("Could not open folder picker")?
                 {
                     a.import_saves_from(dir)?;
@@ -943,19 +947,19 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
             Action::PickModFiles => {
                 let filters = [
                     COMDLG_FILTERSPEC {
-                        pszName: w!("Supported Mods"),
+                        pszName: w!("Mods pris en charge"),
                         pszSpec: w!(
                             "*.zip;*.luau;*.lua;*.asi;*.dll;*.addon64;*.addon;*.ini;*.zdr;*.ztd;*.zft;*.zcd;*.zdd;*.zbn;*.zmap;*.ztyp;*.zmt;*.mrf;*.meta;*.ymt;*.pso"
                         ),
                     },
                     COMDLG_FILTERSPEC {
-                        pszName: w!("All Files"),
+                        pszName: w!("Tous les fichiers"),
                         pszSpec: w!("*.*"),
                     },
                 ];
                 let files = pick_files(
                     hwnd,
-                    w!("Select mod files or .zip archives"),
+                    w!("Choisis des mods ou des archives .zip"),
                     true,
                     &filters,
                 )
@@ -969,7 +973,7 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                     pszName: w!("VISE Runner Bundle (.zip)"),
                     pszSpec: w!("*.zip"),
                 }];
-                let files = pick_files(hwnd, w!("Select VISE Runner Bundle .zip"), false, &filters)
+                let files = pick_files(hwnd, w!("Choisis le ZIP VISE Runner Bundle"), false, &filters)
                     .context("Could not open VISE archive picker")?;
                 if let Some(zip_path) = files.into_iter().next() {
                     a.install_vise_zip(zip_path)?;
@@ -982,15 +986,15 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                         pszSpec: w!("*.dll;*.zip"),
                     },
                     COMDLG_FILTERSPEC {
-                        pszName: w!("DLL files (*.dll)"),
+                        pszName: w!("Fichiers DLL (*.dll)"),
                         pszSpec: w!("*.dll"),
                     },
                     COMDLG_FILTERSPEC {
-                        pszName: w!("ZIP archives (*.zip)"),
+                        pszName: w!("Archives ZIP (*.zip)"),
                         pszSpec: w!("*.zip"),
                     },
                 ];
-                let files = pick_files(hwnd, w!("Select MFG Unlocker DLL or ZIP"), false, &filters)
+                let files = pick_files(hwnd, w!("Choisis la DLL ou le ZIP de MFG Unlocker"), false, &filters)
                     .context("Could not open the MFG Unlocker file picker")?;
                 if let Some(path) = files.into_iter().next() {
                     a.install_mfg_unlocker_file(path)?;
@@ -998,12 +1002,12 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
             }
             Action::PickSm86Fg => {
                 let filters = [COMDLG_FILTERSPEC {
-                    pszName: w!("SM86 frame generation release (*.zip)"),
+                    pszName: w!("Génération d'images SM86 (*.zip)"),
                     pszSpec: w!("*.zip"),
                 }];
                 let files = pick_files(
                     hwnd,
-                    w!("Select the SM86 frame generation ZIP"),
+                    w!("Choisis le ZIP de la génération d'images SM86"),
                     false,
                     &filters,
                 )
@@ -1015,15 +1019,15 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
             Action::PickPresetImport => {
                 let filters = [
                     COMDLG_FILTERSPEC {
-                        pszName: w!("LMB Presets (.toml)"),
+                        pszName: w!("Préréglages (.toml)"),
                         pszSpec: w!("*.toml"),
                     },
                     COMDLG_FILTERSPEC {
-                        pszName: w!("All Files"),
+                        pszName: w!("Tous les fichiers"),
                         pszSpec: w!("*.*"),
                     },
                 ];
-                let files = pick_files(hwnd, w!("Import preset (.toml)"), false, &filters)
+                let files = pick_files(hwnd, w!("Importer un préréglage (.toml)"), false, &filters)
                     .context("Could not open preset picker")?;
                 if let Some(preset_path) = files.into_iter().next() {
                     a.import_preset_file(preset_path)?;
@@ -1251,6 +1255,7 @@ fn interact(root: &Path) -> Result<()> {
     let mut next_pad = Instant::now();
     let mut repeat = next_pad;
     let mut dirty = true;
+    let mut on_screen = true;
     unsafe {
         'events: loop {
             let mut msg = MSG::default();
@@ -1308,10 +1313,14 @@ fn interact(root: &Path) -> Result<()> {
             if view.exit.settle(&mut view.app, relaunch_launcher) {
                 break 'events;
             }
+            // The software fallback keeps a still picture.
+            let live = on_screen && v.surface.tier < 2;
+            dirty |= live && v.app.step_backdrop(Instant::now());
             let visible = v.render(dirty);
             dirty = false;
             v.update_cursor();
-            let mut wait = if !visible || v.surface.chain.as_ref().is_some_and(|c| c.occluded) {
+            on_screen = visible && !v.surface.chain.as_ref().is_some_and(|c| c.occluded);
+            let mut wait = if !on_screen {
                 dirty = true;
                 250
             } else if v.app.animate {
@@ -1333,6 +1342,12 @@ fn interact(root: &Path) -> Result<()> {
                 u32::MAX
             };
             wait = wait.min(750);
+            if live
+                && on_screen
+                && let Some(left) = v.app.backdrop_wait(Instant::now())
+            {
+                wait = wait.min(left.as_millis() as u32 + 1);
+            }
             if active {
                 wait = wait.min(
                     next_pad
@@ -1376,7 +1391,7 @@ fn claim_window() -> Result<Option<std::os::windows::io::OwnedHandle>> {
         Ok(crate::claim_gui(guard, exists, || {
             // The first process may still be registering the window class.
             for _ in 0..40 {
-                if let Ok(hwnd) = FindWindowW(w!("LarpLauncherWindow"), w!("LMB Launcher")) {
+                if let Ok(hwnd) = FindWindowW(w!("LarpLauncherWindow"), w!("Satella Launcher")) {
                     if IsIconic(hwnd).as_bool() {
                         let _ = ShowWindow(hwnd, SW_RESTORE);
                     }

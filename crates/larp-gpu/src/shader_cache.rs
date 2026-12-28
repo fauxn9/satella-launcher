@@ -129,6 +129,15 @@ pub fn export_packfile_snapshot(dst: &std::path::Path) -> Result<(), String> {
     export_snapshot_of(CACHE.get(), dst)
 }
 
+/// Takes into the shader cache's packfile the translations the one in `src` holds and it lacks:
+/// a precompile worker keeps the PC passes it translates in its own copy. Returns how many
+/// records were taken and their bytes.
+pub fn adopt_packfile(src: &std::path::Path) -> Result<(usize, u64), String> {
+    let pack = writable_packfile(CACHE.get())?;
+    let from = larp_pipeline::PackfileStore::open_read_only(src, pack.name(), pack.scope_digest());
+    pack.adopt(&from).map_err(|e| format!("{e:#}"))
+}
+
 fn writable_packfile(cache: Option<&Cache>) -> Result<&std::sync::Arc<larp_pipeline::PackfileStore>, String> {
     let pack = cache
         .and_then(Cache::packfile)

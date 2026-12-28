@@ -16,6 +16,9 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
+/// Local addition: the events are timed for a report once a minute
+/// ([`keep_minutes`]), with or without the file.
+static MINUTES: AtomicBool = AtomicBool::new(false);
 static TRACK_RUN_PHASES: AtomicBool = AtomicBool::new(false);
 static RUN_PHASES_DEPTH: AtomicU32 = AtomicU32::new(0);
 struct LocalPhaseDepth(Cell<u32>);
@@ -121,8 +124,74 @@ struct FrameRec {
     present_begin_us: u64,
 }
 
+/// Local addition: a place in a frame, in microseconds from the present
+/// before's end: the sum, and the frames that had it.
+pub type Place = [u64; 2];
+
+/// Local addition: sums since the last [`take_minute`], in microseconds; the
+/// frames and places are those of frames of 800 draws or more.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Minute {
+    pub frames: u64,
+    pub frame_us: u64,
+    /// The update thread: in its game tick, in the driver's sleep, and where
+    /// it hands the frame over.
+    pub tick_us: u64,
+    pub sleep_us: u64,
+    pub handed_at: Place,
+    /// The render thread: recording the render phases, from, until, and where
+    /// it posts the frame.
+    pub record_us: u64,
+    pub record_from: Place,
+    pub record_until: Place,
+    pub posted_at: Place,
+    /// The submit thread: where it begins the frame, its submissions (how
+    /// many, how long in all, where the first begins and the last ends), and
+    /// the present (where, how long).
+    pub submit_from: Place,
+    pub submissions: u64,
+    pub submissions_us: u64,
+    pub first_submission: Place,
+    pub last_submission: Place,
+    pub present_at: Place,
+    pub present_us: u64,
+}
+
+impl Minute {
+    fn add(&mut self, f: &FrameRec, end_us: u64) {
+        self.frames += 1;
+        self.frame_us += end_us.saturating_sub(f.frame_start_us);
+        self.sleep_us += f.reflex_sleep_us;
+        self.submissions += u64::from(f.host_submit_count);
+        self.submissions_us += f.host_submit_total_us;
+        if f.present_begin_us != 0 {
+            self.present_us += end_us.saturating_sub(f.present_begin_us);
+        }
+        for (place, us) in [
+            (&mut self.handed_at, f.flip_us),
+            (&mut self.record_from, f.run_phases_enter_us),
+            (&mut self.record_until, f.run_phases_exit_us),
+            (&mut self.posted_at, f.frame_posted_us),
+            (&mut self.submit_from, f.submit_begin_us),
+            (&mut self.first_submission, f.host_submit_first_us),
+            (&mut self.last_submission, f.host_submit_last_us),
+            (&mut self.present_at, f.present_begin_us),
+        ] {
+            if us != 0 {
+                place[0] += us.saturating_sub(f.frame_start_us);
+                place[1] += 1;
+            }
+        }
+    }
+}
+
 struct State {
-    writer: BufWriter<File>,
+    writer: Option<BufWriter<File>>,
+    minute: Minute,
+    /// Since when the tick and the recording under way go on (0: none), which
+    /// a present may fall into.
+    ticking_us: u64,
+    recording_us: u64,
     cur: FrameRec,
     frame_idx: u64,
     tid_to_slot: HashMap<u64, usize>,
@@ -162,10 +231,17 @@ pub fn init() {
         writer,
         "frame,draws,frame_ms,reflex_ms,tick_ms,flip_ms,post_ms,rp_start_ms,rp_end_ms,rp_dur_ms,sub_first_ms,sub_last_ms,sub_imbal_ms,sub_busy_avg_ms,sub_max_task_ms,sub_max_phase,sub_workers,hsub_n,hsub_first_ms,hsub_last_ms,hsub_tot_ms,hsub_max_ms,copy_ms,pres_start_ms,pres_dur_ms,sub_max_role"
     );
-    let now = Instant::now();
-    let _ = T0.set(now);
+    start(Some(writer));
+    ENABLED.store(true, Ordering::Release);
+}
+
+fn start(writer: Option<BufWriter<File>>) {
+    let _ = T0.set(Instant::now());
     let _ = STATE.set(Mutex::new(State {
         writer,
+        minute: Minute::default(),
+        ticking_us: 0,
+        recording_us: 0,
         cur: FrameRec { frame_start_us: 0, ..FrameRec::default() },
         frame_idx: 0,
         tid_to_slot: HashMap::new(),
@@ -187,7 +263,30 @@ pub fn init() {
         sum_post_us: 0,
         sum_tick_us: 0,
     }));
-    ENABLED.store(true, Ordering::Release);
+}
+
+/// Local addition: the frames' timeline is summed from here on, for a
+/// report once a minute ([`take_minute`]). After [`init`].
+pub fn keep_minutes() {
+    if !enabled() {
+        start(None);
+    }
+    MINUTES.store(true, Ordering::Release);
+}
+
+/// The sums since the last call.
+pub fn take_minute() -> Minute {
+    STATE
+        .get()
+        .map(|m| std::mem::take(&mut m.lock().unwrap_or_else(|e| e.into_inner()).minute))
+        .unwrap_or_default()
+}
+
+/// Whether the events of a frame are timed: for the file or for the
+/// report once a minute.
+#[inline]
+pub fn timed() -> bool {
+    enabled() || MINUTES.load(Ordering::Relaxed)
 }
 
 #[inline]
@@ -221,30 +320,35 @@ fn rel(us: u64, base: u64) -> f64 {
 }
 
 pub fn tick_begin(reflex_sleep_us: u64) {
-    if !enabled() {
+    if !timed() {
         return;
     }
     let t = now_us();
     if let Some(m) = STATE.get() {
         let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
         s.cur.tick_begin_us = t;
+        s.ticking_us = t;
         s.cur.reflex_sleep_us = s.cur.reflex_sleep_us.saturating_add(reflex_sleep_us);
     }
 }
 
 pub fn tick_end() {
-    if !enabled() {
+    if !timed() {
         return;
     }
     let t = now_us();
     if let Some(m) = STATE.get() {
         let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
         s.cur.tick_end_us = t;
+        let from = std::mem::take(&mut s.ticking_us);
+        if from != 0 {
+            s.minute.tick_us += t.saturating_sub(from);
+        }
     }
 }
 
 pub fn flip() {
-    if !enabled() {
+    if !timed() {
         return;
     }
     let t = now_us();
@@ -255,7 +359,7 @@ pub fn flip() {
 }
 
 pub fn frame_posted() {
-    if !enabled() {
+    if !timed() {
         return;
     }
     let t = now_us();
@@ -318,13 +422,14 @@ pub fn run_phases_enter() {
         crate::thread_policy::enter_critical_phases_thread();
     }
     crate::flight::note_phases_begin();
-    if !enabled() {
+    if !timed() {
         return;
     }
     let t = now_us();
     if let Some(m) = STATE.get() {
         let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
         s.cur.run_phases_enter_us = t;
+        s.recording_us = t;
     }
 }
 
@@ -346,17 +451,23 @@ pub fn run_phases_exit() {
         });
         crate::thread_policy::exit_critical_phases_thread();
     }
-    if !enabled() {
+    if !timed() {
         return;
     }
     let t = now_us();
     if let Some(m) = STATE.get() {
         let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
         s.cur.run_phases_exit_us = t;
-        if GANTT_ARMED.swap(false, Ordering::AcqRel) {
-            let rp0 = s.cur.run_phases_enter_us;
-            let _ = writeln!(s.writer, "# GANTT_END rp_dur={:.2}ms", rel(t, rp0));
-            let _ = s.writer.flush();
+        let from = std::mem::take(&mut s.recording_us);
+        if from != 0 {
+            s.minute.record_us += t.saturating_sub(from);
+        }
+        let rp0 = s.cur.run_phases_enter_us;
+        if let Some(writer) = &mut s.writer
+            && GANTT_ARMED.swap(false, Ordering::AcqRel)
+        {
+            let _ = writeln!(writer, "# GANTT_END rp_dur={:.2}ms", rel(t, rp0));
+            let _ = writer.flush();
         }
     }
 }
@@ -390,12 +501,14 @@ pub fn subrender_task(tid: u64, start_us: u64, end_us: u64, phase_vtable_rva: us
         if dur > e.2 {
             e.2 = dur;
         }
-        if GANTT_ARMED.load(Ordering::Relaxed) {
+        let rp0 = s.cur.run_phases_enter_us;
+        if let Some(writer) = &mut s.writer
+            && GANTT_ARMED.load(Ordering::Relaxed)
+        {
             let pid = (phase_vtable_rva >> 40) & 0xffff;
             let fn_rva = phase_vtable_rva & 0xff_ffff_ffff;
-            let rp0 = s.cur.run_phases_enter_us;
             let _ = writeln!(
-                s.writer,
+                writer,
                 "# GANTT w={} pid={:2} fn=GAME+0x{:08x} start={:.2}ms end={:.2}ms dur={:.2}ms role={} wait={:.3}ms",
                 slot,
                 pid,
@@ -412,7 +525,7 @@ pub fn subrender_task(tid: u64, start_us: u64, end_us: u64, phase_vtable_rva: us
 
 pub fn submit_begin() {
     crate::thread_policy::enter_critical_render_thread();
-    if !enabled() {
+    if !timed() {
         return;
     }
     let t = now_us();
@@ -423,7 +536,7 @@ pub fn submit_begin() {
 }
 
 pub fn host_submit_done(start_us: u64, end_us: u64) {
-    if !enabled() {
+    if !timed() {
         return;
     }
     let dur = end_us.saturating_sub(start_us);
@@ -442,7 +555,7 @@ pub fn host_submit_done(start_us: u64, end_us: u64) {
 }
 
 pub fn copy_send_done(dur_us: u64) {
-    if !enabled() {
+    if !timed() {
         return;
     }
     if let Some(m) = STATE.get() {
@@ -453,7 +566,7 @@ pub fn copy_send_done(dur_us: u64) {
 }
 
 pub fn present_begin() {
-    if !enabled() {
+    if !timed() {
         return;
     }
     let t = now_us();
@@ -464,7 +577,7 @@ pub fn present_begin() {
 }
 
 pub fn present_end(draws: u64) {
-    if !enabled() {
+    if !timed() {
         return;
     }
     let end_us = now_us();
@@ -489,6 +602,8 @@ pub fn present_end(draws: u64) {
         if draws < 800 {
             return;
         }
+        s.minute.add(&f, end_us);
+        let Some(writer) = &mut s.writer else { return };
 
         let mut min_first = u64::MAX;
         let mut max_last = 0u64;
@@ -531,7 +646,7 @@ pub fn present_end(draws: u64) {
         let pres_dur = if f.present_begin_us > 0 { end_us.saturating_sub(f.present_begin_us) } else { 0 };
 
         let _ = writeln!(
-            s.writer,
+            writer,
             "{},{},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},0x{:x},{},{},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{}",
             idx,
             draws,
@@ -581,7 +696,7 @@ pub fn present_end(draws: u64) {
         if s.ow_frames % 120 == 0 {
             let n = s.ow_frames as f64;
             let _ = writeln!(
-                s.writer,
+                writer,
                 "# SUMMARY ow_n={} avg_frame={:.2}ms reflex={:.2}ms tick={:.2}ms flip_at={:.2}ms post_at={:.2}ms rp_dur={:.2}ms sub_first={:.2}ms sub_last={:.2}ms sub_imbal={:.2}ms sub_busy_avg={:.2}ms sub_max_task={:.2}ms hsub_tot={:.2}ms hsub_last={:.2}ms copy={:.2}ms pres={:.2}ms",
                 s.ow_frames,
                 s.sum_frame_us as f64 / n / 1000.0,
@@ -605,7 +720,7 @@ pub fn present_end(draws: u64) {
             phases.sort_by_key(|x| std::cmp::Reverse(x.2));
             for (vtable, calls, tot, mx) in phases.iter().take(15) {
                 let _ = writeln!(
-                    s.writer,
+                    writer,
                     "# PHASE vtable=GAME+0x{:x} calls={} avg_ms={:.3} tot_ms_per_fr={:.2} max_ms={:.2}",
                     vtable,
                     calls,
@@ -614,7 +729,7 @@ pub fn present_end(draws: u64) {
                     *mx as f64 / 1000.0,
                 );
             }
-            let _ = s.writer.flush();
+            let _ = writer.flush();
         }
     }
 }
@@ -795,5 +910,33 @@ mod tests {
         .join()
         .expect("join abandoned-enter thread");
         assert!(!in_run_phases());
+    }
+
+    #[test]
+    fn a_minute_sums_the_frames_places_and_what_goes_on_across_a_present() {
+        keep_minutes();
+        assert!(timed() && !enabled());
+        present_end(0);
+        take_minute();
+        tick_begin(7);
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        present_begin();
+        // A menu's frame is no frame of the minute, but the tick goes on.
+        present_end(10);
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        tick_end();
+        flip();
+        // One reading each: the clock may tick between two.
+        for us in [40, 60] {
+            let begun = now_us();
+            host_submit_done(begun, begun + us);
+        }
+        present_begin();
+        present_end(3000);
+        let m = take_minute();
+        assert_eq!((m.frames, m.submissions, m.submissions_us, m.sleep_us), (1, 2, 100, 0));
+        assert!(m.tick_us >= 6000, "{m:?}");
+        assert!(m.handed_at[1] == 1 && m.handed_at[0] >= 3000 && m.posted_at == [0, 0], "{m:?}");
+        assert_eq!(take_minute().frames, 0);
     }
 }

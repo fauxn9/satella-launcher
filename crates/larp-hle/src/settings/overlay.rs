@@ -343,6 +343,8 @@ fn link(id: SettingId) -> Link {
         | SettingId::Exposure
         | SettingId::HudPlacement
         | SettingId::HudScale
+        | SettingId::CrowdDensity
+        | SettingId::TrafficDensity
         | SettingId::VramLimit
         | SettingId::NvapiCvv
         | SettingId::Language

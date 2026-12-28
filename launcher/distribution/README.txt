@@ -1,53 +1,65 @@
-LMB LAUNCHER v0.9.0
+SATELLA LAUNCHER 1.0.0
 Windows x64
 
-FIRST RUN
-Extract the package to a new folder on an NTFS drive and open
-larp-launcher.exe. Native Setup opens when the game files are not ready yet.
-1. Select Choose Source Folder and pick the title files you legally own.
-2. Check the install folder and free space, then select Prepare to Play.
-   Setup creates larp.exe in the install folder.
-3. Let setup finish the texture packs, then press Play.
-Settings unlock once the game files are ready.
+Version modifiée de LarpMoreBetter 0.9.1, datée du 28/12/2026.
+Ce n'est pas la version officielle.
+Source, versions et liste des changements :
+https://github.com/fauxn9/satella-launcher
 
-TEXTURE PACKS
-Play needs every .txp texture pack. The launcher shows how many are ready.
-Setup bakes them once from your source folder. You can pause the bake and
-continue later. Finished packs are not baked again.
-Already have packs? Keep them in the packs folder of this install, with their
-subfolders. Packs that are complete and match your source folder are used as
-they are. Setup bakes only the missing ones.
+Aucun fichier de jeu n'est fourni. Il faut avoir les siens, obtenus légalement.
 
-UPDATING FROM v0.8.3
-Update from the launcher, then run Native Setup once. It converts the game
-again as larp.exe and removes the converted game files it replaces. Your
-settings, saves and matching texture packs stay. Shaders prepared by the older
-version are not reused.
-If you start the converted game from your own shortcut, point it at larp.exe.
 
-OLDER INSTALLS
-Place larp-launcher.exe beside the runtime's bin folder. Open the launcher,
-choose your game folder if prompted, select a quality preset and press Play.
-If your install moved, choose the current folder when the launcher asks.
+PREMIER LANCEMENT
+Décompresse le zip dans un dossier neuf, sur un disque NTFS, puis ouvre
+larp-launcher.exe. La préparation s'ouvre toute seule.
+1. Choisis le dossier de tes fichiers.
+2. Vérifie le dossier d'installation et la place libre (environ 70 Go), puis
+   lance la préparation. Elle crée larp.exe dans le dossier d'installation.
+3. Laisse-la finir les textures, puis appuie sur Jouer.
+Les réglages s'ouvrent dès que la préparation est faite.
 
-The launcher saves preferences in lmb.toml beside the executable. On first
-open it imports preferences from supported older installations and archives
-the old configuration files. Undo reverses the most recent settings change.
-Open Tools to restore settings from a snapshot.
+Windows peut dire « Windows a protégé votre ordinateur » : le programme n'est
+pas signé. Pour vérifier ton zip, compare son SHA-256 à celui de
+SHA256SUMS.txt, sur la page de la version.
 
-STEAM SHORTCUT
-Close Steam, then choose Add to Steam on Home and select your account if
-prompted. Reopen Steam and press Play in your library. The shortcut uses
---play to start the game directly. Open the launcher to change settings.
 
-OPTIONAL ARTWORK
-Place loose PNG or JPEG files named portrait, wide, hero, logo or icon in
-an artwork folder beside the launcher or game executable. The launcher
-uses its built-in artwork for missing images.
+RÉGLAGES
+La carte LOW SPEC est choisie d'office : elle met tous les réglages graphiques
+d'un coup, faits sur une RTX 2060 6 Go en 1080p. Les autres cartes sont dans
+Graphismes. Tout reste modifiable, et Annuler revient sur le dernier
+changement. Les réglages sont dans lmb.toml, à côté du launcher.
 
-PROBLEM REPORTS
-Choose Tools > Bug report to save a ZIP under reports. Review
-the ZIP before sharing it.
 
-NOTICES
-See THIRD-PARTY.txt for software notices and LICENSE for the license.
+TEXTURES
+Il faut tous les packs de textures (.txp) pour jouer. Le launcher dit combien
+sont prêts. La préparation les fait une seule fois depuis tes fichiers. Tu
+peux la mettre en pause et la reprendre : un pack fini n'est jamais refait.
+Tu as déjà des packs ? Mets-les dans le dossier packs de cette installation,
+avec leurs sous-dossiers. Ceux qui sont complets et qui vont avec tes fichiers
+servent tels quels, seuls les autres sont faits.
+
+
+MISES À JOUR
+Au démarrage, le launcher regarde s'il y a une nouvelle version dans le dépôt
+ci-dessus, et nulle part ailleurs. Clique sur Mettre à jour : il la
+télécharge, vérifie son SHA-256, l'installe et se relance. Tes réglages, tes
+sauvegardes et tes textures restent en place. Si le moteur a changé, la
+préparation convertit à nouveau le jeu, sans refaire les textures.
+Dans Outils, tu peux revenir à la version d'avant.
+
+
+STEAM
+Ferme Steam, puis choisis Ajouter à Steam sur l'accueil. Rouvre Steam et
+lance le jeu depuis ta bibliothèque.
+
+
+UN SOUCI
+Outils > Rapport de bug fait un zip dans le dossier reports. Relis-le avant de
+l'envoyer, puis ouvre un ticket :
+https://github.com/fauxn9/satella-launcher/issues
+Ne demande pas d'aide à LarpMoreBetter pour cette version.
+
+
+LICENCES
+LICENSE : licence GPL-3.0-or-later du programme.
+THIRD-PARTY.txt : bibliothèques livrées et crédits.

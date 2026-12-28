@@ -514,6 +514,8 @@ pub(super) fn record(
             };
             list.CopyTextureRegion(&dst, 0, 0, 0, &src, None);
         }
+        let shape = &k.footprint.Footprint;
+        super::count(super::What::Texture([shape.Width, shape.Height, shape.Format.0 as u32]), k.size);
         if crate::perf_flags::m6_de_uma() && let Some(allocation) = k.retail {
             let pitch = k.footprint.Footprint.RowPitch;
             if let Some(capture) = crate::m6_host::retail::texture_member(allocation, 0)

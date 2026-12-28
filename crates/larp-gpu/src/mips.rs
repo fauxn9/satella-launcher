@@ -173,6 +173,20 @@
 //! can have gone. Nothing a user holds is dropped. The title's pool count never holds a kept texture: the release
 //! counts as before.
 //!
+//! **The tail.** Local change, not of LarpMoreBetter's releases: on a card
+//! under 7 GB the textures let go of last stay, 64 MB of them, whatever the
+//! limit asks for ([`kept_floor`]). Such a card is near its target for as long
+//! as the game runs, so a kept texture went the frame after it was let go of;
+//! and the title, its own pool full, takes a level off a texture and puts it
+//! back a moment later, for tens of textures a frame. Each was made again each
+//! time: in a game of 132 minutes on a card of 6 GB 1 677 028 kept textures
+//! were dropped and 1 531 385 of them asked for again, some seconds 3700, most
+//! of them in the cutscenes, and the frames' times moved with them. What the
+//! tail holds is left out of the card's use where its room is looked at
+//! (`crate::cardmem`), so what the title's textures may take, and when far
+//! ones are thinned, stays as it was. It goes with the rest where the system
+//! refuses memory ([`trim_kept_whole`]) or the use is past its budget.
+//!
 //! **Loaded handles.** A third kind beside the two above: a loaded
 //! texture's (one whose place constructor is `tex_init_loaded_q`, replaced
 //! whole in the front end), from its place to its release. Its bytes come
@@ -467,6 +481,8 @@ const POOL_MIN_SHIFT: u32 = 12;
 const POOL_CLASSES: usize = 16;
 /// The most bytes the pool keeps for later buffers.
 const POOL_BYTES: usize = 128 << 20;
+/// Local addition: as [`POOL_BYTES`], on a PC short of memory.
+const POOL_BYTES_LEAN: usize = 48 << 20;
 
 /// The class of a buffer of `len` bytes and its block's size; `None` past
 /// [`POOL_BYTES`].
@@ -538,6 +554,18 @@ impl Pool {
 }
 
 static POOL: Mutex<Pool> = Mutex::new(Pool::new());
+
+/// Local addition: the most bytes that wait in the pool for later buffers on
+/// this PC: [`POOL_BYTES`], or less where memory is short.
+fn idle_most() -> usize {
+    if crate::heaps::lean_ram() { POOL_BYTES_LEAN } else { POOL_BYTES }
+}
+
+/// Gives a block back to `pool`, which holds `most` bytes at most; false (the
+/// caller frees it) when it does not take it.
+fn give_back(pool: &mut Pool, most: usize, class: usize, cap: usize, at: usize) -> bool {
+    pool.bytes + cap <= most && pool.give(class, cap, at)
+}
 /// Buffers given a block from the pool, and given one of their own (diagnostics).
 static POOL_HITS: AtomicU64 = AtomicU64::new(0);
 static POOL_MISSES: AtomicU64 = AtomicU64::new(0);
@@ -671,7 +699,7 @@ impl Drop for Memory {
         // a pooled block goes back for a later buffer.
         if self.pooled
             && let Some((class, cap)) = class_of(self.len)
-            && POOL.lock().unwrap_or_else(|e| e.into_inner()).give(class, cap, self.at as usize)
+            && give_back(&mut POOL.lock().unwrap_or_else(|e| e.into_inner()), idle_most(), class, cap, self.at as usize)
         {
             return;
         }
@@ -771,6 +799,15 @@ fn with_mips<R>(f: impl FnOnce(&mut Mips) -> R) -> R {
 }
 
 pub(crate) fn trim_kept_now() {
+    trim_kept_by(Store::trim_forced);
+}
+
+/// [`trim_kept_now`] where the system itself refused memory: the tail goes too.
+pub(crate) fn trim_kept_whole() {
+    trim_kept_by(Store::trim_whole);
+}
+
+fn trim_kept_by(trim: fn(&mut Store)) {
     let mut g = match MIPS.try_lock() {
         Ok(g) => g,
         Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
@@ -780,7 +817,7 @@ pub(crate) fn trim_kept_now() {
     if let Some(m) = g.as_mut()
         && !m.store.kept.is_empty()
     {
-        m.store.trim_forced();
+        trim(&mut m.store);
     }
 }
 
@@ -966,6 +1003,11 @@ impl OpQueue {
 }
 
 static OPS: OpQueue = OpQueue::new();
+
+#[cfg(test)]
+pub(crate) fn publish_for_test(ops: Vec<Op>) {
+    OPS.publish(ops, || {});
+}
 
 /// Help the drain resolve large bursts without waiting for a single
 /// thread to create every texture. The drain visits ops front to back,
@@ -2965,6 +3007,8 @@ struct Stored {
 }
 
 static KEPT_BYTES_APPROX: AtomicU64 = AtomicU64::new(0);
+/// The most the tail holds as of the last look ([`kept_floor`]).
+static TAIL_MOST: AtomicU64 = AtomicU64::new(0);
 const TRIMMED_RECENT_CAP: usize = 2048;
 
 /// Every complete mip texture on the card by its name (module comment,
@@ -3026,6 +3070,7 @@ impl Store {
             self.kept_bytes = self.kept_bytes.saturating_sub(s.bytes);
             KEPT_BYTES_APPROX.store(self.kept_bytes, Relaxed);
             add(FROM_KEPT, 1);
+            crate::keptagain::taken_back(s.bytes, crate::frame::current().saturating_sub(s.kept_moment >> 32));
         } else {
             add(FROM_SHOWN, 1);
         }
@@ -3096,14 +3141,19 @@ impl Store {
     /// is kept. The card is queried once a frame. The ceiling is enforced
     /// at every keep because a frame can release tens of textures.
     fn trim(&mut self) {
-        self.trim_inner(false);
+        self.trim_inner(false, false);
     }
 
     fn trim_forced(&mut self) {
-        self.trim_inner(true);
+        self.trim_inner(true, false);
     }
 
-    fn trim_inner(&mut self, force: bool) {
+    /// [`Store::trim_forced`] with no tail.
+    fn trim_whole(&mut self) {
+        self.trim_inner(true, true);
+    }
+
+    fn trim_inner(&mut self, force: bool, whole: bool) {
         if self.kept.is_empty() {
             return;
         }
@@ -3120,6 +3170,7 @@ impl Store {
         self.looked = Some(frame);
         let finished = crate::host::finished();
         self.prune_going(finished, frame);
+        let left_out = tail();
         let Some(f) = crate::cardmem::figures() else {
             premise(KEPT_NO_BUDGET, || "the system reports no budget for the card's memory: nothing is kept".into());
             self.limit = 0;
@@ -3132,21 +3183,30 @@ impl Store {
             f.target(), kept_cap(), crate::heaps::large_card(dedicated) && kept_large_card_ram_ok(), dedicated,
         );
         self.trim_to_limit(frame);
-        let asked = f.used.saturating_add(f.reserve()).saturating_sub(f.target());
+        let past_system = f.used.saturating_add(left_out).saturating_add(crate::host::Host::window_taken()) > f.system;
+        let floor = if whole || past_system { 0 } else { kept_floor(dedicated).min(self.limit) };
+        TAIL_MOST.store(floor, Relaxed);
+        // (The figures leave the tail out; with none, what it held is use as any other.)
+        let used = if floor == 0 { f.used.saturating_add(left_out) } else { f.used };
+        let asked = used.saturating_add(f.reserve()).saturating_sub(f.target());
         if asked == 0 {
             return;
         }
         let large = crate::heaps::large_card(dedicated);
         let Some(free) = free_block_bytes(large, crate::texheap::bytes, crate::texheap::empty_bytes) else { return };
         let short = kept_deficit(asked, self.going_bytes, free);
-        let floor = kept_floor().min(self.limit);
         self.drop_for(frame, short, floor);
     }
 
+    /// Drops kept textures for `short` bytes, down to the `floor` last let go
+    /// of. With such a tail the order is that alone: a protected one passed
+    /// over (`crate::keptagain`) would take the place of what was let go of
+    /// after it.
     fn drop_for(&mut self, frame: u64, mut short: u64, floor: u64) -> u64 {
         let mut dropped = 0;
         while short > 0 && self.kept_bytes > floor {
-            let Some(bytes) = self.drop_oldest(frame) else { break };
+            let went = if floor > 0 { self.drop_first(frame) } else { self.drop_oldest(frame) };
+            let Some(bytes) = went else { break };
             short = short.saturating_sub(bytes);
             dropped += bytes;
         }
@@ -3216,6 +3276,11 @@ impl Store {
         if self.again.active() && self.pass_over(name, since, frame) {
             return Some(0);
         }
+        self.drop_first(frame)
+    }
+
+    /// [`Store::drop_oldest`] with no protection.
+    fn drop_first(&mut self, frame: u64) -> Option<u64> {
         let (_, name) = self.kept.pop_first()?;
         let bytes = self.drop_named(frame, name)?;
         if self.again.active() {
@@ -3270,6 +3335,7 @@ impl Store {
         self.push_going(crate::host::started(), frame, s.bytes);
         add(DROPPED, 1);
         add(DROPPED_BYTES, s.bytes);
+        crate::keptagain::went(s.bytes);
         crate::cardmem::add(crate::cardmem::KEPT_DROPPED, 1);
         crate::cardmem::add(crate::cardmem::KEPT_DROPPED_BYTES, s.bytes);
         Some(s)
@@ -3426,31 +3492,35 @@ fn parse_kept_cap(value: Option<&str>) -> Option<u64> {
 /// Minimum kept mip textures retained even while over the VRAM target
 /// (`LARP_KEPT_FLOOR_MB`, default `0` MiB — full cache eviction under VRAM
 /// pressure; previously `384` MiB >= `kept_limit` on 8-10 GB cards, which
-/// disabled over-budget eviction completely).
-fn kept_floor() -> u64 {
-    static FLOOR: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    *FLOOR.get_or_init(|| {
-        let bytes = parse_kept_floor(std::env::var("LARP_KEPT_FLOOR_MB").ok().as_deref());
-        if bytes > 0 {
-            tracing::info!(
-                mb = bytes >> 20,
-                "kept mip levels: over-budget retention floor (LARP_KEPT_FLOOR_MB)"
-            );
-        }
-        bytes
-    })
+/// disabled over-budget eviction completely). Local change: the default is
+/// [`TINY_CARD_KEPT_FLOOR`] on a card under 7 GB (module comment, "The tail").
+fn kept_floor(dedicated: u64) -> u64 {
+    static ASKED: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let asked = *ASKED.get_or_init(|| parse_kept_floor(std::env::var("LARP_KEPT_FLOOR_MB").ok().as_deref()));
+    let floor = kept_floor_of(asked, dedicated);
+    if floor > 0 {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::info!(mb = floor >> 20, "kept mip levels: over-budget retention floor (LARP_KEPT_FLOOR_MB)");
+        });
+    }
+    floor
 }
 
-fn parse_kept_floor(value: Option<&str>) -> u64 {
-    let mb = value
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .unwrap_or(0);
-    mb.min(1 << 20) << 20
+const TINY_CARD_KEPT_FLOOR: u64 = 64 << 20;
+
+fn kept_floor_of(asked: Option<u64>, dedicated: u64) -> u64 {
+    asked.unwrap_or(if dedicated != 0 && dedicated < crate::heaps::TINY_CARD { TINY_CARD_KEPT_FLOOR } else { 0 })
+}
+
+fn parse_kept_floor(value: Option<&str>) -> Option<u64> {
+    let mb: u64 = value?.trim().parse().ok()?;
+    Some(mb.min(1 << 20) << 20)
 }
 
 #[cfg(test)]
 mod kept_cap_tests {
-    use super::{kept_limit, parse_kept_cap, parse_kept_floor, parse_precreate_flag};
+    use super::{kept_floor_of, kept_limit, parse_kept_cap, parse_kept_floor, parse_precreate_flag};
 
     #[test]
     fn large_kept_limit_requires_ram_and_commit_with_hysteresis() {
@@ -3473,16 +3543,24 @@ mod kept_cap_tests {
     }
 
     #[test]
-    fn kept_floor_defaults_to_zero_so_over_budget_eviction_drains_on_all_cards() {
-        assert_eq!(parse_kept_floor(None), 0);
-        assert_eq!(parse_kept_floor(Some("0")), 0);
-        assert_eq!(parse_kept_floor(Some(" 256 ")), 256 << 20);
-        assert_eq!(parse_kept_floor(Some("invalid")), 0);
+    fn kept_floor_defaults_to_zero_so_over_budget_eviction_drains_on_all_but_tiny_cards() {
+        let floor = |value: Option<&str>, dedicated: u64| kept_floor_of(parse_kept_floor(value), dedicated);
+        for dedicated in [0, 7 << 30, 8 << 30, 10 << 30, 24 << 30] {
+            assert_eq!(floor(None, dedicated), 0);
+            assert_eq!(floor(Some("0"), dedicated), 0);
+            assert_eq!(floor(Some(" 256 "), dedicated), 256 << 20);
+            assert_eq!(floor(Some("invalid"), dedicated), 0);
+        }
         // 8 GB and 10 GB cards must have a positive evictable window under target/24.
         let limit_8g = kept_limit(6750 << 20, None, false, 8 << 30);
         let limit_10g = kept_limit(8532 << 20, None, false, 10 << 30);
-        assert!(parse_kept_floor(None) < limit_8g, "8 GB floor must not disable eviction");
-        assert!(parse_kept_floor(None) < limit_10g, "10 GB floor must not disable eviction");
+        assert!(floor(None, 8 << 30) < limit_8g, "8 GB floor must not disable eviction");
+        assert!(floor(None, 10 << 30) < limit_10g, "10 GB floor must not disable eviction");
+        // A 6 GB card keeps a tail, with two thirds of what it may keep still to evict; 0 is none.
+        assert_eq!(floor(None, 5955 << 20), 64 << 20);
+        assert_eq!(floor(Some("invalid"), 5955 << 20), 64 << 20);
+        assert_eq!(floor(Some("0"), 5955 << 20), 0);
+        assert_eq!(floor(None, 5955 << 20) * 3, kept_limit(4862 << 20, None, false, 5955 << 20));
     }
 
     #[test]
@@ -3542,6 +3620,17 @@ pub(crate) fn kept_bytes() -> u64 {
 /// Lock-free approximate kept mip bytes for background trimmer diagnostics.
 pub(crate) fn kept_bytes_approx() -> u64 {
     KEPT_BYTES_APPROX.load(Relaxed)
+}
+
+/// The bytes of the kept textures that stay whatever the card's use (module
+/// comment, "The tail"), lock-free.
+pub(crate) fn tail() -> u64 {
+    KEPT_BYTES_APPROX.load(Relaxed).min(TAIL_MOST.load(Relaxed))
+}
+
+/// The most [`tail`] holds as of the last look.
+pub(crate) fn tail_most() -> u64 {
+    TAIL_MOST.load(Relaxed)
 }
 
 /// Offers cold kept mip textures to the proactive VRAM trimmer (`Kind::Mips`).
@@ -4345,6 +4434,33 @@ mod compaction_tests {
         assert!(!users_all_shown(&store, &g(1)));
         let other = Group { rank: 0, hosted: Hosted::for_test(7), name: Some(n(3)), handles: vec![0; 2] };
         assert!(!users_all_shown(&store, &other));
+    }
+
+    #[test]
+    fn under_pressure_what_was_let_go_of_last_stays_and_the_oldest_goes_protected_or_not() {
+        let mut store = Store { again: crate::keptagain::Guard::forced(true), limit: 192 << 20, ..Store::default() };
+        let n = |path| Name { path, index: 0, first: 0 };
+        for path in 0..8 {
+            stored(&mut store, n(path), 1, 0, 1 << 20);
+        }
+        // The two oldest were asked for again soon after a drop.
+        for path in 0..2 {
+            store.again.dropped((path, 0, 0), 0);
+            store.again.asked((path, 0, 0), 1, crate::keptagain::limit(8));
+        }
+        assert_eq!(store.again.holding(), 2);
+        assert_eq!(store.drop_for(0, u64::MAX, 3 << 20), 5 << 20);
+        assert_eq!(store.kept.values().copied().collect::<Vec<_>>(), vec![n(5), n(6), n(7)]);
+        assert_eq!(store.kept_bytes, 3 << 20);
+        // No more than is short goes, and none of the tail.
+        stored(&mut store, n(8), 1, 0, 1 << 20);
+        stored(&mut store, n(9), 1, 0, 1 << 20);
+        assert_eq!(store.drop_for(0, 1, 3 << 20), 1 << 20);
+        assert_eq!(store.drop_for(0, u64::MAX, 3 << 20), 1 << 20);
+        assert_eq!(store.drop_for(0, u64::MAX, 3 << 20), 0);
+        // With no tail (LARP_KEPT_FLOOR_MB=0) all of it goes, as in the releases.
+        assert_eq!(store.drop_for(0, u64::MAX, 0), 3 << 20);
+        assert!(store.kept.is_empty() && store.by_name.is_empty());
     }
 
     #[test]
@@ -5645,6 +5761,18 @@ mod read_pool_tests {
         assert_eq!(pool.bytes, POOL_BYTES);
     }
 
+    #[test]
+    fn a_pc_short_of_memory_keeps_fewer_blocks_waiting() {
+        let (class, cap) = class_of(16 << 20).unwrap();
+        let mut pool = Pool::new();
+        for at in 1..=3 {
+            assert!(super::give_back(&mut pool, super::POOL_BYTES_LEAN, class, cap, at));
+        }
+        assert!(!super::give_back(&mut pool, super::POOL_BYTES_LEAN, class, cap, 4));
+        assert_eq!(pool.bytes, super::POOL_BYTES_LEAN);
+        assert!(super::give_back(&mut pool, POOL_BYTES, class, cap, 4));
+    }
+
     /// A buffer's bytes outlive the map's reference while a request holds
     /// them, and go back to the pool only with the last.
     #[test]
@@ -5955,7 +6083,7 @@ mod wddm_spill_tests {
         crate::cardmem::isolated_gpu_test_env(
             name,
             None,
-            &[("LARP_KEPT_MIPS_MB", None), ("LARP_KEPT_FLOOR_MB", None)],
+            &[("LARP_KEPT_MIPS_MB", None), ("LARP_KEPT_FLOOR_MB", Some("0"))],
             move || {
                 let host = crate::host::host().expect("D3D12 host");
                 crate::cardmem::use_test_card(SMALL_4G);
@@ -6021,7 +6149,7 @@ mod wddm_spill_tests {
                 "::a_release_whose_look_leaves_the_empty_heap_trim_pending_is_trimmed_again_after_the_drain"
             ),
             None,
-            &[("LARP_KEPT_MIPS_MB", None), ("LARP_KEPT_FLOOR_MB", None)],
+            &[("LARP_KEPT_MIPS_MB", None), ("LARP_KEPT_FLOOR_MB", Some("0"))],
             || {
                 let host = crate::host::host().expect("D3D12 host");
                 crate::cardmem::use_test_card(SMALL_4G);
@@ -6101,6 +6229,82 @@ mod wddm_spill_tests {
                 assert!(!crate::cardmem::empty_trim_asked());
                 assert_eq!(empty_ceiling(), SENTINEL_CEILING, "no second look and no empty-heap trim");
                 assert!(with_mips(|m| m.store.by_name.contains_key(&name)));
+            },
+        );
+    }
+
+    /// A card full past its target, where a texture is let go of and asked for again three frames
+    /// later: whether it is there, with the floor of `floor_mb`.
+    fn let_go_of_on_a_full_card(name: &str, floor_mb: &'static str, there: bool) {
+        crate::cardmem::isolated_gpu_test_env(
+            name,
+            None,
+            &[("LARP_KEPT_MIPS_MB", None), ("LARP_KEPT_FLOOR_MB", Some(floor_mb))],
+            move || {
+                let host = crate::host::host().expect("D3D12 host");
+                let [dedicated, budget, _] = SMALL_4G;
+                crate::cardmem::use_test_card([dedicated, budget, budget - (128 << 20)]);
+                let name = Name { path: 3, index: 0, first: 1 };
+                let hosted = Hosted::for_test(0).moved(placed_texture(host), 1 << 20);
+                crate::frame::begin_next();
+                with_mips(|m| {
+                    m.store.again = crate::keptagain::Guard::forced(true);
+                    let stored = Stored { hosted: hosted.clone(), key: [0; 14], users: 1, since: 0, bytes: 0, kept_moment: 0, back: false, hashes: None };
+                    m.store.by_name.insert(name, stored);
+                    m.store.release(name, &hosted);
+                });
+                for _ in 0..3 {
+                    crate::frame::begin_next();
+                    with_mips(|m| m.store.trim());
+                }
+                assert_eq!(tail(), if there { 1 << 20 } else { 0 });
+                assert_eq!(with_mips(|m| m.store.find(name, &[0; 14], 0).is_some()), there);
+                // The system refuses memory: what no handle holds goes, tail or not.
+                with_mips(|m| m.store.release(name, &hosted));
+                trim_kept_whole();
+                assert!(with_mips(|m| m.store.kept.is_empty()));
+                assert_eq!(tail(), 0);
+            },
+        );
+    }
+
+    #[test]
+    fn a_texture_let_go_of_on_a_full_card_is_there_when_asked_for_again_frames_later() {
+        let_go_of_on_a_full_card(
+            concat!(module_path!(), "::a_texture_let_go_of_on_a_full_card_is_there_when_asked_for_again_frames_later"),
+            "64",
+            true,
+        );
+    }
+
+    #[test]
+    fn with_no_floor_a_texture_let_go_of_on_a_full_card_is_gone_by_then() {
+        let_go_of_on_a_full_card(
+            concat!(module_path!(), "::with_no_floor_a_texture_let_go_of_on_a_full_card_is_gone_by_then"),
+            "0",
+            false,
+        );
+    }
+
+    #[test]
+    fn past_the_systems_budget_the_last_let_go_of_goes_too() {
+        crate::cardmem::isolated_gpu_test_env(
+            concat!(module_path!(), "::past_the_systems_budget_the_last_let_go_of_goes_too"),
+            None,
+            &[("LARP_KEPT_MIPS_MB", None), ("LARP_KEPT_FLOOR_MB", Some("64"))],
+            || {
+                let host = crate::host::host().expect("D3D12 host");
+                let [dedicated, budget, _] = SMALL_4G;
+                let _texture = placed_texture(host);
+                crate::cardmem::use_test_card([dedicated, budget, budget - (128 << 20)]);
+                crate::frame::begin_next();
+                let name = keep(1 << 20);
+                with_mips(|m| m.store.trim());
+                assert!(with_mips(|m| m.store.by_name.contains_key(&name)), "past the target alone it stays");
+                crate::cardmem::use_test_card([dedicated, budget, budget + 1]);
+                crate::frame::begin_next();
+                with_mips(|m| m.store.trim());
+                assert!(with_mips(|m| !m.store.by_name.contains_key(&name)));
             },
         );
     }

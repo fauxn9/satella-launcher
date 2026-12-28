@@ -142,9 +142,19 @@ fn upload_bound() -> u64 {
         mb << 20
     })
 }
-/// Upload memory is cut from buffers of this size; a request over
-/// [`OWN_UPLOAD`] gets a buffer of its own.
-pub(crate) const ARENA: u64 = 32 << 20;
+/// Upload memory is cut from buffers of this size ([`arena_bytes`]); a request
+/// over [`OWN_UPLOAD`] gets a buffer of its own.
+const ARENA: u64 = 32 << 20;
+/// Local addition: the same on a PC short of memory. Four were there in nearly
+/// every minute of two games on such a PC, 128 MB: the textures' and the
+/// buffers' (`crate::pieces`) being cut, the one made ahead and one idle.
+const ARENA_LEAN: u64 = 16 << 20;
+
+/// The size of the textures' and the buffers' upload memory.
+pub(crate) fn arena_bytes() -> u64 {
+    if crate::heaps::lean_ram() { ARENA_LEAN } else { ARENA }
+}
+
 const OWN_UPLOAD: u64 = 8 << 20;
 /// `D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT`.
 const PLACEMENT: u64 = 512;
@@ -767,6 +777,15 @@ impl Hosted {
             direct_write_until: AtomicU64::new(0),
             bg_gate: AtomicU64::new(0),
         })
+    }
+
+    /// Around a texture a test made, never drained, resting in `rest`.
+    #[cfg(test)]
+    pub(crate) fn around_for_test(texture: ID3D12Resource, rest: D3D12_RESOURCE_STATES) -> Arc<Hosted> {
+        let mut hosted = Arc::into_inner(Hosted::for_test(0)).expect("just made");
+        let _ = hosted.made.set(Some((texture, 0)));
+        hosted.rest = rest;
+        Arc::new(hosted)
     }
 
     pub(crate) fn settled(&self) -> bool {
@@ -1530,7 +1549,7 @@ impl Queue {
             };
         }
         let len = len.next_multiple_of(PLACEMENT);
-        let spare = if self.arena.as_ref().is_none_or(|a| a.used + len > ARENA) {
+        let spare = if self.arena.as_ref().is_none_or(|a| a.used + len > arena_bytes()) {
             match made {
                 Some(Made::Arena(a)) => self.arena.replace(a).map(Made::Arena),
                 _ => return Err(Want::Arena),
@@ -1541,7 +1560,7 @@ impl Queue {
         let a = self.arena.as_mut().ok_or(Want::Arena)?;
         let at = a.used;
         a.used += len;
-        // SAFETY: inside the arena's mapping (`ARENA` bytes).
+        // SAFETY: inside the arena's mapping (`arena_bytes()`).
         Ok(((a.upload.clone(), at, unsafe { a.upload.data().add(at as usize) }), spare))
     }
 }
@@ -5505,6 +5524,11 @@ pub(crate) fn take_objects() -> Vec<ObjectUpload> {
     with_queue(|q| std::mem::take(&mut q.objects))
 }
 
+#[cfg(test)]
+pub(crate) fn queue_objects_for_test(uploads: Vec<ObjectUpload>) {
+    with_queue(|q| q.objects.extend(uploads));
+}
+
 /// An upload a drain records.
 pub(crate) struct Upload {
     pub(crate) hosted: Arc<Hosted>,
@@ -7366,6 +7390,17 @@ mod upload_arena_owner_tests {
         assert_eq!(parse_upload_bound_mb(None, 128), 128);
         assert_eq!(parse_upload_bound_mb(Some("256"), 128), 256);
         assert_eq!(parse_upload_bound_mb(Some("junk"), 128), 128);
+    }
+
+    /// Both sizes are ones the upload pool keeps whole (a buffer given back is
+    /// found again under the size it was asked with) and hold any cut.
+    #[test]
+    fn upload_memory_is_of_a_size_the_pool_keeps_and_holds_any_cut() {
+        for size in [super::ARENA, super::ARENA_LEAN] {
+            assert!(size.is_power_of_two() && size <= 32 << 20);
+            assert!(size >= 2 * super::OWN_UPLOAD);
+        }
+        assert!([super::ARENA, super::ARENA_LEAN].contains(&super::arena_bytes()));
     }
 
     #[test]

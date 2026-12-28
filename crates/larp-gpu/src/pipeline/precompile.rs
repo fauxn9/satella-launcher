@@ -52,7 +52,10 @@ pub struct Plan {
 /// Picks, in file order, the recipes of `created-pipelines.bin` whose shaders
 /// `created-shaders.bin` holds (with `essential`, only compute, culling and
 /// shadow pipelines and those earlier runs drew), at most `limit` of them.
-pub fn plan(essential: bool, limit: Option<usize>) -> Result<Plan, String> {
+/// `without_vertex` leaves out those with a vertex shader: NVIDIA's driver
+/// loads them from their blobs, unlike mesh pipelines, which it only finds in
+/// the shader cache Windows keeps, 1 GiB at most for one executable.
+pub fn plan(essential: bool, without_vertex: bool, limit: Option<usize>) -> Result<Plan, String> {
     crate::host::host().ok_or("no D3D12 host device")?;
     let catalog = created::container_catalog();
     let mut stored = ListedShaders::from_catalog(&catalog, created::guest_shader_mmap());
@@ -78,6 +81,9 @@ pub fn plan(essential: bool, limit: Option<usize>) -> Result<Plan, String> {
             plan.unresolved += 1;
             return;
         };
+        if without_vertex && shaders.iter().any(|s| s.stage == "vertex") {
+            return;
+        }
         let graphics = listed.intern_graphics(states);
         let key = listed.key_with(graphics.as_deref());
         if essential
@@ -831,7 +837,7 @@ mod tests {
         const NAME: &str = "pipeline::precompile::tests::a_plan_makes_the_host_device_before_keying_its_records";
         if std::env::var_os(CHILD).is_some() {
             assert!(crate::host::host_if_initialized().is_none());
-            assert_eq!(plan(true, Some(0)).map(|plan| plan.records.len()), Ok(0));
+            assert_eq!(plan(true, false, Some(0)).map(|plan| plan.records.len()), Ok(0));
             assert!(crate::host::host_if_initialized().is_some());
             return;
         }

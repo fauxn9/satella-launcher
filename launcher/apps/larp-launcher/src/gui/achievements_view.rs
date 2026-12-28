@@ -3,7 +3,7 @@
 
 use super::{
     design::*,
-    paint::{LIST_W, LIST_X, SIDE_W, SIDE_X, boxy, fit, label, tag},
+    paint::{LIST_W, LIST_X, SIDE_W, SIDE_X, boxy, fit, frosted, label, tag},
     *,
 };
 use larp_launcher::achievements::{PLATINUM_ID, TrophyTier};
@@ -183,7 +183,10 @@ impl AppState {
             TrophyTier::Gold
         };
         let hot = self.highlighted(HOME_ACHIEVEMENTS_PILL);
-        p.rect(r, PANEL.with_alpha(if hot { 250 } else { 232 }), RADIUS_LG);
+        frosted(p, r, GLASS, RADIUS_LG, 0.42);
+        if hot {
+            p.rect(r, HOVER.alpha(0.7), RADIUS_LG);
+        }
         p.border(
             r,
             if s.platinum_unlocked {

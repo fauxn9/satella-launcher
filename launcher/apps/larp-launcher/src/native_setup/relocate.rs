@@ -3,7 +3,7 @@ use super::*;
 use tempfile::{Builder, TempDir};
 
 pub const LAUNCHER_EXE: &str = "larp-launcher.exe";
-pub const SUGGESTED_INSTALL: &str = "LarpMoreBetter-Native";
+pub const SUGGESTED_INSTALL: &str = "SatellaLauncher";
 const SUGGESTION_LIMIT: u32 = 20;
 
 fn comparable(path: &Path) -> PathBuf {

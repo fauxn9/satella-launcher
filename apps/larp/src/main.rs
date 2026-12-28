@@ -6,6 +6,7 @@
 #[cfg(not(feature = "runtime-shader-compiler"))]
 extern crate larp_shader_abi as larp_shader;
 
+mod additions;
 mod advisor;
 mod agility;
 mod buffer_deadline;

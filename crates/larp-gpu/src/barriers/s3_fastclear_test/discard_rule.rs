@@ -8,6 +8,8 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_D32_FLOAT;
 use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
+mod zero_stores;
+
 const SIDE: u32 = 256;
 const HALF: usize = 32 << 20;
 const STRIDE: usize = 2 << 20;

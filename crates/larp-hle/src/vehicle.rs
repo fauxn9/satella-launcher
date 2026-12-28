@@ -600,6 +600,32 @@ unsafe fn vehicle_ped_is_in(base: usize, player: u64, ped_handle: u32) -> Option
     }
 }
 
+/// The vehicle the local player sits in, at the wheel or not, by its address;
+/// `None` on foot, out of play, or for another build.
+pub(crate) fn player_vehicle() -> Option<u64> {
+    let base = BASE.load(Ordering::Acquire);
+    if base == 0 || !in_play(base) {
+        return None;
+    }
+    // SAFETY: `BASE` is set only for build 1.0.2.1.
+    unsafe { player_vehicle_in(base) }
+}
+
+/// # Safety
+/// `base` must point to a validated build 1.0.2.1 image (or a test arena
+/// covering the `.data` slots `LOCAL_PLAYER` and `PED_COMP_*`).
+unsafe fn player_vehicle_in(base: usize) -> Option<u64> {
+    // SAFETY: the caller's; the player's pointer checked before it is read through.
+    unsafe {
+        let player = ((base + LOCAL_PLAYER) as *const u64).read_unaligned();
+        if !ptr_ok(player) {
+            return None;
+        }
+        let handle = ((player + 0x9c) as *const u32).read_unaligned();
+        vehicle_ped_is_in(base, player, handle)
+    }
+}
+
 /// # Safety
 /// `base` is the 1.0.2.1 image.
 unsafe fn veh_seat_comp(base: usize, veh_handle: u32) -> Option<u64> {
@@ -846,6 +872,45 @@ mod tests {
             assert_eq!(equipped_weapon_hash_in(base), Some(WEAPON_UNARMED_HASH));
             write_u32(&mut comp_pool, PED_WEAPON_HASH_OFF as usize, 0xd5dc_4865);
             assert_eq!(equipped_weapon_hash_in(base), Some(0xd5dc_4865));
+        }
+    }
+
+    #[test]
+    fn the_players_vehicle_is_the_one_the_player_sits_in() {
+        let mut arena = vec![0u8; PED_COMP_POOLS + 16];
+        let mut player = vec![0u8; 0x100];
+        let mut vehicle = vec![0u8; 0x100];
+        vehicle[0x30] = ENTITY_TYPE_VEHICLE;
+        let ped_idx = 1usize;
+        write_u32(&mut player, 0x9c, 0x0046_0000 | ped_idx as u32);
+
+        let stride = PED_COMP_VEHICLE + 2;
+        let mut comp_map = vec![0xffffu16; (ped_idx + 1) * stride];
+        comp_map[ped_idx * stride + PED_COMP_VEHICLE] = 0;
+        let elem_size = 0x900usize;
+        let mut comp_pool = vec![0u8; elem_size];
+        write_u64(&mut comp_pool, 0x898, vehicle.as_ptr() as u64);
+        let mut pools = vec![0u64; stride * 2];
+        pools[PED_COMP_VEHICLE * 2] = comp_pool.as_ptr() as u64;
+        pools[PED_COMP_VEHICLE * 2 + 1] = elem_size as u64;
+
+        write_u32(&mut arena, PED_COMP_STRIDE, stride as u32);
+        write_u64(&mut arena, PED_COMP_MAP, comp_map.as_ptr() as u64);
+        write_u64(&mut arena, PED_COMP_POOLS, pools.as_ptr() as u64);
+
+        let base = arena.as_ptr() as usize;
+        // SAFETY: `arena` covers all `.data` globals read by `player_vehicle_in`; the player, the
+        // component and the vehicle are at least as long as what is read of each.
+        unsafe {
+            assert_eq!(player_vehicle_in(base), None, "no player yet");
+            write_u64(&mut arena, LOCAL_PLAYER, player.as_ptr() as u64);
+            assert_eq!(player_vehicle_in(base), None, "not a ped");
+            player[0x30] = ENTITY_TYPE_PED;
+            assert_eq!(player_vehicle_in(base), None, "on foot, the last vehicle still in the component");
+            write_u32(&mut comp_pool, 0x10, PED_IN_VEHICLE_BIT);
+            assert_eq!(player_vehicle_in(base), Some(vehicle.as_ptr() as u64));
+            vehicle[0x30] = 0;
+            assert_eq!(player_vehicle_in(base), None, "no vehicle at that address any more");
         }
     }
 }

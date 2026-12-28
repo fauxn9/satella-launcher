@@ -98,6 +98,7 @@ pub mod mfg;
 pub mod slfg;
 pub mod ffx;
 pub mod fsr;
+mod fgcar;
 mod fsrfg;
 pub mod xess;
 pub mod xefg;
@@ -162,7 +163,7 @@ pub mod monitor;
 pub mod tonemap;
 pub(crate) mod hudless;
 mod host;
-pub use host::probe_primary_gpu;
+pub use host::{probe_primary_gpu, stall_line};
 pub mod nvapi;
 mod indirect;
 mod inlinecheck;
@@ -204,9 +205,11 @@ pub mod shader_cache;
 pub mod shader_replace;
 pub mod sharpen;
 mod memory;
+mod minute;
 mod shadow;
 mod safecopy;
 mod staging;
+mod texcarry;
 #[cfg(feature = "diagnostics")]
 mod nullviews;
 #[cfg(feature = "diagnostics")]

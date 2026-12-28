@@ -218,7 +218,9 @@ fn output_location(path: &Path, game: &Path) -> Result<PathBuf> {
         "output ancestor is not a directory: {}",
         parent.display()
     );
-    for ancestor in parent.ancestors() {
+    // (Local change: a user folder that is itself a repository, of settings say, is no project.)
+    let home = std::env::var_os("USERPROFILE").and_then(|home| fs::canonicalize(home).ok());
+    for ancestor in parent.ancestors().filter(|&ancestor| Some(ancestor) != home.as_deref()) {
         ensure!(
             !maybe_exists(&ancestor.join(".git"))?,
             "out-dir must be outside Git worktrees ({})",
@@ -412,7 +414,9 @@ struct Pins {
     bink: Pin,
 }
 
-const HAL_SHA: &str = "66b97a85d0c9a94ba7425bc1725d70452f388ab5f7b114b9e2599e7c243782bb";
+// (Local change: the HAL built here from the same sources and patch plan, with the release's
+// 66b97a85d0c9a94ba7425bc1725d70452f388ab5f7b114b9e2599e7c243782bb built elsewhere.)
+const HAL_SHA: &str = "7b47d4b4285bfd2f485e964ccd110e526e33a9ade6bdd08cfd9ed7c9a2e8d4b2";
 static CURRENT_PINS: Pins = Pins {
     readonly: Pin {
         bake_thunks: "5c83781aaea81cde93fb261321f08404ae5c058c8c1a3c062dac470977c904bd",

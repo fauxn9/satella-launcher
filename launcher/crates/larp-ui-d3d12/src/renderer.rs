@@ -1394,7 +1394,7 @@ impl ResolvePass {
 }
 
 /// Launcher-owned, immutable between background changes. No full-frame CPU
-/// uploads or readback on the animation path.
+/// uploads or readback on the interface's animation path.
 pub struct Background(ID3D12Resource);
 impl Background {
     pub fn upload(gpu: &mut Gpu, img: &larp_ui::raster::Image) -> Result<Self> {
@@ -1417,6 +1417,20 @@ impl Background {
             D3D12_RESOURCE_STATE_COPY_SOURCE,
         )?;
         Ok(Self(res))
+    }
+    pub fn fits(&self, img: &larp_ui::raster::Image) -> bool {
+        let desc = unsafe { self.0.GetDesc() };
+        (desc.Width, desc.Height) == (img.width as u64, img.height)
+    }
+    /// Replaces the picture and keeps the texture. The GPU must be done with it.
+    pub fn refresh(&mut self, gpu: &mut Gpu, img: &larp_ui::raster::Image) -> Result<()> {
+        upload_texture(
+            gpu,
+            &self.0,
+            &img.rgba,
+            D3D12_RESOURCE_STATE_COPY_SOURCE,
+            D3D12_RESOURCE_STATE_COPY_SOURCE,
+        )
     }
     pub fn restore(&self, list: &ID3D12GraphicsCommandList, target: &ExternalTarget) -> Result<()> {
         unsafe {

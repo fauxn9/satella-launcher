@@ -2562,7 +2562,9 @@ my_list = [\"a\", \"b\"]\n";
         for preset in PRESET_NAMES {
             cfg.graphics.rr_mode = "perf".into();
             cfg.apply_profile(preset).unwrap();
-            assert_eq!(cfg.graphics.rr_mode, "default", "{preset}");
+            // LOW SPEC renders at half height; every other card follows its upscaler.
+            let own = if matches!(preset, "low-end" | "low-spec") { "perf" } else { "default" };
+            assert_eq!(cfg.graphics.rr_mode, own, "{preset}");
         }
     }
 
@@ -2634,8 +2636,8 @@ my_list = [\"a\", \"b\"]\n";
         assert_eq!(LmbConfig::default().graphics.upscaler_mode, shared.default);
         assert_eq!(written_mode(&LmbConfig::default()), "quality");
         for (preset, mode) in [
-            ("low-end", "quality"),
-            ("low-spec", "quality"),
+            ("low-end", "perf"),
+            ("low-spec", "perf"),
             ("series-s", "balanced"),
             ("series-x", "quality"),
             ("ps5-pro", "balanced"),
@@ -2702,26 +2704,26 @@ my_list = [\"a\", \"b\"]\n";
                 "low_spec_8gb",
                 "series-s",
                 "dlss",
-                "quality",
+                "perf",
                 "2x",
-                "on",
-                "on",
+                "boost",
+                "auto",
                 "default",
-                3600,
-                "85",
+                0,
+                "off",
             ),
             (
                 "low-spec",
                 "low_spec_8gb",
                 "series-s",
                 "dlss",
-                "quality",
+                "perf",
                 "2x",
-                "on",
-                "on",
+                "boost",
+                "auto",
                 "default",
-                3600,
-                "85",
+                0,
+                "off",
             ),
             (
                 "series-s", "series_s", "series-s", "dlss", "balanced", "2x", "on", "auto",
@@ -2754,8 +2756,10 @@ my_list = [\"a\", \"b\"]\n";
             assert_eq!(cfg.meta.console, console, "{name}");
             assert_eq!(cfg.graphics.upscaler, upscaler, "{name}");
             assert_eq!(cfg.graphics.upscaler_mode, mode, "{name}");
-            assert_eq!(cfg.graphics.rr_mode, "default", "{name}");
-            assert_eq!(cfg.graphics.frame_generator, "dlss", "{name}");
+            let low = builtin_id == "low_spec_8gb";
+            let (rr, generator) = if low { ("perf", "fsr") } else { ("default", "dlss") };
+            assert_eq!(cfg.graphics.rr_mode, rr, "{name}");
+            assert_eq!(cfg.graphics.frame_generator, generator, "{name}");
             assert_eq!(cfg.graphics.frame_generation, fg, "{name}");
             assert_eq!(cfg.graphics.reflex, reflex, "{name}");
             assert_eq!(cfg.graphics.low_memory, low_mem, "{name}");
@@ -2829,6 +2833,9 @@ my_list = [\"a\", \"b\"]\n";
                 assert_eq!(cfg.display.hdr_paper_white, 250, "{from} -> {to}");
                 assert_eq!(cfg.graphics.card_budget, 512, "{from} -> {to}");
                 let doc = cfg.document();
+                if to.starts_with("low") {
+                    continue;
+                }
                 assert!(doc.get("graphics", "lod_scale").is_none(), "{from} -> {to}");
                 assert!(
                     doc.get("graphics", "view_distance").is_none(),
@@ -3236,13 +3243,15 @@ future_ui_flag = \"keep\"\n";
         cfg.apply_profile("low-spec")?;
         assert_eq!(cfg.meta.profile, "low_spec_8gb");
         assert_eq!(cfg.meta.console, "series-s");
-        assert_eq!(cfg.graphics.stream_budget, 3600);
+        assert_eq!(cfg.graphics.stream_budget, 0);
         assert_eq!(cfg.graphics.upscaler, "dlss");
-        assert_eq!(cfg.graphics.upscaler_mode, "quality");
+        assert_eq!(cfg.graphics.upscaler_mode, "perf");
         assert_eq!(cfg.graphics.rr_rt_blend, "off");
-        assert_eq!(cfg.graphics.low_memory, "on");
+        assert_eq!(cfg.graphics.low_memory, "auto");
         assert_eq!(cfg.graphics.ui_half, "default");
-        assert_eq!(cfg.graphics.vram_limit, "85");
+        assert_eq!(cfg.graphics.vram_limit, "off");
+        assert_eq!(cfg.graphics.game["crowd_density"], "40%");
+        assert_eq!(cfg.graphics.game["traffic_density"], "40%");
         assert!(!cfg.graphics.tree_tessellation_enabled);
         let reparsed = LmbConfig::from_document(larp_settings_core::toml::LmbDoc::parse(
             &cfg.document().to_toml(),

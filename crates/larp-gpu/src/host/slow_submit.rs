@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use crate::submitzones::Place;
 
 const DEFAULT_MS: u64 = 12;
-const STAGES: usize = 21;
-const NAMES: [&str; STAGES] = [
+pub(crate) const STAGES: usize = 21;
+pub(crate) const NAMES: [&str; STAGES] = [
     "sweep",
     "lock",
     "plan",
@@ -307,9 +307,14 @@ pub(crate) fn record_held_wait(queue_kind: u32, start: Option<Instant>) {
     }
 }
 
+/// Local addition: the microseconds of each stage and the submissions timed, since the start.
+pub(crate) fn sums() -> ([u64; STAGES], u64) {
+    (PHASES.each_ref().map(|p| p.read().0), SUBMITS.load(Ordering::Relaxed))
+}
+
 pub(super) fn info_line() {
     let submits = SUBMITS.load(Ordering::Relaxed);
-    if submits == 0 {
+    if submits == 0 || !settings().info_phases {
         return;
     }
     let phases = PHASES.each_ref().map(TimeCounter::read);
@@ -408,7 +413,15 @@ impl Stages {
     pub(super) fn begin(late: bool, lists: usize) -> Self {
         let settings = settings();
         let log_info = settings.info_phases && tracing::enabled!(tracing::Level::INFO);
-        Self::begin_with(settings, log_info, writer, Instant::now, late, lists)
+        let mut stages = Self::begin_with(settings, log_info, writer, Instant::now, late, lists);
+        // Local addition: timed for the report once a minute ([`sums`]).
+        if lists != 0 && crate::minute::on() {
+            stages.info = true;
+            if stages.clock.is_none() && stages.info_clock.is_none() {
+                stages.info_clock = Some(Clock::new(Instant::now()));
+            }
+        }
+        stages
     }
 
     fn begin_with(

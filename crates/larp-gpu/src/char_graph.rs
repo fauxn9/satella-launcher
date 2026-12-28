@@ -18,6 +18,7 @@ use crate::host::{HostList, QueueFence, host, transition};
 use crate::hostmem::Pool;
 use crate::object::This;
 use crate::shadow::Shadow;
+use crate::shadow::near::{Kept, Near};
 
 pub use outcome::{Outcome, count, report};
 
@@ -95,6 +96,8 @@ pub struct Bound {
     bytes: u64,
     uploaded: AtomicBool,
     weights: Range,
+    /// The weights in the card's memory: every job reads all of them.
+    near: Near,
     inputs: u32,
     outputs: u32,
 }
@@ -198,6 +201,11 @@ impl Models {
         let unwatched = frame.saturating_sub(self.swept) > UNSWEPT_MOST;
         self.swept = frame;
         self.entries.retain(|entry| !unwatched && entry.key.slots.iter().all(|slot| asset(slot.index) == slot.asset));
+        for entry in &self.entries {
+            if let Stage::Ready(bound) = &entry.stage {
+                bound.near.rest(frame);
+            }
+        }
     }
 }
 
@@ -246,6 +254,7 @@ fn bound(source: &Source) -> Result<Bound, Outcome> {
         bytes,
         uploaded: AtomicBool::new(false),
         weights: model.key.weights,
+        near: Near::new(model.key.weights.address, model.key.weights.bytes),
         inputs: model.inputs,
         outputs: model.outputs,
     })
@@ -563,6 +572,7 @@ fn dispatch(list: &HostList, slot: usize) {
     let frame = &WAITING[slot];
     let work = unsafe { &(&*frame.work.get())[..frame.count.load(Ordering::Relaxed) as usize] };
     let (Some(pipelines), Some(trunk)) = (pipelines(), trunk_buffer()) else { return };
+    crate::cardzones::own(list, "layer: character graph");
     let models = || {
         let model = |work: &'static Work| &work.job.model;
         let first = move |&(at, held): &(usize, &'static Work)| {
@@ -572,9 +582,12 @@ fn dispatch(list: &HostList, slot: usize) {
     };
     models().for_each(|model| open_plan(list, model));
     let mut views = [[0u64; 5]; JOBS];
+    let mut near = [const { None }; JOBS];
     for (at, Work { job, held }) in work.iter().flatten().enumerate() {
         let [weights, input, output] = held;
-        let weights = read_by(list, weights, job.model.weights);
+        let far = read_by(list, weights, job.model.weights);
+        near[at] = job.model.near.read_by(list, weights);
+        let weights = near[at].as_ref().map_or(far, |near: &Arc<Kept>| near.gpu);
         let input = read_by(list, input, job.input);
         let result = read_by(list, output, job.output);
         output.gpu_writes(list, job.output.address, job.output.bytes);
@@ -591,6 +604,7 @@ fn dispatch(list: &HostList, slot: usize) {
             commands.SetComputeRootUnorderedAccessView(5, result);
         }
     };
+    turn(list, &near, D3D12_RESOURCE_STATE_COMMON, PLAN_READ);
     compute_uav(list);
     list.foreign(|| {
         unsafe {
@@ -613,6 +627,7 @@ fn dispatch(list: &HostList, slot: usize) {
     });
     publish_compute_writes(list);
     models().for_each(|model| change(list, model, PLAN_READ, D3D12_RESOURCE_STATE_COMMON));
+    turn(list, &near, PLAN_READ, D3D12_RESOURCE_STATE_COMMON);
     frame.dispatched.store(true, Ordering::Relaxed);
     outcome::DISPATCHED.add(work.len() as u32);
 }
@@ -620,6 +635,16 @@ fn dispatch(list: &HostList, slot: usize) {
 fn change(list: &HostList, model: &Bound, before: D3D12_RESOURCE_STATES, after: D3D12_RESOURCE_STATES) {
     unsafe { list.list().ResourceBarrier(&[transition(&model.plan, before, after)]) };
     list.mark_work();
+}
+
+/// Each of the weights' buffers a pass reads, once, from state `before` to `after`.
+fn turn(list: &HostList, near: &[Option<Arc<Kept>>], before: D3D12_RESOURCE_STATES, after: D3D12_RESOURCE_STATES) {
+    for (at, kept) in near.iter().flatten().enumerate() {
+        if !near.iter().flatten().take(at).any(|earlier| Arc::ptr_eq(earlier, kept)) {
+            unsafe { list.list().ResourceBarrier(&[transition(&kept.buffer, before, after)]) };
+            list.mark_work();
+        }
+    }
 }
 
 fn open_plan(list: &HostList, model: &Arc<Bound>) {

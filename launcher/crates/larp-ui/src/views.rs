@@ -2,6 +2,7 @@ use bytemuck::Zeroable;
 
 use crate::blur::{DESIGN_HEIGHT, DESIGN_WIDTH, ui_scale};
 use crate::hits::Part;
+use crate::locale::tr;
 use crate::motion::Spring;
 use crate::primitives::{
     FramePacket, Kind, OutputSpec, PacketError, QuadInstance, Rect, SLOT_CORNER, SLOT_MIDDLE,
@@ -308,11 +309,29 @@ impl<'a> Painter<'a> {
     }
 
     pub fn measure(&mut self, s: &str, token: TypeToken, tabular: bool) -> f32 {
+        self.measure_raw(&tr(s), token, tabular)
+    }
+
+    /// The width of `s` exactly as written, for typed text and parts of a line.
+    pub fn measure_raw(&mut self, s: &str, token: TypeToken, tabular: bool) -> f32 {
         let px = self.text_px(token);
         self.text.measure(s, weight(token), px, tabular) / self.s
     }
 
     pub fn text(
+        &mut self,
+        s: &str,
+        x: f32,
+        baseline: f32,
+        token: TypeToken,
+        color: Rgba,
+        tabular: bool,
+    ) -> f32 {
+        self.text_raw(&tr(s), x, baseline, token, color, tabular)
+    }
+
+    /// Draws `s` exactly as written, for typed text and parts of a line.
+    pub fn text_raw(
         &mut self,
         s: &str,
         x: f32,
@@ -357,14 +376,16 @@ impl<'a> Painter<'a> {
         color: Rgba,
         tabular: bool,
     ) -> f32 {
-        let w = self.measure(s, token, tabular);
-        self.text(s, right - w, baseline, token, color, tabular);
+        let s = tr(s);
+        let w = self.measure_raw(&s, token, tabular);
+        self.text_raw(&s, right - w, baseline, token, color, tabular);
         right - w
     }
 
     pub fn text_center(&mut self, s: &str, cx: f32, baseline: f32, token: TypeToken, color: Rgba) {
-        let w = self.measure(s, token, false);
-        self.text(s, cx - w * 0.5, baseline, token, color, false);
+        let s = tr(s);
+        let w = self.measure_raw(&s, token, false);
+        self.text_raw(&s, cx - w * 0.5, baseline, token, color, false);
     }
 
     fn wrap_lines(
@@ -374,13 +395,14 @@ impl<'a> Painter<'a> {
         token: TypeToken,
         mut line: impl FnMut(&mut Self, &str, usize),
     ) -> usize {
+        let s = tr(s);
         let mut start = 0usize;
         let mut end = 0usize;
         let mut n = 0usize;
         for (i, word) in s.split(' ').enumerate() {
             let word_start = s[end..].find(word).map_or(end, |o| end + o);
             let word_end = word_start + word.len();
-            if i > 0 && self.measure(&s[start..word_end], token, false) > max_w {
+            if i > 0 && self.measure_raw(&s[start..word_end], token, false) > max_w {
                 line(self, &s[start..end], n);
                 n += 1;
                 start = word_start;
@@ -404,7 +426,7 @@ impl<'a> Painter<'a> {
         color: Rgba,
     ) -> f32 {
         let n = self.wrap_lines(s, max_w, token, |p, l, i| {
-            p.text(l, x, baseline + i as f32 * token.line, token, color, false);
+            p.text_raw(l, x, baseline + i as f32 * token.line, token, color, false);
         });
         baseline + n.saturating_sub(1) as f32 * token.line
     }

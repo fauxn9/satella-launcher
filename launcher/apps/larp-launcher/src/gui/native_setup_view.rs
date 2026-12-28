@@ -1082,11 +1082,11 @@ impl AppState {
         // Header strip
         label(
             p,
-            "LARP MORE BETTER · NATIVE SETUP",
+            "SATELLA LAUNCHER · NATIVE SETUP",
             left,
             y + 24.,
             font::LABEL,
-            PINK,
+            LILAC,
         );
         let phase = state.phase();
         let headline = match phase {

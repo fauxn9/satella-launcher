@@ -104,3 +104,111 @@ fn graphics_flat_table_rows_on_nvidia_all_pass_the_user_zero_dword() {
         assert!(guarded_flat > 0, "{hash}: no flat-table row reached the module ({rows:?})");
     }
 }
+
+/// The native root signature: each module finished meanwhile, with its rows.
+fn finished_modules<R>(f: impl FnOnce() -> R) -> (R, Vec<Vec<CbufferRow>>) {
+    FINISHED_CBUFFER_ROWS.set(Some(Vec::new()));
+    let made = f();
+    (made, FINISHED_CBUFFER_ROWS.take().unwrap_or_default())
+}
+
+fn on_host<R>(nvidia: bool, f: impl FnOnce() -> R) -> R {
+    let was = lower::TEST_HOST_NVIDIA.replace(Some(nvidia));
+    let made = f();
+    lower::TEST_HOST_NVIDIA.set(was);
+    made
+}
+
+fn validated(dxil: &[u8], what: &str) {
+    use super::validator::Validator;
+    match Validator::load(Validator::default_path().as_deref()) {
+        Ok(mut v) => v.validate(&mut dxil.to_vec()).unwrap_or_else(|e| panic!("{what}: {e}")),
+        Err(e) => eprintln!("NOTICE: {what} not validated: {e}"),
+    }
+}
+
+const NATIVE_PROGRAMS: [(&str, &[u8]); 9] = [
+    ("vs16", include_bytes!("../../tests/mesh-fp16-io/vs-fp16-pack2.bin")),
+    ("ps16", include_bytes!("../../tests/mesh-fp16-io/ps-fp16-pack2.bin")),
+    ("ms16", include_bytes!("../../tests/mesh-fp16-io/ms-fp16-pack2.bin")),
+    ("ps flat", include_bytes!("../../tests/mesh-fp16-io/ps-flat-mixed16.bin")),
+    ("ms flat", include_bytes!("../../tests/mesh-fp16-io/ms-flat-mixed16.bin")),
+    ("vs heap", include_bytes!("../../tests/pc-fixtures/identity-heap-vs.dxbc")),
+    ("ps heap", include_bytes!("../../tests/pc-fixtures/identity-heap-ps.dxbc")),
+    ("ps material", include_bytes!("../../tests/pc-fixtures/material-ps.dxbc")),
+    ("ps material vector", include_bytes!("../../tests/pc-fixtures/material-vector-ps.dxbc")),
+];
+
+const ZERO_ROW: CbufferRow = CbufferRow {
+    space: Some(0),
+    literal: Some(larp_shader_abi::pc::PC_INLINE_ZERO_DWORD >> 2),
+    feeds_a_row: true,
+};
+
+fn all_rows_pass_the_zero(rows: &[CbufferRow], what: &str) -> usize {
+    let literal: Vec<_> = rows.iter().copied().filter(|r| r.space.is_some() && r.literal.is_some()).collect();
+    let past = rows.iter().filter(|r| r.space.is_some() && r.literal.is_none()).count();
+    if past == 0 {
+        assert_eq!(literal, [], "{what}");
+    } else {
+        assert_eq!(literal, [ZERO_ROW], "{what}");
+    }
+    past
+}
+
+#[test]
+fn native_graphics_rows_on_nvidia_all_pass_the_zero_dword() {
+    let mut guarded = 0;
+    for (what, bytes) in NATIVE_PROGRAMS {
+        for nvidia in [true, false] {
+            let (plan, modules) = on_host(nvidia, || finished_modules(|| super::translate_pc(bytes).expect(what)));
+            assert_ne!(plan.stage, HwStage::Cs, "{what}");
+            let rows = modules.last().expect("a finished module");
+            validated(&plan.dxil, what);
+            super::verify_pc_dxil_bindings(&plan.dxil).expect(what);
+            if nvidia {
+                guarded += all_rows_pass_the_zero(rows, what);
+            } else {
+                assert!(!rows.contains(&ZERO_ROW), "{what}: another host's rows are left as they were");
+            }
+        }
+    }
+    assert!(guarded >= NATIVE_PROGRAMS.len(), "{guarded} rows");
+}
+
+#[test]
+fn native_linked_mesh_rect_and_quad_mask_programs_pass_the_zero_dword() {
+    use larp_shader_abi::pc::PcPipelineFamily;
+    let ms = include_bytes!("../../tests/mesh-fp16-io/ms-fp16-pack2.bin");
+    let ps = include_bytes!("../../tests/mesh-fp16-io/ps-fp16-pack2.bin");
+    let vs = include_bytes!("../../tests/mesh-fp16-io/vs-fp16-pack2.bin");
+    let rect = include_bytes!("../../tests/pc-fixtures/rect-vs.dxbc");
+    on_host(true, || {
+        for (family, first) in [(PcPipelineFamily::Mesh, &ms[..]), (PcPipelineFamily::Graphics, &vs[..])] {
+            let ((_, plans), modules) =
+                finished_modules(|| super::translate_pc_linked(family, 0, &[first, ps]).expect("linked"));
+            assert_eq!(plans.len(), 2);
+            for (plan, rows) in plans.iter().zip(&modules[modules.len() - 2..]) {
+                all_rows_pass_the_zero(rows, "linked");
+                validated(&plan.dxil, "linked");
+            }
+            let (mask, modules) = finished_modules(|| super::quad_mask_ps_pc(&plans[0].dxil).expect("mask"));
+            assert_eq!(all_rows_pass_the_zero(&modules[0], "quad mask"), 1);
+            validated(&mask, "quad mask");
+        }
+        for mode in [super::RectTransform::MeshShader, super::RectTransform::ExpandTriangles] {
+            let ((_, plans), modules) =
+                finished_modules(|| super::translate_pc_linked_rect_list(rect, None, mode).expect("rect"));
+            all_rows_pass_the_zero(modules.last().expect("a module"), "rect");
+            validated(&plans[0].dxil, "rect");
+        }
+    });
+}
+
+#[test]
+fn native_compute_programs_are_the_same_on_nvidia() {
+    let bytes = include_bytes!("../../tests/pc-fixtures/identity-heap-cs.dxbc");
+    let (_, modules) = on_host(true, || finished_modules(|| super::translate_pc(bytes).expect("cs")));
+    let rows = modules.last().expect("a module");
+    assert!(!rows.contains(&ZERO_ROW) && rows.iter().any(|r| r.literal.is_some()), "{rows:?}");
+}

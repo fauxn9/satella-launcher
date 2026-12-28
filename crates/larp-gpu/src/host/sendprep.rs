@@ -208,6 +208,8 @@ fn summary(
                 }
                 Step::Run(_) | Step::CopyMem(..) => s.run = true,
                 Step::Host(_) => s.host = true,
+                // Reads what the list's own refresh of that copy, told above, brings.
+                Step::Near(..) => {}
             }
         }
     }

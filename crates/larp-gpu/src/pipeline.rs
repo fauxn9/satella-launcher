@@ -2458,6 +2458,27 @@ mod live_skip_tests {
     }
 
     #[test]
+    fn only_the_distant_windows_pixel_program_waits_for_its_culling() {
+        let of = |stages: &[(&'static str, &str)]| {
+            let stages: Vec<_> = stages.iter().map(|&(stage, hash)| Shader::named_for_test(stage, hash)).collect();
+            host::distant_windows(&stages)
+        };
+        for geometry in ["vertex", "mesh"] {
+            assert!(of(&[(geometry, "1111111111111111"), ("pixel", "a09dcf112c9345a7")]));
+        }
+        let others: [&[(&'static str, &str)]; 5] = [
+            &[],
+            &[("compute", "a09dcf112c9345a7")],
+            &[("mesh", "a09dcf112c9345a7"), ("pixel", "0000000000000000")],
+            &[("vertex", "1111111111111111"), ("pixel", "a09dcf112c9345a6")],
+            &[("vertex", "a09dcf112c9345a7")],
+        ];
+        for stages in others {
+            assert!(!of(stages), "{stages:?}");
+        }
+    }
+
+    #[test]
     fn live_skip_matches_existing_stages_and_rejects_partial_updates() {
         let stages = [
             Shader::named_for_test("compute", "117143a200001234"),

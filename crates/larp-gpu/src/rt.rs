@@ -832,6 +832,8 @@ struct SpareUav {
     resource: ID3D12Resource,
     gpu: u64,
     cap: u64,
+    /// When the last list that used it let go of it (`crate::host::now_ms`).
+    since: u64,
 }
 // SAFETY: D3D12 resources are free-threaded; spare buffers are idle.
 unsafe impl Send for SpareUav {}
@@ -853,7 +855,7 @@ impl Drop for PooledUav {
             let mut g = pool.lock().unwrap_or_else(|e| e.into_inner());
             if g.0.len() < TRANSIENT_SPARES_MAX && g.1.saturating_add(self.cap) <= TRANSIENT_SPARES_MAX_BYTES {
                 g.1 += self.cap;
-                g.0.push(SpareUav { resource, gpu: self.gpu, cap: self.cap });
+                g.0.push(SpareUav { resource, gpu: self.gpu, cap: self.cap, since: crate::host::now_ms() });
                 None
             } else {
                 Some(resource)
@@ -861,6 +863,14 @@ impl Drop for PooledUav {
         };
         drop(excess);
     }
+}
+
+/// The capacity made for a transient buffer of `need` bytes: a power of two up to 1 MiB, so that
+/// the many small ones serve one another; above it on an eighth of the next power of two, which a
+/// power of two would exceed by a quarter on average, megabytes a buffer.
+fn transient_cap(need: u64) -> u64 {
+    let whole = need.next_power_of_two().max(64 << 10);
+    if whole <= 1 << 20 { whole } else { need.next_multiple_of(whole / 8) }
 }
 
 /// Acquires a transient GPU buffer for RT instances, decoded inputs (`srv_decay = true`,
@@ -895,7 +905,7 @@ fn take_transient_uav(size: u64, srv_decay: bool, what: &'static str) -> Option<
         return Some(PooledUav { resource: Some(s.resource), gpu: s.gpu, cap: s.cap, srv_decay, poolable: true });
     }
     let poolable = need <= (32 << 20);
-    let cap = if poolable { need.next_power_of_two().max(64 << 10) } else { need };
+    let cap = if poolable { transient_cap(need) } else { need };
     let initial = if srv_decay { D3D12_RESOURCE_STATE_COMMON } else { D3D12_RESOURCE_STATE_UNORDERED_ACCESS };
     let res = buffer(cap, initial, what)?;
     // SAFETY: live buffer.
@@ -1337,6 +1347,7 @@ fn cancel_unsubmitted_recording(
                             }
                             if prev_p.is_some() {
                                 ptlas::note(dest, prev_p);
+                                ptlas::forget_tree(dest);
                             }
                         } else if let Some(old) = gone(m, dest) {
                             dropped.push(old);
@@ -2827,7 +2838,7 @@ fn record_test_scene(rt: &Ready, list: &HostList, instances: &ID3D12Resource, ro
             early_refused: false,
             own_compaction: false,
             ptlas_fallback: false,
-            unplaced: false,
+            unplaced: false, places: Vec::new(),
             #[cfg(feature = "diagnostics")]
             described: Vec::new(),
             #[cfg(feature = "diagnostics")]
@@ -2844,6 +2855,76 @@ fn record_test_scene(rt: &Ready, list: &HostList, instances: &ID3D12Resource, ro
         tops: Arc::new(roots.map(|root| PinnedTop::of(root, &map[&root]).unwrap())),
         near_radius: 250.0,
     }
+}
+
+#[test]
+#[ignore = "requires a ray tracing tier 1.1 device"]
+fn a_top_level_is_refitted_over_the_list_it_was_built_from_and_built_in_full_over_another() {
+    crate::cardmem::isolated_gpu_test(
+        concat!(module_path!(), "::a_top_level_is_refitted_over_the_list_it_was_built_from_and_built_in_full_over_another"),
+        None,
+        || {
+            const OBJECTS: u32 = 40;
+            crate::bvh::set_hooked_for_test(true);
+            let host = host().expect("D3D12 host");
+            let rt = ready().expect("D3D12 ray tracing");
+            let bytes = u64::from(OBJECTS) * 64;
+            let (instances, mapped) = host.upload_buffer(crate::hostmem::Pool::RayTracing, bytes).unwrap();
+            crate::host::write_mapped(mapped, vec![0u8; bytes as usize].as_ptr(), bytes as usize);
+            let gpu = unsafe { instances.GetGPUVirtualAddress() };
+            let dest = 0x7300_0000_0000;
+            let record = |places: &[ptlas::Place]| {
+                let list = host.new_list().unwrap();
+                list.keep(&instances);
+                let mut job = Job {
+                    dest, top: true, flags: 0, count: OBJECTS, geometries: Vec::new(),
+                    decodes: Vec::new(), decode_keys: Vec::new(), cached_ibs: None,
+                    positions: Vec::new(), transforms: Vec::new(), instances: Some((gpu, 0, None)), array: None,
+                    info: Default::default(), block: None, span: None, scratch: None, scratch_buffer: None,
+                    posts: Vec::new(), early_refused: false, own_compaction: false, ptlas_fallback: false,
+                    unplaced: false, places: places.to_vec(),
+                    #[cfg(feature = "diagnostics")]
+                    described: Vec::new(),
+                    #[cfg(feature = "diagnostics")]
+                    sources: Vec::new(),
+                };
+                size_job(rt, &mut job);
+                let before = ptlas::snapshot_counters();
+                record_jobs(rt, &list, vec![job], false, false, false);
+                let c = ptlas::snapshot_counters();
+                list.close();
+                let made = [
+                    c.ptlas_updates - before.ptlas_updates,
+                    c.ptlas_full_rebuilds - before.ptlas_full_rebuilds,
+                    c.ptlas_list_moved_rebuilds - before.ptlas_list_moved_rebuilds,
+                ];
+                (list, made)
+            };
+            let send = |(list, made): (HostList, [u64; 3])| {
+                host.execute(&[&list]);
+                assert_eq!(host.log_messages(), None);
+                made
+            };
+            const REFIT: [u64; 3] = [1, 0, 0];
+            const BUILT: [u64; 3] = [0, 1, 0];
+            const MOVED: [u64; 3] = [0, 1, 1];
+            let list: Vec<_> = (0..OBJECTS)
+                .map(|i| ptlas::Place { at: [i as f32 * 30.0, 5.0, 1.0], bottom: 0x100 + u64::from(i) * 8 })
+                .collect();
+            let mut shifted = list.clone();
+            shifted.rotate_left(1);
+            assert_eq!(send(record(&list)), BUILT);
+            assert_eq!(send(record(&list)), REFIT);
+            assert_eq!(send(record(&shifted)), MOVED);
+            assert_eq!(send(record(&shifted)), REFIT);
+            // One recorded and never sent leaves nothing to compare with.
+            let (unsent, made) = record(&list);
+            assert_eq!(made, MOVED);
+            drop(unsent);
+            assert_eq!(send(record(&list))[1], 1);
+            assert_eq!(send(record(&list)), REFIT);
+        },
+    );
 }
 
 #[test]
@@ -3207,16 +3288,20 @@ impl Slabs {
     }
 }
 
-/// Drains idle RT transient UAV and live-table spare buffers under VRAM pressure (#87).
-fn drain_idle_rt_spares() -> (Vec<ID3D12Resource>, u64) {
+/// Drains RT transient UAV spares that no list has used for `idle_ms` and live-table spare
+/// buffers under VRAM pressure (#87).
+fn drain_idle_rt_spares(idle_ms: u64) -> (Vec<ID3D12Resource>, u64) {
     let mut released = Vec::new();
     let mut bytes = 0u64;
+    let now = crate::host::now_ms();
     for pool in [&TRANSIENT_SRV_SPARES, &TRANSIENT_UAV_SPARES] {
-        let drained = {
+        let drained: Vec<SpareUav> = {
             let mut g = pool.lock().unwrap_or_else(|e| e.into_inner());
-            bytes = bytes.saturating_add(g.1);
-            g.1 = 0;
-            std::mem::take(&mut g.0)
+            let drained: Vec<_> = g.0.extract_if(.., |s| now.saturating_sub(s.since) >= idle_ms).collect();
+            let gone = drained.iter().map(|s| s.cap).sum::<u64>();
+            g.1 = g.1.saturating_sub(gone);
+            bytes = bytes.saturating_add(gone);
+            drained
         };
         released.extend(drained.into_iter().map(|s| s.resource));
     }
@@ -3231,9 +3316,23 @@ fn drain_idle_rt_spares() -> (Vec<ID3D12Resource>, u64) {
     (released, bytes)
 }
 
+/// How long a transient buffer stands unused before the sweep lets go of it. The frames use theirs
+/// over and over: one let go between two frames is made again for the next, with its heap, and
+/// gives the card nothing back meanwhile.
+const TRANSIENT_IDLE_MS: u64 = 500;
+
 /// Periodic 1 Hz sweep hook (`host::sweep`): releases empty spare RT slabs and
 /// idle transient/live RT buffers whenever VRAM approaches or exceeds the card budget target (#87).
+pub(crate) fn sweep_spare_slabs() {
+    trim_spares(TRANSIENT_IDLE_MS);
+}
+
+/// The same with every idle buffer, for a card short of memory now.
 pub(crate) fn trim_spare_slabs() {
+    trim_spares(0);
+}
+
+fn trim_spares(idle_ms: u64) {
     let tight = crate::cardmem::figures().is_some_and(|f| f.idle_trim_due());
     if !tight {
         return;
@@ -3245,7 +3344,7 @@ pub(crate) fn trim_spare_slabs() {
             crate::host::retire_release_many(released.into_iter().map(|b| (b.len as usize, b.resource)));
         }
     }
-    let (spares, bytes) = drain_idle_rt_spares();
+    let (spares, bytes) = drain_idle_rt_spares(idle_ms);
     if !spares.is_empty() {
         tracing::debug!(
             buffers = spares.len(),
@@ -4594,6 +4693,8 @@ struct Job {
     own_compaction: bool,
     ptlas_fallback: bool,
     unplaced: bool,
+    /// Top level: where its objects are ([`ptlas::places`]).
+    places: Vec<ptlas::Place>,
     /// Top level: the title's instance descriptions as read at the call, for the report.
     #[cfg(feature = "diagnostics")]
     described: Vec<[u32; 16]>,
@@ -4702,6 +4803,13 @@ pub(crate) fn built(list: usize, count: u32, descs: *const u8) {
         }
     }
     record(list, jobs, false);
+}
+
+/// Persistent top levels of the run so far: refitted, built in full, and of these for another
+/// count of objects and for another list of as many ([`ptlas`]).
+pub(crate) fn top_levels_so_far() -> [u64; 4] {
+    let c = ptlas::snapshot_counters();
+    [c.ptlas_updates, c.ptlas_full_rebuilds, c.ptlas_count_change_rebuilds, c.ptlas_list_moved_rebuilds]
 }
 
 /// The scratch the title gave the build of the structure at `dest`: its address `at` in the
@@ -5807,7 +5915,7 @@ fn job(dest: u64, inputs: u64) -> Option<Job> {
         early_refused: false,
         own_compaction: false,
         ptlas_fallback: false,
-        unplaced: false,
+        unplaced: false, places: Vec::new(),
         #[cfg(feature = "diagnostics")]
         described: Vec::new(),
         #[cfg(feature = "diagnostics")]
@@ -5827,6 +5935,7 @@ fn job(dest: u64, inputs: u64) -> Option<Job> {
             return refuse(Refusal::Alignment);
         }
         job.instances = Some((gpu, (gpu & 15) as u32, copy.only_held().then(|| copy.buffer.clone())));
+        job.places = ptlas::places(at, count);
         #[cfg(feature = "diagnostics")]
         {
             let mut d = vec![[0u32; 16]; count.min(1 << 16) as usize];
@@ -7285,7 +7394,12 @@ fn decode_job_inputs(
         if ib_bytes == 0 || ib_bytes > 16 * 1024 * 1024 {
             continue;
         }
-        let Some(buf) = buffer(ib_bytes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, "ray tracing cached decoded ibs") else {
+        let Some(buf) = buffer_in(
+            ib_bytes,
+            D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+            "ray tracing cached decoded ibs",
+            crate::heaps::lasting(ib_bytes),
+        ) else {
             continue;
         };
         if !pre_decode_ordered {
@@ -7679,7 +7793,11 @@ fn plan_job_builds(l: &HostList, jobs: &mut [Job], plan: BuildPlanning<'_>) {
                 build_scratch_bytes: info.ScratchDataSizeInBytes,
                 update_scratch_bytes: info.UpdateScratchDataSizeInBytes,
             };
-            let decision = ptlas::decide(ptlas_prev, resident, job.count, flags, budget, ptlas::rebuild_every());
+            let decision = ptlas::decide_list(ptlas_prev, resident, job.count, flags, budget, ptlas::rebuild_every(), || {
+                ptlas::list_moved(job.dest, &job.places, |bottom| {
+                    map_read().as_ref().and_then(|m| m.get(&bottom)).is_some_and(|s| s.updatable)
+                })
+            });
             match decision {
                 ptlas::Decision::PerformUpdate { .. } => {
                     flags |= ptlas::ALLOW_UPDATE | ptlas::PERFORM_UPDATE;
@@ -8008,6 +8126,9 @@ fn plan_job_builds(l: &HostList, jobs: &mut [Job], plan: BuildPlanning<'_>) {
         last_map_owner.insert(job.dest, Some(k));
         if let Some(decision) = ptlas_decision {
             ptlas::record_decision(decision);
+            if matches!(decision, ptlas::Decision::FullAllowUpdate(_)) {
+                ptlas::tree_built(job.dest, std::mem::take(&mut job.places));
+            }
             let next_slot = match decision {
                 ptlas::Decision::PerformUpdate { next_updates } => Some(ptlas::Slot {
                     num_descs: job.count,
@@ -11679,9 +11800,29 @@ mod live_parts_tests {
 
     #[test]
     fn drain_idle_rt_spares_clears_empty_pools_cleanly() {
-        let (released, bytes) = super::drain_idle_rt_spares();
-        assert_eq!(released.len(), 0);
-        assert_eq!(bytes, 0);
+        for idle_ms in [0, super::TRANSIENT_IDLE_MS] {
+            let (released, bytes) = super::drain_idle_rt_spares(idle_ms);
+            assert_eq!(released.len(), 0);
+            assert_eq!(bytes, 0);
+        }
+    }
+
+    #[test]
+    fn transient_buffers_above_a_mebibyte_are_not_rounded_to_a_power_of_two() {
+        let cap = super::transient_cap;
+        assert_eq!(cap(256), 64 << 10);
+        assert_eq!(cap((64 << 10) + 256), 128 << 10);
+        assert_eq!(cap(1 << 20), 1 << 20);
+        assert_eq!(cap((1 << 20) + 256), (1 << 20) + (256 << 10));
+        assert_eq!(cap(5 << 20), 5 << 20);
+        assert_eq!(cap((8 << 20) + 256), 10 << 20);
+        assert_eq!(cap(32 << 20), 32 << 20);
+        for need in (1..=(32 << 20) / 4096).map(|n: u64| n * 4096 - 3840) {
+            let cap = cap(need);
+            assert!(cap >= need && cap <= need.next_power_of_two().max(64 << 10), "{need}: {cap}");
+            assert!(cap.is_multiple_of(64 << 10), "{need}: {cap}");
+            assert!(need <= 1 << 20 || cap - need <= need.next_power_of_two() / 8, "{need}: {cap}");
+        }
     }
 
     #[test]
@@ -12432,7 +12573,7 @@ mod live_parts_tests {
             early_refused: false,
             own_compaction: false,
             ptlas_fallback: false,
-            unplaced: false,
+            unplaced: false, places: Vec::new(),
             #[cfg(feature = "diagnostics")]
             sources: Vec::new(),
             #[cfg(feature = "diagnostics")]
@@ -12617,7 +12758,7 @@ mod static_compaction_hardware_tests {
                 decodes: Vec::new(), decode_keys: Vec::new(), cached_ibs: None,
                 positions: Vec::new(), transforms: Vec::new(), instances: None, array: None,
                 info: Default::default(), block: None, span: None, scratch: None, scratch_buffer: None,
-                posts: Vec::new(), early_refused: false, own_compaction: false, ptlas_fallback: false, unplaced: false,
+                posts: Vec::new(), early_refused: false, own_compaction: false, ptlas_fallback: false, unplaced: false, places: Vec::new(),
                 #[cfg(feature = "diagnostics")]
                 described: Vec::new(),
                 #[cfg(feature = "diagnostics")]
@@ -12739,7 +12880,7 @@ mod static_compaction_hardware_tests {
                     decodes: Vec::new(), decode_keys: Vec::new(), cached_ibs: None,
                     positions: Vec::new(), transforms: Vec::new(), instances: None, array: None,
                     info: Default::default(), block: None, span: None, scratch: None, scratch_buffer: None,
-                    posts: Vec::new(), early_refused: false, own_compaction: false, ptlas_fallback: false, unplaced: false,
+                    posts: Vec::new(), early_refused: false, own_compaction: false, ptlas_fallback: false, unplaced: false, places: Vec::new(),
                     #[cfg(feature = "diagnostics")]
                     described: Vec::new(),
                     #[cfg(feature = "diagnostics")]
@@ -12927,7 +13068,7 @@ mod native_position_readback {
                 positions: if quantized { vec![(0, (gpu, 0), 3, 8)] } else { vec![] },
                 transforms: if transformed { vec![(0, transform.as_ptr() as u64, transform.map(f32::to_bits))] } else { vec![] },
                 instances: None, array: None, info: Default::default(), block: None, span: None,
-                scratch: None, scratch_buffer: None, posts: vec![], early_refused: false, own_compaction: false, ptlas_fallback: false, unplaced: false,
+                scratch: None, scratch_buffer: None, posts: vec![], early_refused: false, own_compaction: false, ptlas_fallback: false, unplaced: false, places: Vec::new(),
                 #[cfg(feature = "diagnostics")] described: vec![],
                 #[cfg(feature = "diagnostics")] sources: vec![Source { vertices_at: 0, indices_at: 0, transform_at: 0,
                     stride: 12, vertex_format: 6, index_format: 0, swap: false, vertices: 3, indices: 0 }],

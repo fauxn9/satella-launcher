@@ -11,6 +11,7 @@ mod lifecycle;
 mod shared;
 mod settle;
 mod structures;
+mod tables;
 
 const GPU: (&str, &str) = ("LARP_TEST_REQUIRE_GPU", "1");
 const SLOTS: (&str, &str) = ("LARP_PC_DYNSLOTS", "1");
@@ -390,6 +391,7 @@ impl Rig {
         state.native_indirect(self.indirect);
         assert!(state.bind(list, self.pipeline, false));
         state.native_indirect(false);
+        behind(list);
         unsafe { list.list().DrawInstanced(3, 1, 0, 0) };
         out_at(self.fed, views.out)
     }
@@ -412,6 +414,13 @@ impl Rig {
         assert_eq!(stored(host, &places), expected.collect::<Vec<_>>());
         assert_eq!(host.log_messages(), None, "the D3D12 debug layer reported an error");
     }
+}
+
+/// What `list` draws next runs behind what it drew: of draws that store to one place, the last
+/// one's words are what is found there.
+fn behind(list: &HostList) {
+    let stores = D3D12_RESOURCE_BARRIER { Type: D3D12_RESOURCE_BARRIER_TYPE_UAV, ..Default::default() };
+    unsafe { list.list().ResourceBarrier(&[stores]) };
 }
 
 fn relayed(test: &str, modes: &[&[(&str, &str)]]) -> bool {
@@ -1288,6 +1297,7 @@ fn pc_native_draw_reads_the_table_the_title_binds_itself_after_a_staged_flush() 
         crate::tablefill::filled(handle as u64, layout as u64);
         state.set_table(false, MATERIAL as u32, handle as u64);
         assert!(state.bind(&list, rig.pipeline, false));
+        behind(&list);
         unsafe { list.list().DrawInstanced(3, 1, 0, 0) };
         drawn.push((out_at(rig.fed, step), [TYPED_WORDS[1 + step % 2], STRIDED_WORD, BLOCKS[0]]));
         rig.marked = USED;

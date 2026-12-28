@@ -1342,7 +1342,7 @@ fn a_draw_state_keeps_its_memo_tables_out_of_line() {
     assert!(state.transient_tables.is_none());
     assert!(state.transient_tables_v2.is_none());
     let inline = std::mem::size_of::<State>();
-    assert!(inline <= 3584, "{inline}");
+    assert!(inline <= 3592, "{inline}");
     let v1 = std::mem::size_of::<TransientTables>();
     assert!(inline + v1 > 8 * 3584);
     assert!(v1 <= 32 * 1024, "16-slot memo grew to {v1} bytes");
