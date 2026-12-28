@@ -3,7 +3,8 @@
 <h1 align="center">Satella Launcher</h1>
 
 <p align="center">
-  <a href="https://github.com/larp-more-better/larp-more-better">LarpMoreBetter</a> 0.9.1 en français, déjà réglé, avec les mises à jour depuis le launcher.
+  Basé sur <a href="https://github.com/larp-more-better/larp-more-better">LarpMoreBetter</a> 0.9.1, avec plus de vingt optimisations et corrections dans le moteur.<br>
+  En français, déjà réglé, et mis à jour depuis le launcher.
 </p>
 
 <p align="center">
@@ -17,10 +18,32 @@
 
 ## Ce qu'il y a dedans
 
+LarpMoreBetter est notre base. Par-dessus, on a retravaillé le moteur là où il perdait du temps.
+
+### Nos grosses optimisations
+
+- **Cinématiques et foules** : les visages et les corps des personnages restent dans la mémoire de la carte graphique. Avant, elle relisait toutes leurs données dans la RAM du PC à chaque image. Cette étape va 14 à 20 fois plus vite.
+- **Gros blocages** : le chargement se réveille dès que le jeu attend une texture. Avant, tout pouvait se figer de 0,5 à 2 secondes.
+- **Sable, boue et herbe** : le jeu relit les traces au sol sans arrêter le reste. Avant, il attendait à chaque image que la carte graphique ait fini tout son travail.
+- **Lumière** : trois gros calculs réécrits à la main, qui prennent 32 à 42 % de temps en moins.
+- **Ray tracing** : le plan de la scène est refait quand les objets changent, au lieu d'être rafistolé. Un plan rafistolé pouvait rendre les rayons jusqu'à 10 fois plus lents.
+- **Textures et décor** : ils arrivent à côté du dessin, et la carte graphique ne s'arrête plus pour les attendre.
+- **Génération d'images FSR** : la recherche des mouvements est réécrite et prend un tiers de temps en moins. La voiture ne bave plus sur la route.
+- **Mémoire** : environ 160 Mo rendus à la carte graphique, et moins de RAM gardée pour rien sur les PC de 16 Go.
+
+### L'image
+
+- **Textures floues** : la réserve de textures grandit tant que ton PC a de la place, et les textures redeviennent nettes plus tôt.
+- **Objets lointains qui clignotent sur NVIDIA** : le pilote peut mélanger les données de deux objets, on l'en empêche. Cette correction est toute neuve : dis-nous si tu en vois encore.
+- **Ta voiture** garde des textures nettes, stickers compris.
+
+### Le launcher
+
 - **Tout en français**, avec un nouveau look et un fond animé qui s'arrête quand tu lances le jeu.
 - **LOW SPEC choisi d'office** : tous les réglages graphiques sont déjà faits pour une petite carte. Les autres cartes de qualité restent là si ton PC a de la marge.
-- **Des blocages et des bugs d'affichage corrigés** : le détail est dans [MODIFICATIONS.md](MODIFICATIONS.md).
-- **Les mises à jour depuis le launcher** : il te prévient quand une version sort ici, et tu l'installes en un clic.
+- **Mises à jour en un clic** : il te prévient quand une version sort ici.
+
+Les gains de temps sont mesurés hors du jeu, étape par étape, sur une RTX 2060. La liste complète, et comment couper chaque changement, est dans [MODIFICATIONS.md](MODIFICATIONS.md). Une partie de ces améliorations vient d'autres projets libres, adaptés ici : ils sont tous dans [CREDITS.md](CREDITS.md).
 
 ## Installer
 
