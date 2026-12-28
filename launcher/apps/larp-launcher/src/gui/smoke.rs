@@ -315,6 +315,13 @@ fn smoke(source: &Path, out: &Path) -> Result<String> {
     }
     #[cfg(windows)]
     let renderer = surface.name();
+    // Without its copy of the frame for the glass panels, the window falls back
+    // to the processor, where the backdrop stands still.
+    #[cfg(windows)]
+    ensure!(
+        !renderer.contains("NoScratch"),
+        "The window cannot draw its panels: {renderer}"
+    );
     #[cfg(not(windows))]
     let renderer = "soft";
     let result = format!(

@@ -86,6 +86,8 @@ impl Chain {
                 ensure!(ui.resize(&mut gpu, 0, 1).is_err() && ui.spec() == initial);
                 ensure!(ui.resize(&mut gpu, spec.width, spec.height)? == spec);
             }
+            // The glass panels blur what is behind them from a copy.
+            ui.prepare_target(&mut gpu, RTV)?;
             ui.gate().publish(SLOT_MIDDLE);
             let heap = gpu.device.CreateDescriptorHeap::<ID3D12DescriptorHeap>(
                 &D3D12_DESCRIPTOR_HEAP_DESC {
