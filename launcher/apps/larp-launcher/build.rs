@@ -6,7 +6,7 @@ use std::{
 
 const MANIFEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3">
-  <assemblyIdentity version="1.0.0.0" processorArchitecture="amd64" name="Satella.Launcher" type="win32"/>
+  <assemblyIdentity version="@VERSION@.0" processorArchitecture="amd64" name="Satella.Launcher" type="win32"/>
   <description>Satella Launcher</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
@@ -30,8 +30,8 @@ const RC_SOURCE: &str = r#"1 24 "lmb-launcher.manifest"
 1 ICON "lmb-launcher.ico"
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION @COMMAS@,0
+PRODUCTVERSION @COMMAS@,0
 FILEFLAGSMASK 0x3f
 FILEFLAGS 0x0
 FILEOS 0x40004
@@ -44,12 +44,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Satella\0"
       VALUE "FileDescription", "Satella Launcher\0"
-      VALUE "FileVersion", "1.0.0.0\0"
+      VALUE "FileVersion", "@VERSION@.0\0"
       VALUE "InternalName", "larp-launcher\0"
       VALUE "OriginalFilename", "larp-launcher.exe\0"
       VALUE "ProductName", "Satella Launcher\0"
       VALUE "Comments", "Modified from Larp More Better 0.9.1 (GPL-3.0)\0"
-      VALUE "ProductVersion", "1.0.0\0"
+      VALUE "ProductVersion", "@VERSION@\0"
     END
   END
   BLOCK "VarFileInfo"
@@ -106,9 +106,16 @@ fn main() {
             let ico_path = out_dir.join("lmb-launcher.ico");
             let rc_path = out_dir.join("lmb-launcher.rc");
             let res_path = out_dir.join("lmb-launcher.res");
-            let _ = fs::write(&manifest_path, MANIFEST_XML);
+            // The version number is only written in Cargo.toml.
+            let version = env::var("CARGO_PKG_VERSION").unwrap();
+            let commas = version.replace('.', ",");
+            let numbered = |text: &str| {
+                text.replace("@VERSION@", &version)
+                    .replace("@COMMAS@", &commas)
+            };
+            let _ = fs::write(&manifest_path, numbered(MANIFEST_XML));
             let _ = fs::write(&ico_path, ICON);
-            let _ = fs::write(&rc_path, RC_SOURCE);
+            let _ = fs::write(&rc_path, numbered(RC_SOURCE));
             if let Some(res) = compile_rc(&out_dir, &rc_path, &res_path) {
                 println!("cargo:rustc-link-arg={}", res.display());
             }

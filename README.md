@@ -62,6 +62,8 @@ cargo build --release --locked --target x86_64-pc-windows-msvc -p larp-launcher
 
 Les outils de la préparation sont dans [`tools`](tools/) : `larp-convert`, `larp-baker`, `scarlett-gut` et `larp-hal` (celui-ci se fait avec `--features full-sga157` et un plan, voir [`EXTRA_DETOURS.md`](tools/larp-hal/EXTRA_DETOURS.md)). L'outil qui prépare les shaders se compile comme le moteur, avec `-p larp-shader-baker`.
 
+Pour une version complète, [`scripts/fabriquer.ps1`](scripts/fabriquer.ps1) compile tout et monte le dossier à livrer en partant de la version d'avant, puis [`scripts/publier.ps1`](scripts/publier.ps1) l'envoie.
+
 Les textes français du launcher sont dans [`launcher/locales/fr.tsv`](launcher/locales/fr.tsv) : une ligne par texte, l'anglais puis le français.
 
 ## Licence et crédits
