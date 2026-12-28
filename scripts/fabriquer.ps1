@@ -5,8 +5,8 @@
 # Compile nos programmes et reprend le reste dans la version d'avant : les
 # fichiers des éditeurs et larp_hal.dll. Avec -LanceurSeul, le moteur et les
 # outils sont repris aussi : la mise à jour ne reconvertit alors rien chez les
-# gens. Le numéro de version est celui de launcher/apps/larp-launcher/Cargo.toml,
-# et README.txt doit porter le même.
+# gens. Le numéro de version est celui de launcher/apps/larp-launcher/Cargo.toml ;
+# launcher/Cargo.lock et la première ligne de README.txt doivent porter le même.
 param(
     [Parameter(Mandatory)][string]$Avant,
     [Parameter(Mandatory)][string]$Sortie,
@@ -31,6 +31,8 @@ if ($fiche -notmatch '(?m)^version\s*=\s*"(\d+\.\d+\.\d+)"') { throw 'Numéro de
 $version = $Matches[1]
 $titre = Get-Content -LiteralPath (Join-Path $source 'launcher\distribution\README.txt') -TotalCount 1 -Encoding UTF8
 if ($titre -ne "SATELLA LAUNCHER $version") { throw "README.txt annonce « $titre », Cargo.toml dit $version." }
+$verrou = [IO.File]::ReadAllText((Join-Path $source 'launcher\Cargo.lock'))
+if ($verrou -notmatch "(?m)^name = ""larp-launcher""\r?\nversion = ""$([regex]::Escape($version))""") { throw "launcher\Cargo.lock : mets aussi $version sous « larp-launcher »." }
 $manifeste = Get-Content -LiteralPath (Join-Path $Avant 'release-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 foreach ($f in $manifeste.files.PSObject.Properties) {
     if ((Get-Empreinte (Join-Path $Avant $f.Name)) -ne $f.Value.sha256) { throw "Version d'avant abîmée : $($f.Name)" }

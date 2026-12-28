@@ -21,7 +21,7 @@ La carte **LOW SPEC** est choisie d'office. Elle met tous les réglages graphiqu
 C'est normal : le programme n'est pas signé (un certificat coûte cher). Avant de l'ouvrir, tu peux vérifier que ton fichier est bien celui d'ici. Dans PowerShell, à côté du zip :
 
 ```powershell
-Get-FileHash .\SatellaLauncher-v1.0.0.zip -Algorithm SHA256
+Get-FileHash .\SatellaLauncher-v*.zip -Algorithm SHA256
 ```
 
 Le résultat doit être le même que dans `SHA256SUMS.txt`, sur la page de la version.
