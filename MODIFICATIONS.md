@@ -72,7 +72,7 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 
 ### Travail de la carte graphique
 
-- Seize calculs du jeu réécrits à la main : trois de la lumière (32 à 42 % de temps en moins hors du jeu) et deux tris d'objets (12 et 29 %) ; ajoutés le 01/01/2027, cinq des nuages (environ 13 %, de Tequila par Shiraz), la grille de luminance (environ 50 %), les pixels découverts (39 %) et les lumières par tuiles (60 à 68 %) de Bedrock, deux rangements des rayons (72 à 88 %, de Tequila par Bedrock) et un tri par fusion (20 à 49 %, écrit ici).
+- Dix-neuf calculs du jeu réécrits à la main : trois de la lumière (32 à 42 % de temps en moins hors du jeu) et deux tris d'objets (12 et 29 %) ; ajoutés le 01/01/2027, cinq des nuages (environ 13 %, de Tequila par Shiraz), la grille de luminance (environ 50 %), les pixels découverts (39 %) et les lumières par tuiles (60 à 68 %) de Bedrock, deux rangements des rayons (72 à 88 %, de Tequila par Bedrock) un tri par fusion (20 à 49 %, écrit ici) et trois choix des morceaux d'objets à dessiner (26 à 45 %, écrits ici).
 - Traducteur de shaders : une barrière placée avant le premier accès à une vue n'attend plus la mémoire de toute la carte (01/01/2027).
 - Petites tables de dessin rangées dans la mémoire de la carte.
 - Ray tracing : le plan des objets est refait quand leur liste s'est décalée, comme sur la console. Le retoucher rendait les rayons 1,1 à 10 fois plus lents hors du jeu.
