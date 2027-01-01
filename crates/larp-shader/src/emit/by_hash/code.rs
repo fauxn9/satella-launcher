@@ -59,6 +59,54 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
     Code { len: 1792, fnv: 0xab7f_5616_e2ee_8cca, from: 0x3a0, to: 0x3a4, every_host: true, words: &[0x2406_0680] },
     Code { len: 1792, fnv: 0xab7f_5616_e2ee_8cca, from: 0x418, to: 0x41c, every_host: true, words: &[0x241A_1A80] },
     Code { len: 1792, fnv: 0xab7f_5616_e2ee_8cca, from: 0x55c, to: 0x560, every_host: true, words: &[0x2408_0880] },
+    // CS_UpdateTotalParticleCount (196bf6114ff3a131) adds the same emitters' alive counts up: its
+    // loop over their groups ends at 64 too (the title's two instructions moved up over the
+    // s_waitcnt before them, then s_min_u32 s9, s9, 64).
+    Code { len: 448, fnv: 0xef73_263e_ce74_08a8, from: 0x54, to: 0x60, every_host: true, words: &[0x8100_BF08, 0x9009_8600, 0x8389_C009] },
+    // The texture layers of a particle, in the programs of that family that emit, move, collide and
+    // draw them: their loops run over an emitter's count of layers (+0x4e4 in its constants), whose
+    // tables hold 12. With other data in its place (the constants of a page's earlier lifetime:
+    // `LARP_COMPUTE_PAGES`) one wave went round up to 2^32 times. Each takes min(count, 64) in the
+    // place of the s_waitcnt before the count's first use (s_min_u32 of the same register): no count
+    // the title makes changes.
+    // CS_CollisionDepthBased (8dbbdc8470b9ab03).
+    Code { len: 6144, fnv: 0x18fa_836d_8e36_5dfd, from: 0x244, to: 0x248, every_host: true, words: &[0x83AA_C02A] },
+    // CS_CollisionRaytraced (caf96a3229145fa6).
+    Code { len: 19648, fnv: 0xede5_8c0e_fd96_ef4e, from: 0x25c, to: 0x260, every_host: true, words: &[0x8387_C007] },
+    // CS_CollisionWithWaterSim (9baa8cce3a8ad332).
+    Code { len: 8576, fnv: 0xfdad_7555_96a0_02fd, from: 0x1f4, to: 0x1f8, every_host: true, words: &[0x83CC_C04C] },
+    // CS_DrawBatch (f8f50ab85e7b10bb).
+    Code { len: 16576, fnv: 0xa471_c1ec_da34_595a, from: 0x380, to: 0x384, every_host: true, words: &[0x83C2_C042] },
+    // CS_Emit_Dynamic_Model (18d957e62926ed3e).
+    Code { len: 21248, fnv: 0x662d_2b9d_0a4a_da94, from: 0x3b78, to: 0x3b7c, every_host: true, words: &[0x8383_C003] },
+    // CS_Emit_Dynamic_Model_Edge (9fe711566bec0d0a).
+    Code { len: 44160, fnv: 0x64e8_964e_c3cd_a316, from: 0x953c, to: 0x9540, every_host: true, words: &[0x8383_C003] },
+    // CS_Emit_Dynamic_Model_EdgeHashGrid (57f1b81de55c2842).
+    Code { len: 22144, fnv: 0x5df2_4f75_01d5_ad0e, from: 0x3d30, to: 0x3d34, every_host: true, words: &[0x8383_C003] },
+    // CS_Emit_Dynamic_Model_Skinned (ae0deeafe219c15c).
+    Code { len: 23808, fnv: 0xae91_eec8_8d18_c0e4, from: 0x4518, to: 0x451c, every_host: true, words: &[0x8383_C003] },
+    // CS_Emit_Static_Box (cd5aaf9ca7c2d8ee).
+    Code { len: 17344, fnv: 0x75c7_5093_6e08_9f2b, from: 0x1eac, to: 0x1eb0, every_host: true, words: &[0x83BF_C03F] },
+    // CS_Emit_Static_Cylinder (df3cf10a274e26ca).
+    Code { len: 17152, fnv: 0x46c3_2305_92e5_8075, from: 0x1dc4, to: 0x1dc8, every_host: true, words: &[0x83BF_C03F] },
+    // CS_Emit_Static_Model (9662515112a3f961).
+    Code { len: 20032, fnv: 0x576e_f15b_4c80_655b, from: 0x2920, to: 0x2924, every_host: true, words: &[0x83B7_C037] },
+    // CS_Emit_Static_Model_Skinned (c9074ed53445fd20).
+    Code { len: 15616, fnv: 0xd83b_0ce1_675e_e760, from: 0x272c, to: 0x2730, every_host: true, words: &[0x8393_C013] },
+    // CS_Emit_Static_Sphere (06cf47dbd76827cd).
+    Code { len: 16960, fnv: 0xb810_7cc5_589c_2ed8, from: 0x1d2c, to: 0x1d30, every_host: true, words: &[0x83BF_C03F] },
+    // CS_UpdateAttachMeshParticles (44094a03d6d521c5).
+    Code { len: 62976, fnv: 0x07ff_1cd6_d597_f4fc, from: 0xa38, to: 0xa3c, every_host: true, words: &[0x83C6_C046] },
+    Code { len: 62976, fnv: 0x07ff_1cd6_d597_f4fc, from: 0x9b9c, to: 0x9ba0, every_host: true, words: &[0x83A8_C028] },
+    // CS_UpdateParticles (660814153af43185).
+    Code { len: 57536, fnv: 0x7798_84f0_8298_1d0a, from: 0xa38, to: 0xa3c, every_host: true, words: &[0x83D4_C054] },
+    Code { len: 57536, fnv: 0x7798_84f0_8298_1d0a, from: 0x9b74, to: 0x9b78, every_host: true, words: &[0x83A0_C020] },
+    // CS_UpdateSkinnedAttachMeshParticles (90fe2f65e9e589b5).
+    Code { len: 63360, fnv: 0x440c_14fc_2f6e_c867, from: 0xa30, to: 0xa34, every_host: true, words: &[0x83C6_C046] },
+    Code { len: 63360, fnv: 0x440c_14fc_2f6e_c867, from: 0x9b9c, to: 0x9ba0, every_host: true, words: &[0x83A8_C028] },
+    // CS_UpdateSkinnedAttachMeshTreeParticles (c1eee35dbc50a9ef).
+    Code { len: 86464, fnv: 0x0ad3_2958_4fad_5970, from: 0xacc, to: 0xad0, every_host: true, words: &[0x83CA_C04A] },
+    Code { len: 86464, fnv: 0x0ad3_2958_4fad_5970, from: 0xa3dc, to: 0xa3e0, every_host: true, words: &[0x83A4_C024] },
     // CS_Slod_BatchCull and its five siblings: the far trees and plants. Each group of 64 threads
     // adds the plants it keeps to its batch's draw arguments (`buffer_atomic_add` on the count),
     // then its first lane alone takes the group off the batch's count of groups still at work, and

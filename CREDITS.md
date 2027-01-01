@@ -17,6 +17,7 @@ Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf
 | Carrés sombres dans les ombres du soleil | frizzynero et clemthohere, par DKSus17/Suspect |
 | Grain des reflets | Bionov, par DKSus17/Suspect |
 | Liste des effets | DKSus17/Suspect |
+| Carte figée par les particules (constantes des lots de calcul, comptes bornés) | DKSus17/Suspect |
 | Relectures par la file de copie (`copyback/buffers/aside.rs`) | sanzaru-js/Bedrock, adapté |
 | Protections contre les plantages (`crates/larp-guards`) | 2archiver/Shiraz 4.1, qui en tient la plupart de Mandy classic ; d'autres de Bedrock, Coroq 1.6.0, Darner, Suspect, Polka et qfv. Chaque fichier nomme sa source |
 | Noms enlevés des journaux (`larp-core/src/private.rs`) | 2archiver/Shiraz 4.1 |

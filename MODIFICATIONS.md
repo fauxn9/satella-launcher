@@ -18,6 +18,8 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 
 ### Plantages et sauvegardes
 
+- **Carte qui se fige et jeu qui se ferme** (erreur `0x887A0006`), surtout avec des explosions ou du feu. Quand le jeu envoie un lot de calculs, LarpMoreBetter ne passait à la carte que les constantes des pages déjà rendues, pas celles des pages que le lot lit encore. Les particules pouvaient alors lire un ancien compte et tourner des secondes, jusqu'à ce que Windows relance la carte. Ces pages partent maintenant avec le lot, comme celles du dessin. Le défaut est aussi dans la 1.0.0, où la limite de tours le cachait le plus souvent. La cause et la correction viennent de Suspect.
+- En plus, deux comptes des particules sont bornés à 64 dans 19 calculs : les couches d'une particule (le jeu n'a que 12 cases pour elles) et les groupes d'émetteurs (8 au plus dans le jeu). Aucun vrai compte ne change.
 - Dix-neuf protections à des endroits où le jeu s'arrête tout seul, lit une donnée qui n'est plus là ou reste bloqué. La plupart ne font rien tant que tout va bien. Chacune se coupe à part, et `LARP_GUARDS = "0"` les coupe toutes.
 - Une sauvegarde retenue un instant par un autre programme (antivirus, synchronisation) est retentée pendant 5 secondes.
 - Fermer la fenêtre pendant une sauvegarde la laisse finir, 4 secondes au plus.
@@ -38,7 +40,7 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 
 ### Boucles des shaders
 
-- **Plus aucune limite de tours.** Avant, une boucle s'arrêtait à 128, 256 ou 4 096 tours selon le type de shader. Ici, elle finit quand le jeu le dit. `LARP_SHADER_LOOP_LIMIT` ne marche plus que dans les versions de diagnostic.
+- **Plus aucune limite de tours.** Avant, une boucle s'arrêtait à 128, 256 ou 4 096 tours selon le type de shader. Ici, elle finit quand le jeu le dit. Seuls deux comptes des particules ont une borne, au-dessus de tout ce que le jeu demande (voir « Plantages »). `LARP_SHADER_LOOP_LIMIT` ne marche plus que dans les versions de diagnostic.
 - La limite cachait un défaut : sur PC, un groupe de pixels ou de calculs qui n'a plus rien à faire pouvait tourner sans fin dans une boucle que la console lui fait sauter. Il en sort maintenant tout seul, ou n'y entre pas. La méthode vient de [qfv](https://github.com/lewisdoesstuff/qfv), adaptée.
 - Une boucle sur « nombre moins un » ne fait aucun tour quand ce nombre est 0. Le jeu en a toujours au moins un : 0 veut dire que la donnée n'est pas encore arrivée, et la carte tournerait sans fin (33 shaders, surtout les cheveux).
 - Tous les shaders de mon installation (18 917) ont été traduits puis simulés avec des données vides. Quatre peuvent encore tourner sans fin si leur donnée manque, comme ils le feraient sur la console : un reflet d'objectif, le calcul du feu et les deux qui rangent la mémoire des effets.
@@ -149,6 +151,7 @@ Dans `lmb.toml`, sous `[overrides]`, ajouter la ligne voulue :
 | `LARP_ZERO_STORES = "0"` | remises à zéro par la carte |
 | `LARP_BACKS_ASIDE = "0"` | relectures par la file de copie |
 | `LARP_GUARDS = "0"` | protections contre les plantages |
+| `LARP_COMPUTE_PAGES = "0"` | constantes envoyées avec les lots de calcul |
 | `LARP_SAVE_LET_END = "0"` | attente de la sauvegarde à la fermeture |
 | `LARP_REWRITTEN_SHADERS = "0"` | calculs réécrits (déjà coupés d'office depuis la 1.0.1) |
 | `LARP_DSTORAGE_BARRIER_PRIO = "0"` | ordre de lecture des textures |

@@ -2332,6 +2332,22 @@ mod water_fallback_tests {
         }
     }
 
+    /// Each clamp of a particle program's count takes the place of one `s_waitcnt` and is
+    /// `s_min_u32 sN, sN, 64`, and no two replace the same bytes.
+    #[test]
+    fn the_particle_counts_end_at_64() {
+        let min_64 = |w: u32| w == 0x8380_C000 | (w & 0x7F) << 16 | w & 0x7F;
+        let one: Vec<_> = CODE.iter().filter(|r| matches!(r.words, [w] if min_64(*w))).collect();
+        assert_eq!(one.len(), 21);
+        assert!(one.iter().all(|r| r.to == r.from + 4 && r.to <= r.len && r.from % 4 == 0 && r.every_host));
+        let places: std::collections::BTreeSet<_> = one.iter().map(|r| (r.len, r.fnv, r.from)).collect();
+        assert_eq!(places.len(), one.len());
+        // The emitters' groups, in the two programs that add their alive counts up.
+        let groups: Vec<_> = CODE.iter().filter(|r| r.words.len() == 3 && min_64(r.words[2])).collect();
+        assert_eq!(groups.iter().map(|r| r.len).collect::<Vec<_>>(), [1792, 448]);
+        assert!(groups.iter().all(|r| r.to == r.from + 12));
+    }
+
     #[test]
     fn water_code_patches_match_only_water_resolve_and_do_not_overlap() {
         const WATER_LEN: usize = 78528;
