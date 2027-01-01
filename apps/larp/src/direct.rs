@@ -107,6 +107,7 @@ fn tool(exe: &Path, work: impl FnOnce() -> Result<()>) -> Result<()> {
         configure_direct(exe_dir)?;
         larp_core::i18n::initialize(None);
         larp_hle::settings::lmb_config::set_active_path(larp_hle::settings::lmb_config::resolve_active_path(None));
+        crate::prepare::take_settings();
         anyhow::Ok(())
     })();
     let code = match ready.and_then(|()| work()) {

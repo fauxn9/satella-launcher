@@ -25,6 +25,39 @@ static ANSWERS: [u8; 24] = *b"larp:prepare-shaders:v1\0";
 const LISTS: [&str; 2] = ["bin", "txt"];
 /// So much is written at the most, with room to spare.
 const ROOM: u64 = 15 << 30;
+/// The copy of the lists, and behind it the process it is of.
+const LISTS_OF: &str = "larp-lists-";
+
+/// What `lmb.toml` sets for the title and its shaders go by: the variables it overrides, and whether shaders are replaced. (The rest is for a
+/// title that runs: its upscaler, its frame generation.) `None` takes the variable away.
+fn settings_of_shaders(
+    doc: &larp_hle::settings::lmb_config::LmbDocument,
+    inherited: impl Fn(&str) -> bool,
+) -> Vec<(String, Option<String>)> {
+    use larp_hle::settings::lmb_config::{StartupEnv, build_startup_plan};
+    build_startup_plan(doc, false)
+        .resolve(inherited)
+        .into_iter()
+        .filter_map(|change| match change {
+            StartupEnv::Unset(var) => Some((var, None)),
+            StartupEnv::Override(var, value) => Some((var, Some(value))),
+            StartupEnv::Menu(var, value) => (var == "LARP_SHADER_REPLACE").then(|| (var.to_owned(), Some(value))),
+        })
+        .collect()
+}
+
+/// Has the environment say of the shaders what it says when the title is started. The file is only read.
+pub(crate) fn take_settings() {
+    use larp_hle::settings::lmb_config::{LmbDocument, active_path};
+    let Some(doc) = active_path().and_then(|path| LmbDocument::load_file(&path).ok()) else { return };
+    for (var, value) in settings_of_shaders(&doc, |var| std::env::var_os(var).is_some()) {
+        // SAFETY: at the start, before any thread of ours reads the environment.
+        match value {
+            Some(value) => unsafe { std::env::set_var(var, value) },
+            None => unsafe { std::env::remove_var(var) },
+        }
+    }
+}
 
 /// `larp.exe precompile …`, with what the title itself would be started with.
 pub(crate) fn precompile(args: Vec<OsString>) -> Result<()> {
@@ -51,6 +84,7 @@ pub(crate) fn run(exe: &Path) -> Result<()> {
         pipelines.display()
     );
     let temp = std::env::temp_dir();
+    remove_old_lists(&temp, runs);
     for dir in [cache.as_path(), temp.as_path()] {
         let free = larp_hle::modules::storage::disk_free(dir);
         ensure!(free >= ROOM, "{} GB must be free on the drive of {}, {} are", ROOM >> 30, dir.display(), free >> 30);
@@ -59,7 +93,7 @@ pub(crate) fn run(exe: &Path) -> Result<()> {
     pass(exe, &cache, &pipelines, 0)?;
 
     // What the layer has is passed over, also where Windows lost it: the second pass starts from the lists alone.
-    let lists = temp.join(format!("larp-lists-{}", std::process::id()));
+    let lists = temp.join(format!("{LISTS_OF}{}", std::process::id()));
     let made = copy_lists(&pipelines, &lists).and_then(|()| {
         match clear_windows_cache(exe) {
             Ok(0) => {}
@@ -77,6 +111,27 @@ pub(crate) fn run(exe: &Path) -> Result<()> {
     made?;
     println!("prepare: done");
     Ok(())
+}
+
+/// A preparation that was cut short leaves its copy of the lists.
+fn remove_old_lists(temp: &Path, runs: impl Fn(u32) -> bool) {
+    for folder in std::fs::read_dir(temp).into_iter().flatten().flatten() {
+        let name = folder.file_name();
+        let Some(of) = name.to_str().and_then(|name| name.strip_prefix(LISTS_OF)?.parse::<u32>().ok()) else { continue };
+        if of == std::process::id() || !runs(of) {
+            let _ = std::fs::remove_dir_all(folder.path());
+        }
+    }
+}
+
+fn runs(process: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    // SAFETY: a handle of ours alone, closed here.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
+        !handle.is_null() && CloseHandle(handle) != 0
+    }
 }
 
 fn cache_dir() -> Result<PathBuf> {
@@ -213,6 +268,40 @@ mod tests {
         let mut got: Vec<_> = std::fs::read_dir(&to).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
         got.sort();
         assert_eq!(got, ["created-pipelines.bin", "created-shaders.bin", "drawn-pipelines.txt"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn what_a_preparation_cut_short_left_goes_and_nothing_else() {
+        let dir = scratch("old-lists");
+        for name in ["larp-lists-7", "larp-lists-8", "larp-lists-", "larp-lists-x", "other-7"] {
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+            std::fs::write(dir.join(name).join("created-pipelines.bin"), name).unwrap();
+        }
+        remove_old_lists(&dir, |process| process == 8);
+        let mut left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["larp-lists-", "larp-lists-8", "larp-lists-x", "other-7"]);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(runs(std::process::id()));
+    }
+
+    #[test]
+    fn the_shaders_are_replaced_as_the_settings_say_for_the_title() {
+        let dir = scratch("settings");
+        let file = dir.join("lmb.toml");
+        let told = |text: &str, inherited: &[&str]| {
+            std::fs::write(&file, text).unwrap();
+            let doc = larp_hle::settings::lmb_config::LmbDocument::load_file(&file).unwrap();
+            settings_of_shaders(&doc, |var| inherited.contains(&var))
+        };
+        let auto = "[graphics]\nshader_replace = \"auto\"\nframe_generation = \"fsr\"\n[overrides]\nLARP_ONE = \"1\"\nLARP_TWO = \"\"\n";
+        let replace = |value: &str| ("LARP_SHADER_REPLACE".to_owned(), Some(value.to_owned()));
+        let others = [("LARP_ONE".to_owned(), Some("1".to_owned())), ("LARP_TWO".to_owned(), None)];
+        let got = told(auto, &[]);
+        assert!(got.contains(&replace("auto")) && others.iter().all(|o| got.contains(o)) && got.len() == 3, "{got:?}");
+        assert!(!told(auto, &["LARP_SHADER_REPLACE"]).iter().any(|(var, _)| var == "LARP_SHADER_REPLACE"));
+        assert_eq!(told("[graphics]\n", &[]), [replace("0")]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
