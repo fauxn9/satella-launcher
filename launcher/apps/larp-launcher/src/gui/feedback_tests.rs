@@ -2,7 +2,7 @@ use super::*;
 use larp_ui::primitives::{Kind as QuadKind, QuadInstance};
 use paint::tab_rects;
 
-const SIZES: [(u32, u32); 2] = [(1280, 800), (1024, 680)];
+pub(super) const SIZES: [(u32, u32); 2] = [(1280, 800), (1024, 680)];
 const BROKEN: &[u8] = b"[graphics\nvignette = = nope\n";
 const HEADER_PAGES: [Page; 14] = [
     Page::Home,
@@ -101,7 +101,7 @@ fn release(tag: &str) -> updater::ReleaseInfo {
     }
 }
 
-fn crowded(dir: &Path) -> Result<AppState> {
+pub(super) fn crowded(dir: &Path) -> Result<AppState> {
     let mut a = app(dir)?;
     a.refresh_display(discover::Hardware {
         gpu: Some("NVIDIA GeForce RTX 3080".into()),
@@ -134,7 +134,7 @@ fn crowded(dir: &Path) -> Result<AppState> {
     Ok(a)
 }
 
-fn open_page(a: &mut AppState, page: Page) {
+pub(super) fn open_page(a: &mut AppState, page: Page) {
     a.goto(page);
     a.save_sources = (0..4)
         .map(|n| saves::SaveSource {

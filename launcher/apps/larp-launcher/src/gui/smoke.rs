@@ -91,6 +91,8 @@ pub(super) fn click(a: &mut AppState, id: u32) -> Result<Action> {
             .is_some_and(|h| h.node == id),
         "Covered hit {id}"
     );
+    // The player clicks where the window shows it.
+    let x = a.packet.toward_hits(x);
     a.input(Input::Move(x, y))?;
     a.input(Input::Down(x, y))?;
     a.input(Input::Up(x, y))
@@ -291,6 +293,10 @@ fn smoke(source: &Path, out: &Path) -> Result<String> {
     click(&mut a, BACK)?;
     ensure!(a.page == Page::Home);
     draw(&mut a, "")?;
+    click(&mut a, language_view::LANGUAGE)?;
+    draw(&mut a, "12_language")?;
+    a.input(Input::Key(27))?;
+    draw(&mut a, "")?;
     click(&mut a, HOME_ACHIEVEMENTS_PILL)?;
     ensure!(a.page == Page::Achievements);
     a.crash = Some(preflight::decode_crash(
@@ -458,7 +464,7 @@ fn smoke_exercises_all_destinations() -> Result<()> {
         out.join("achievements.png").is_file(),
         "Missing achievements.png"
     );
-    ensure!(fs::read_dir(&out)?.count() == 14);
+    ensure!(fs::read_dir(&out)?.count() == 15);
     Ok(())
 }
 #[test]
@@ -519,7 +525,7 @@ fn mods_page_smoke_1280_and_1024_has_zero_covered_hits() -> Result<()> {
         id: "mods.vise_mnk_collision".into(),
         kind: mods::ConflictKind::ViseMnkCollision,
         severity: mods::ConflictSeverity::Warning,
-        title: "vise-mnk.asi conflicts with LMB KB&M".into(),
+        title: "vise-mnk.asi conflicts with Satella KB&M".into(),
         detail: "Disable vise-mnk.asi to avoid double input.".into(),
         fix_label: Some("Disable vise-mnk.asi".into()),
         fix: Some(mods::ConflictFix::DisableViseMnk),

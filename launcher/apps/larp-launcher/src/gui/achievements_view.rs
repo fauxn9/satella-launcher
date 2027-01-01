@@ -549,19 +549,19 @@ impl AppState {
             } else if self.cfg.achievements.toasts == "auto" {
                 (
                     format!(
-                        "External mod active ({}) · LMB toasts paused (Auto)",
+                        "External mod active ({}) · Satella toasts paused (Auto)",
                         ext.name
                     ),
                     AMBER,
                 )
             } else if self.cfg.achievements.toasts == "on" {
                 (
-                    format!("External mod active ({}) · LMB toasts forced On", ext.name),
+                    format!("External mod active ({}) · Satella toasts forced On", ext.name),
                     PINK,
                 )
             } else {
                 (
-                    format!("External mod active ({}) · LMB toasts Off", ext.name),
+                    format!("External mod active ({}) · Satella toasts Off", ext.name),
                     SUB,
                 )
             }
@@ -572,7 +572,7 @@ impl AppState {
             )
         } else {
             (
-                "No external achievement DLL active · LMB ready.".to_string(),
+                "No external achievement DLL active · Satella ready.".to_string(),
                 CYAN,
             )
         };
@@ -672,10 +672,10 @@ impl AppState {
         let cap = fit(
             p,
             "Scans LarpCity, ViceTrack, SumoNoir & Enhanced.",
-            SIDE_W - 32.,
-            font::CAPTION,
+            SIDE_W - 28.,
+            font::CAPTION_REG,
         );
-        label(p, &cap, ac.x + 16., ac.y + 46., font::CAPTION, SUB);
+        label(p, &cap, ac.x + 16., ac.y + 46., font::CAPTION_REG, SUB);
 
         self.button(
             p,

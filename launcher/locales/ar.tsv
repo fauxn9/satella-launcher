@@ -1,0 +1,2044 @@
+# Satella Launcher: the English text of the screens, then its Arabic, one per line, split by a tab.
+# {}: a part that changes; {1}, {2}...: the same part, numbered in the English order.
+Silver	فضي
+Gold	ذهبي
+Mythic	أسطوري
+Milestone 1	المرحلة 1
+Complete the opening story sequence.	أكمل المشاهد الافتتاحية للقصة.
+Fresh Out of Parole	خارج للتو من السجن
+Reunite and establish a foothold on the coast.	اجتمعا من جديد وأسّسا موطئ قدم على الساحل.
+First Score	الضربة الأولى
+Pull off your first major job together.	نفّذا معًا أول عملية كبيرة.
+City Lights	أضواء المدينة
+Reach the metro chapter of the story.	صل إلى فصل المدينة في القصة.
+Low Tide, High Stakes	جَزر منخفض ورهان مرتفع
+Finish the wetlands story arc.	أنهِ فصل المستنقعات في القصة.
+Port Authority	سلطة الميناء
+Complete the harbor district story chapter.	أكمل فصل حي الميناء في القصة.
+Into the Hills	إلى التلال
+Complete the highland story chapter.	أكمل فصل المرتفعات في القصة.
+Neon Fallout	غبار النيون
+Survive the mid-story turning point.	انجُ من نقطة التحول في منتصف القصة.
+All Bets In	كل الرهانات
+Complete the penultimate heist setup.	أكمل التحضير لعملية السطو قبل الأخيرة.
+Heat Wave	موجة حر
+Escape the state-wide crackdown.	اهرب من الحملة الأمنية في الولاية كلها.
+Point of No Return	نقطة اللاعودة
+Lock in your plan for the final job.	ثبّت خطتك للعملية الأخيرة.
+Final Sunset	الغروب الأخير
+Complete the main story finale.	أكمل نهاية القصة الرئيسية.
+State Champion	بطل الولاية
+Reach 100% total game completion.	أكمل اللعبة بنسبة 100%.
+Daredevil Circuit	حلبة المتهورين
+Complete all 250 stunt challenges across the state.	أكمل كل تحديات الحركات الخطرة الـ250 في الولاية.
+Jack of All Trades	صاحب الحرف السبع
+Try all 9 distinct recreation and side activity types.	جرّب أنواع الترفيه والأنشطة الجانبية التسعة كلها.
+Deadeye Discipline	عين الصقر
+Clear all 42 shooting range drills.	أكمل كل تمارين ميدان الرماية الـ42.
+Airspace Ace	نجم الأجواء
+Win all 14 drone race courses.	فُز في كل مسارات سباق الطائرات المسيّرة الـ14.
+Street Legend	أسطورة الشوارع
+Finish first in 20 sanctioned street and off-road races.	احصل على المركز الأول في 20 سباق شوارع وطرق وعرة.
+Clean Getaway	هروب نظيف
+Lose a maximum-level police pursuit.	تخلّص من مطاردة شرطة بأعلى مستوى.
+Two-Lane Drift	انجراف على المسارين
+Hold a clean continuous drift at high speed.	حافظ على انجراف متواصل ونظيف بسرعة عالية.
+Full Throttle	أقصى سرعة
+Reach top speed in a tuned performance car.	ابلغ السرعة القصوى بسيارة رياضية معدّلة.
+Coastal Flyer	طيار الساحل
+Pilot an aircraft cleanly under key bridges.	قُد طائرة تحت الجسور الرئيسية دون أي اصطدام.
+Deep Water	المياه العميقة
+Explore the reefs and wrecks off the southern keys.	استكشف الشعاب والحطام قبالة الجزر الجنوبية.
+Local Legends	أساطير محلية
+Complete all 8 stranger storylines across the map.	أكمل قصص الغرباء الثماني على الخريطة.
+Good Samaritan	فاعل خير
+Step in to resolve a roadside world encounter.	تدخّل لحل موقف على جانب الطريق.
+Night Owl	بومة الليل
+Visit a club and take in a full late-night set.	زُر ناديًا ليليًا واحضر العرض كاملًا.
+Inner Calm	سكينة داخلية
+Discover and complete all 18 meditation spots.	اكتشف كل أماكن التأمل الـ18 وأكملها.
+Picture Perfect	صورة مثالية
+Capture and save a scenic shot with Photo Studio.	التقط صورة جميلة واحفظها عبر Photo Studio.
+Full Deck	مجموعة كاملة
+Assemble all 3 collectible card sets.	اجمع مجموعات البطاقات الثلاث.
+Checked In Everywhere	حاضر في كل مكان
+Log in at all 100 social check-in landmarks.	سجّل حضورك في كل المعالم المئة.
+Challenge Accepted	قبلت التحدي
+Complete 50 gameplay and mastery challenges.	أكمل 50 تحديًا في اللعب والإتقان.
+Custom Ride	سيارة على مقاسك
+Fully upgrade a personal vehicle at a mod shop.	طوّر مركبة شخصية بالكامل في ورشة تعديل.
+Fresh Fit	إطلالة جديدة
+Assemble a custom outfit across every apparel slot.	كوّن زيًا خاصًا يشمل كل خانات الملابس.
+Motorhead	مهووس بالمحركات
+Drive 100 unique vehicle models.	قُد 100 طراز مختلف من المركبات.
+Open Water	عرض البحر
+Cross the channel on a personal watercraft.	اعبر القناة على دراجة مائية.
+Swamp Runner	عدّاء المستنقعات
+Navigate the wetlands at speed in an airboat.	اعبر المستنقعات بسرعة على قارب هوائي.
+Backcountry Tracker	متعقب البراري
+Observe rare wildlife in the northern wilds.	راقب الحيوانات النادرة في براري الشمال.
+Silent Approach	اقتراب صامت
+Clear an enemy compound without tripping an alarm.	طهّر مجمعًا للأعداء دون إطلاق أي إنذار.
+Vault Cracker	خبير الخزائن
+Crack all 5 regional bank vaults.	افتح خزائن البنوك الإقليمية الخمس.
+High Roller	مقامر كبير
+Win a big payout at a local wagering venue.	اربح مبلغًا كبيرًا في أحد أماكن الرهان.
+Region Explorer	مستكشف المناطق
+Reveal all 52 map regions.	اكشف كل مناطق الخريطة الـ52.
+Turf Cleared	منطقة مطهّرة
+Shut down all 9 rival gang operations.	أوقف كل عمليات العصابات المنافسة التسع.
+Partner Sync	تناغم ثنائي
+Execute a seamless dual-character takedown.	نفّذ ضربة ثنائية متقنة بالشخصيتين.
+Bounty Hunter	صائد الجوائز
+Bring in a high-value bail target alive.	أحضر هاربًا عالي القيمة حيًا.
+Off the Grid	خارج الرادار
+Evade search helicopters from the wilderness.	أفلت من مروحيات البحث عبر البراري.
+Urban Legend	أسطورة حضرية
+Uncover a hidden urban myth encounter.	اكتشف لقاءً خفيًا من الأساطير الحضرية.
+Crossroads	مفترق طرق
+Reach 500 cumulative world reputation choices.	اجمع 500 خيار مؤثر في سمعتك.
+Air Support	دعم جوي
+Land a helicopter on a downtown skyscraper pad.	اهبط بمروحية على سطح ناطحة سحاب في وسط المدينة.
+Precision Driver	قيادة دقيقة
+Finish a timed point-to-point run with zero collisions.	أنهِ مسارًا موقوتًا دون أي اصطدام.
+Arsenal Ready	الترسانة جاهزة
+Customize a full loadout with optics and grips.	خصّص تجهيزًا كاملًا بالمناظير والمقابض.
+Dirty Money	أموال قذرة
+Collect 250,000 in marked bills.	اجمع 250,000 من الأوراق النقدية المعلّمة.
+Big Spender	مسرف كبير
+Spend 100,000 across shops and services.	أنفق 100,000 في المتاجر والخدمات.
+Real Estate Mogul	قطب العقارات
+Acquire all 8 purchasable garages.	اشترِ المرائب الثمانية المعروضة كلها.
+Scooter Duo	ثنائي السكوتر
+Cruise 10 miles alongside your partner on scooters.	تجوّل 16 كم على السكوتر مع شريكك.
+Completionist	مكمّل كل شيء
+Unlock all 54 base achievements.	افتح كل الإنجازات الأساسية الـ54.
+Unlocked · {}	مفتوح · {1}
+Imported	مستورد
+Unlocked	مفتوح
+Locked	مقفل
+No external achievement sources found	لم يُعثر على مصادر إنجازات خارجية
+Completionist unlocked	فُتح إنجاز «مكمّل كل شيء»
+Invalid title ID: {}	معرّف لعبة غير صالح: {1}
+parse achievements.json	قراءة achievements.json
+Achievement #{}	الإنجاز رقم {1}
+Tracked offline progress.	سُجّل التقدم دون اتصال.
+Sibling ({})	مجلد مجاور ({1})
+Local Achievements	الإنجازات المحلية
+AppData mods	مودات AppData
+mods folder	مجلد mods
+bin\\mods folder	مجلد bin\\mods
+Artwork	رسم
+Cannot read {}	تعذّرت قراءة {1}
+missing version	الإصدار غير موجود
+The game folder in lmb.toml is not on this PC or has no game in it. Choose your game folder; your other settings are kept.	مجلد اللعبة المذكور في lmb.toml غير موجود على هذا الجهاز أو لا توجد فيه لعبة. اختر مجلد اللعبة؛ وستبقى إعداداتك الأخرى كما هي.
+No game folder is set. Choose your game folder; your other settings are kept.	لم يُحدَّد مجلد اللعبة. اختر مجلد اللعبة؛ وستبقى إعداداتك الأخرى كما هي.
+Missing {}	{1} غير موجود
+Cannot verify bin/{}	تعذّر التحقق من bin/{1}
+Build changed during verification	تغيّرت النسخة أثناء التحقق
+The game has not been set up yet. Open the launcher and run setup	لم تُجهَّز اللعبة بعد. افتح المشغّل وأجرِ التجهيز
+Cannot verify {}	تعذّر التحقق من {1}
+unsupported CPU	معالج غير مدعوم
+changed {}	تغيّر {1}
+engine default	القيمة الافتراضية للمحرك
+memory mode: {} ({})	وضع الذاكرة: {1} ({2})
+Low RAM	ذاكرة RAM قليلة
+RTX 50 cards have built-in multi frame generation. Turn off MFG Unlocker.	بطاقات RTX 50 فيها توليد إطارات متعدد مدمج. عطّل MFG Unlocker.
+MFG Unlocker needs an installed DLL. Check the path or turn it off.	يحتاج MFG Unlocker إلى ملف DLL مثبّت. تحقق من المسار أو عطّله.
+invalid frame_rate	قيمة frame_rate غير صالحة
+Ultra RT GI may exceed GPU VRAM	قد تتجاوز إضاءة RT بمستوى Ultra ذاكرة البطاقة
+Detected {} MiB VRAM. Ultra RT GI can add significant VRAM use.	اكتُشفت ذاكرة VRAM بحجم {1} MiB. قد تستهلك إضاءة RT بمستوى Ultra مقدارًا كبيرًا منها.
+Turn off Ultra RT GI	تعطيل إضاءة RT بمستوى Ultra
+Shader Replace is On but bin/shader-replace is empty or missing	استبدال الشيدرات مفعّل لكن bin/shader-replace فارغ أو غير موجود
+No .dxil files were found in bin/shader-replace. Auto runs the compute programs written again by hand and translates the rest; Off translates every shader (the default).	لم يُعثر على ملفات .dxil في bin/shader-replace. «تلقائي» يشغّل برامج الحساب المعاد كتابتها يدويًا ويترجم الباقي؛ و«معطّل» يترجم كل الشيدرات (الافتراضي).
+Set Shader Replace to Auto	ضبط استبدال الشيدرات على «تلقائي»
+Stale {} found while MFG Unlocker is Off	عُثر على {1} قديم مع أن MFG Unlocker معطّل
+{} is still present in the install folder and can still load even though mfg_unlocker = off. Remove or disable it if you extracted over an older release.	ما زال {1} في مجلد التثبيت وقد يُحمَّل حتى مع mfg_unlocker = off. احذفه أو عطّله إذا استخرجت الملفات فوق إصدار أقدم.
+Stale bin/dxgi.dll proxy found while MFG Unlocker is Off	عُثر على وسيط bin/dxgi.dll قديم مع أن MFG Unlocker معطّل
+bin/dxgi.dll is still present in the install folder (possible leftover from an older overlay install). Remove it if you did not intentionally install a DXGI proxy.	ما زال bin/dxgi.dll في مجلد التثبيت (ربما من واجهة عرض قديمة). احذفه إن لم تكن قد ثبّتّ وسيط DXGI عمدًا.
+env.ini is ignored once lmb.toml exists	يُتجاهل env.ini عند وجود lmb.toml
+Tree Tessellation is enabled	تفصيل الأشجار (Tessellation) مفعّل
+Tree Tessellation causes severe GPU overhead on foliage and is disabled by default in v0.7.0.	يُثقل تفصيل الأشجار بطاقة الرسوميات كثيرًا، وهو معطّل افتراضيًا منذ v0.7.0.
+Disable Tree Tessellation	تعطيل تفصيل الأشجار
+Updated to {} — saves, settings, and shader cache kept (no recompile needed).	حُدّث إلى {1} — بقيت ملفات الحفظ والإعدادات وذاكرة الشيدرات (لا حاجة لإعادة التجميع).
+New shader version ({}) — custom shader cache folder kept; shaders recompile on next launch.	إصدار شيدرات جديد ({1}) — بقي مجلد الذاكرة الذي اخترته؛ وستُجمَّع الشيدرات من جديد عند التشغيل القادم.
+New shader version ({}) — started a fresh shader cache; old cache can be cleaned up in Tools.	إصدار شيدرات جديد ({1}) — بدأت ذاكرة شيدرات جديدة؛ ويمكن حذف القديمة من «الأدوات».
+New shader version ({}) — started a fresh shader cache.	إصدار شيدرات جديد ({1}) — بدأت ذاكرة شيدرات جديدة.
+another launcher is using this shader cache	مشغّل آخر يستخدم ذاكرة الشيدرات هذه
+Shader cache folder has no name	مجلد ذاكرة الشيدرات بلا اسم
+copying {}	نسخ {1}
+the pipeline catalog copy was cancelled	أُلغي نسخ فهرس الشيدرات
+the pipeline catalog copy did not finish in time	لم يكتمل نسخ فهرس الشيدرات في الوقت المحدد
+the shader cache did not respond in time	لم تستجب ذاكرة الشيدرات في الوقت المحدد
+the pipeline catalog copy stopped unexpectedly	توقف نسخ فهرس الشيدرات فجأة
+Cache path must be absolute	يجب أن يكون مسار الذاكرة كاملًا
+Unrecognized staging folder	مجلد مؤقت غير معروف
+Overlapping cache folders	مجلدات الذاكرة متداخلة
+Destination is not empty	مجلد الوجهة ليس فارغًا
+Cache folder name	اسم مجلد الذاكرة
+Source overlaps staging folder	المصدر متداخل مع المجلد المؤقت
+Unrecognized cache entry	عنصر غير معروف في الذاكرة
+Unexpected cache entry	عنصر غير متوقع في الذاكرة
+Cache source changed	تغيّرت الذاكرة المصدر
+Incomplete cache copy	نسخة الذاكرة غير مكتملة
+Cache destination changed	تغيّرت وجهة الذاكرة
+SM86 frame generation is using its previous settings: {}	يستخدم توليد الإطارات SM86 إعداداته السابقة: {1}
+Frame generation	توليد الإطارات
+SM86 frame generation	توليد الإطارات SM86
+Latency mode	وضع زمن الاستجابة
+On	مفعّل
+Off	معطّل
+Home	الرئيسية
+Graphics	الرسوميات
+Display	العرض
+Controls	التحكم
+Experimental	تجريبي
+Launch	التشغيل
+Tools	الأدوات
+lmb.toml changed outside the launcher	تغيّر lmb.toml خارج المشغّل
+Read only · {}	للقراءة فقط · {1}
+Requires a supported NVIDIA graphics card	يتطلب بطاقة NVIDIA مدعومة
+Cannot access NVIDIA profile folder	تعذّر الوصول إلى مجلد ملفات NVIDIA
+NVIDIA profile unavailable	ملف NVIDIA غير متاح
+Cannot start NVIDIA profile check · {}	تعذّر بدء فحص ملف NVIDIA · {1}
+Shader Replace switched to Auto	ضُبط استبدال الشيدرات على «تلقائي»
+Shader cache version recorded	سُجّل إصدار ذاكرة الشيدرات
+Wait for the shader cache carry-over to finish	انتظر انتهاء نقل ذاكرة الشيدرات
+Carrying compiled pipelines into the new shader cache… {}%	نقل الشيدرات المجمّعة إلى الذاكرة الجديدة… {1}%
+Carrying compiled pipelines into the new shader cache…	نقل الشيدرات المجمّعة إلى الذاكرة الجديدة…
+Read only	للقراءة فقط
+Update acknowledged	أُخذ التحديث بعين الاعتبار
+Could not start update check	تعذّر بدء البحث عن تحديثات
+Not checked yet	لم يُفحص بعد
+Checking for updates…	جارٍ البحث عن تحديثات…
+Up to date	محدّث
+Update available ({})	يتوفر تحديث ({1})
+The last update is still canceling. Try again in a moment	ما زال التحديث الأخير قيد الإلغاء. حاول بعد قليل
+Wait for the current operation	انتظر انتهاء العملية الحالية
+Close the game first	أغلق اللعبة أولًا
+The install folder is not writable	لا يمكن الكتابة في مجلد التثبيت
+Could not save · close the game first	تعذّر الحفظ · أغلق اللعبة أولًا
+Could not save · {}	تعذّر الحفظ · {1}
+Could not save lmb.toml · {}	تعذّر حفظ lmb.toml · {1}
+Could not save changes	تعذّر حفظ التغييرات
+Game closed · Settings reloaded	أُغلقت اللعبة · أُعيد تحميل الإعدادات
+Game closed	أُغلقت اللعبة
+Game started before unsaved edits could be written · edit in F10	بدأت اللعبة قبل حفظ التغييرات · عدّلها من F10
+Game started · unsaved launcher edits couldn't be written (use F10)	بدأت اللعبة · تعذّر حفظ تغييرات المشغّل (استخدم F10)
+Reloaded lmb.toml changes	أُعيد تحميل تغييرات lmb.toml
+Merged external lmb.toml changes	دُمجت تغييرات lmb.toml الخارجية
+Custom	مخصّص
+{} (modified)	{1} (معدّل)
+Recommended for your {} GPU: {}	موصى به لبطاقة {1}: {2}
+Recommended preset: {}	الإعداد الجاهز الموصى به: {1}
+Applied recommended preset: {}	طُبّق الإعداد الجاهز الموصى به: {1}
+Settings changed during setup	تغيّرت الإعدادات أثناء التجهيز
+{} applied	طُبّق {1}
+Preset unavailable	الإعداد الجاهز غير متاح
+Advanced · Overridden by [overrides]	متقدم · مفروض من [overrides]
+Overridden by [overrides]	مفروض من [overrides]
+Advanced	متقدم
+Canceled. No system changes made.	أُلغيت العملية. لم يتغير شيء في النظام.
+Primary display	الشاشة الرئيسية
+Setting unavailable	الإعداد غير متاح
+Enter a valid value for {}	أدخل قيمة صالحة لـ {1}
+Preparing update…	جارٍ تحضير التحديث…
+NVIDIA profile check stopped	توقف فحص ملف NVIDIA
+Profile check failed · {}	فشل فحص الملف · {1}
+Update available: {}	يتوفر تحديث: {1}
+Up to date ({})	محدّث ({1})
+Update check failed · {}	فشل البحث عن تحديثات · {1}
+Check stopped	توقف الفحص
+Update check stopped	توقف البحث عن تحديثات
+Tool stopped	توقفت الأداة
+Update canceled · the next try picks up where it stopped	أُلغي التحديث · ستتابع المحاولة القادمة من حيث توقفت
+Freed {} from old v0.5 shader cache	حُرّر {1} من ذاكرة الشيدرات القديمة v0.5
+Added to Steam · Start Steam again	أُضيفت إلى Steam · شغّل Steam من جديد
+Report saved · {}	حُفظ التقرير · {1}
+NVIDIA shader heap set to {} MB	ضُبطت ذاكرة شيدرات NVIDIA على {1} MB
+NVIDIA shader heap · {}	ذاكرة شيدرات NVIDIA · {1}
+2 MB Large Pages: Active	صفحات الذاكرة الكبيرة 2 MB: مفعّلة
+Enabled. Sign out or reboot Windows once to activate.	تم التفعيل. سجّل الخروج أو أعد تشغيل Windows مرة واحدة ليسري التغيير.
+Granted. Reboot once, then launch as Administrator (or use a standard user account).	مُنح الإذن. أعد التشغيل مرة واحدة ثم شغّل كمسؤول (أو استخدم حسابًا عاديًا).
+Rolled back {} files · previous version & lmb.toml restored	أُعيد {1} ملفًا · استُعيد الإصدار السابق وملف lmb.toml
+Updated {} files · saves and lmb.toml kept · Restart the launcher	حُدّث {1} ملفًا · بقيت ملفات الحفظ وlmb.toml · أعد تشغيل المشغّل
+Shader cache cleared	أُفرغت ذاكرة الشيدرات
+Shader cache cleared · {}	أُفرغت ذاكرة الشيدرات · {1}
+Moved shader cache · {}	نُقلت ذاكرة الشيدرات · {1}
+Old shader cache deleted	حُذفت ذاكرة الشيدرات القديمة
+Old shader cache deleted · {}	حُذفت ذاكرة الشيدرات القديمة · {1}
+Copied {} save files · {} kept	نُسخ {1} من ملفات الحفظ · بقي {2}
+ · previous saves in {}	 · ملفات الحفظ السابقة في {1}
+Restored {} save files{}	استُعيد {1} من ملفات الحفظ{2}
+Saves backed up · {}	نُسخت ملفات الحفظ احتياطيًا · {1}
+No saves to back up yet	لا توجد ملفات حفظ لنسخها بعد
+VISE v{} installed ({} files)	ثُبّت VISE v{1} ({2} ملفًا)
+ · vise-mnk.asi paused for Satella KB&M	 · أُوقف vise-mnk.asi مؤقتًا (تحكم Satella بلوحة المفاتيح والفأرة)
+ · old xinput backed up	 · حُفظت نسخة من xinput القديم
+Checked VISE release	فُحص إصدار VISE
+VISE v{} available · Select Update to install	يتوفر VISE v{1} · اختر «تحديث» لتثبيته
+VISE is up to date (v{})	VISE محدّث (v{1})
+Rolled back VISE to v{}	أُعيد VISE إلى v{1}
+Installed VISE v{} from archive	ثُبّت VISE v{1} من الأرشيف
+Installed {} -> {} · Click Install VISE above	ثُبّت {1} في {2} · انقر «تثبيت VISE» في الأعلى
+Installed {} -> {}	ثُبّت {1} في {2}
+Installed {} mod items	ثُبّت {1} من المودات
+Import finished	انتهى الاستيراد
+Launch canceled	أُلغي التشغيل
+Play now · Retry in Tools · {}	يمكنك اللعب الآن · أعد المحاولة من «الأدوات» · {1}
+Select the game folder	اختر مجلد اللعبة
+No game found in that folder. Select the folder that holds the game.	لم يُعثر على لعبة في هذا المجلد. اختر المجلد الذي يحتوي على اللعبة.
+Path encoding	ترميز المسار
+Game folder saved	حُفظ مجلد اللعبة
+Select a folder without quotes	اختر مجلدًا بلا علامات اقتباس
+Select an existing folder	اختر مجلدًا موجودًا
+Shader cache folder saved	حُفظ مجلد ذاكرة الشيدرات
+Moving shader cache	نقل ذاكرة الشيدرات
+Folder saved · old cache left in place	حُفظ المجلد · بقيت الذاكرة القديمة في مكانها
+SM86 frame generation requires an NVIDIA RTX GPU	يتطلب توليد الإطارات SM86 بطاقة NVIDIA RTX
+Installing SM86 frame generation	تثبيت توليد الإطارات SM86
+Configured SM86 frame generation	ضُبط توليد الإطارات SM86
+Could not install SM86 frame generation	تعذّر تثبيت توليد الإطارات SM86
+Turned off SM86 frame generation	عُطّل توليد الإطارات SM86
+Could not remove SM86 frame generation	تعذّرت إزالة توليد الإطارات SM86
+Removed bin\\sm86	أُزيل bin\\sm86
+SM86 frame generation is not installed	توليد الإطارات SM86 غير مثبّت
+SM86 frame generation · On	توليد الإطارات SM86 · مفعّل
+MFG Unlocker setup is unavailable	تثبيت MFG Unlocker غير متاح
+Downloading MFG-Unlocker 1.7.3	تنزيل MFG-Unlocker 1.7.3
+Configured Streamline frame generation	ضُبط توليد الإطارات Streamline
+Could not update the MFG Unlocker	تعذّر تحديث MFG Unlocker
+ · SM86 frame generation turned off	 · عُطّل توليد الإطارات SM86
+Installed MFG Unlocker · bin\\mfg\\{}{}	ثُبّت MFG Unlocker · bin\\mfg\\{1}{2}
+Reset MFG Unlocker to Auto	أُعيد MFG Unlocker إلى «تلقائي»
+No MFG Unlocker DLL found in bin\\mfg	لا يوجد ملف DLL لـ MFG Unlocker في bin\\mfg
+Removed {}	أُزيل {1}
+Imported {}	استُورد {1}
+Removed {} from preset	أُزيل {1} من الإعداد الجاهز
+Cannot write preset file	تعذّرت كتابة ملف الإعداد الجاهز
+Preset exported to {}	صُدّر الإعداد الجاهز إلى {1}
+Custom larp.exe applies only to hosted installs	ملف larp.exe المخصّص يخص التثبيتات المستضافة فقط
+Custom larp.exe hash bypass enabled	فُعّل قبول larp.exe المخصّص دون تحقق
+Custom larp.exe hash bypass disabled	عُطّل قبول larp.exe المخصّص دون تحقق
+Custom larp.exe bypass ON (SHA-256 verification skipped)	larp.exe المخصّص مقبول (يُتخطى تحقق SHA-256)
+Custom larp.exe bypass OFF (strict verification active)	larp.exe المخصّص مرفوض (التحقق الصارم مفعّل)
+Importing saves	استيراد ملفات الحفظ
+No files selected	لم تُختر أي ملفات
+Importing mods	استيراد المودات
+Installing VISE	تثبيت VISE
+Setup complete	اكتمل التجهيز
+Creating report	إنشاء التقرير
+Clearing shader cache	إفراغ ذاكرة الشيدرات
+Clean Session enabled	فُعّلت الجلسة النظيفة
+Next launch uses the x86-64-v3 build	سيستخدم التشغيل القادم نسخة x86-64-v3
+No saved settings to restore yet	لا توجد إعدادات محفوظة لاستعادتها بعد
+Restored settings from {}	استُعيدت الإعدادات من {1}
+Could not start the game · {}	تعذّر تشغيل اللعبة · {1}
+Open Logs	فتح السجلات
+Dismiss	تجاهل
+Undo	تراجع
+Keep	إبقاء
+{} → {} available	الإصدار {2} متاح (لديك {1})
+{} → {} available · {}	الإصدار {2} متاح (لديك {1}) · {3}
+Release Notes	ما الجديد
+Later	لاحقًا
+{} old shader file(s) moved to {}	نُقل {1} من ملفات الشيدرات القديمة إلى {2}
+Tree tessellation is on	تفصيل الأشجار مفعّل
+Turn Off	تعطيل
+Keep On	إبقاؤه مفعّلًا
+Settings moved to lmb.toml · {} kept	نُقلت الإعدادات إلى lmb.toml · بقي {1}
+Shader prewarm saved	حُفظ إعداد تحضير الشيدرات
+Achievements enabled	فُعّلت الإنجازات
+Achievements disabled	عُطّلت الإنجازات
+Achievement toasts · {}	إشعارات الإنجازات · {1}
+Achievement sound on	فُعّل صوت الإنجازات
+Achievement sound muted	كُتم صوت الإنجازات
+Achievement volume · {}%	مستوى صوت الإنجازات · {1}%
+Achievement position · {}	موضع الإنجازات · {1}
+Secret achievements hidden	أُخفيت الإنجازات السرية
+Secret achievements revealed	كُشفت الإنجازات السرية
+Importing achievements	استيراد الإنجازات
+Progress reset · backup saved ({})	صُفّر التقدم · حُفظت نسخة احتياطية ({1})
+Achievement progress cleared	مُسح تقدم الإنجازات
+Checking VISE release	فحص إصدار VISE
+Rolling back VISE	إرجاع VISE
+VISE Mod Loader enabled	فُعّل محمّل المودات VISE
+VISE Mod Loader paused	أُوقف محمّل المودات VISE مؤقتًا
+VISE Trainer Menu (F4) enabled	فُعّلت قائمة VISE (F4)
+VISE Trainer Menu (F4) disabled	عُطّلت قائمة VISE (F4)
+Mod no longer present	لم يعد هذا المود موجودًا
+Conflict no longer present	لم يعد هذا التعارض موجودًا
+Game not found	لم يُعثر على اللعبة
+Choose your game folder first	اختر مجلد اللعبة أولًا
+Stopping the game…	جارٍ إيقاف اللعبة…
+Prepare Shaders	تحضير الشيدرات
+Preparing the shaders	تحضير الشيدرات
+Preparing shaders	الخطوة 1 من 2
+Preparing objects	الخطوة 2 من 2: المجسمات
+Reading the list	قراءة القائمة
+Translating shaders	ترجمة الشيدرات
+{} of {} shaders	{1} من {2} شيدر
+This takes from a quarter of an hour to an hour. The game does not start, and you can use the PC meanwhile.	يستغرق هذا من ربع ساعة إلى ساعة. لا تعمل اللعبة أثناءه، ويمكنك استخدام الجهاز.
+Stopping the preparation…	جارٍ إيقاف التحضير…
+Shaders ready · The next start uses them	الشيدرات جاهزة · سيستخدمها التشغيل القادم
+Preparation stopped · It goes on from there the next time	توقف التحضير · سيتابع من حيث توقف في المرة القادمة
+Shaders not prepared · {}	لم تُحضَّر الشيدرات · {1}
+The installed engine cannot prepare shaders. Update it first	لا يستطيع المحرك المثبّت تحضير الشيدرات. حدّثه أولًا
+Play once first: the game itself writes the list of its shaders ({})	العب مرة أولًا: اللعبة نفسها تكتب قائمة شيدراتها ({1})
+{} GB must be free on the drive of {}, {} are	يجب توفّر {1} GB على قرص {2}، والمتاح {3}
+Preset already handled	عولج الإعداد الجاهز من قبل
+Settings changed since setup	تغيّرت الإعدادات منذ التجهيز
+Previous settings restored	استُعيدت الإعدادات السابقة
+Reloaded lmb.toml	أُعيد تحميل lmb.toml
+Nothing to restore	لا شيء لاستعادته
+Shader files restored	استُعيدت ملفات الشيدرات
+No old shader cache found	لم يُعثر على ذاكرة شيدرات قديمة
+Deleting old shader cache	حذف ذاكرة الشيدرات القديمة
+No update to skip	لا يوجد تحديث لتخطيه
+Skipped release version	تُخطي الإصدار
+Skipped {}	تُخطي {1}
+Skipped {} · Newer releases will still notify	تُخطي {1} · ستصلك إشعارات الإصدارات الأحدث
+No update available	لا يوجد تحديث متاح
+No update package	لا توجد حزمة تحديث
+Updating launcher	تحديث المشغّل
+Rolling back previous update	إرجاع التحديث السابق
+Fix unavailable	الإصلاح غير متاح
+Action unavailable	الإجراء غير متاح
+Shader cache reset to default	أُعيدت ذاكرة الشيدرات إلى مكانها الافتراضي
+Cannot open {}	تعذّر فتح {1}
+Backing up saves	نسخ ملفات الحفظ احتياطيًا
+Save folder not found	لم يُعثر على مجلد الحفظ
+Backup not found	لم يُعثر على النسخة الاحتياطية
+Restoring saves	استعادة ملفات الحفظ
+Created lmb.toml	أُنشئ lmb.toml
+Cannot open lmb.toml	تعذّر فتح lmb.toml
+Create a report first	أنشئ تقريرًا أولًا
+No Ctrl+F12 bug-reports folder yet	لا يوجد مجلد تقارير Ctrl+F12 بعد
+Snapshot not found	لم تُعثر على نسخة الإعدادات
+Settings restored	استُعيدت الإعدادات
+Desktop shortcut created	أُنشئ اختصار على سطح المكتب
+Updating NVIDIA profile	تحديث ملف NVIDIA
+NVIDIA GPU required for shader heap fix	يتطلب إصلاح ذاكرة الشيدرات بطاقة NVIDIA
+NVIDIA profile tools need Windows	تحتاج أدوات ملف NVIDIA إلى Windows
+Enabling 2 MB Large Pages	تفعيل صفحات الذاكرة الكبيرة 2 MB
+2 MB Large Pages setup requires Windows	يتطلب إعداد صفحات الذاكرة الكبيرة 2 MB نظام Windows
+Setting the Windows pagefile	ضبط ملف ترحيل الصفحات في Windows
+The pagefile fix requires Windows	يتطلب إصلاح ملف ترحيل الصفحات نظام Windows
+No Steam account found. Sign into Steam once and restart the launcher.	لم يُعثر على حساب Steam. سجّل الدخول إلى Steam مرة واحدة ثم أعد تشغيل المشغّل.
+Adding Steam shortcut	إضافة اختصار Steam
+Cannot locate launcher executable	تعذّر تحديد مكان ملف المشغّل
+The game is already starting	اللعبة قيد التشغيل بالفعل
+Complete Native Setup before playing	أكمل تجهيز اللعبة قبل اللعب
+Select the source folder in Native Setup	اختر مجلد المصدر في تجهيز اللعبة
+Cannot reset launch progress	تعذّرت إعادة ضبط تقدم التشغيل
+Press Esc to quit	اضغط Esc للخروج
+Finishing operation…	جارٍ إنهاء العملية…
+Bottom Center	أسفل الوسط
+Top Right	أعلى اليمين
+Bottom Right	أسفل اليمين
+Achievements {} / {}	الإنجازات {1} / {2}
+Achievements · Custom Catalog	الإنجازات · فهرس مخصّص
+Achievements	الإنجازات
+{} / {} Unlocked · {} / {} G	فُتح {1} / {2} · {3} / {4} G
+All ({})	الكل ({1})
+Unlocked ({})	المفتوحة ({1})
+Title {}	اللعبة {1}
+No achievements unlocked yet. Play offline or click Import Progress on the right.	لم يُفتح أي إنجاز بعد. العب دون اتصال أو انقر «استيراد التقدم».
+Every achievement is unlocked!	فُتحت كل الإنجازات!
+No achievements in catalog.	لا توجد إنجازات في الفهرس.
+Mythic · 0G	أسطوري · 0G
+Secret Achievement	إنجاز سري
+Hidden until unlocked.	مخفي حتى يُفتح.
+TOAST ENGINE STATUS	حالة إشعارات الإنجازات
+External mod ({}) bypassed · Clean Session ON	تُجوهل المود الخارجي ({1}) · الجلسة النظيفة مفعّلة
+External mod active ({}) · Satella toasts paused (Auto)	مود خارجي نشط ({1}) · إشعارات Satella متوقفة مؤقتًا (تلقائي)
+External mod active ({}) · Satella toasts forced On	مود خارجي نشط ({1}) · إشعارات Satella مفعّلة قسرًا
+External mod active ({}) · Satella toasts Off	مود خارجي نشط ({1}) · إشعارات Satella معطّلة
+Built-in achievements are disabled in lmb.toml.	الإنجازات المدمجة معطّلة في lmb.toml.
+No external achievement DLL active · Satella ready.	لا توجد إنجازات من ملف DLL خارجي · Satella جاهزة.
+ACHIEVEMENT SETTINGS	إعدادات الإنجازات
+Toasts	الإشعارات
+Sound	الصوت
+Hide Secrets	إخفاء السرية
+Progress Toasts	إشعارات التقدم
+PROGRESS DATA	بيانات التقدم
+Import Progress	استيراد التقدم
+Reset Progress (with Backup)	تصفير التقدم (مع نسخة احتياطية)
+A Toggle  ·  Left/Right Adjust  ·  Y Import  ·  LB/RB Tabs  ·  B Home	A تبديل  ·  يسار/يمين ضبط  ·  Y استيراد  ·  LB/RB التبويبات  ·  B الرئيسية
+Enter/Space Toggle  ·  Left/Right Adjust  ·  Up/Down Scroll  ·  Esc Home	Enter/مسافة تبديل  ·  يسار/يمين ضبط  ·  أعلى/أسفل تمرير  ·  Esc الرئيسية
+Offline progress stored in data\\<title_id>\\achievements.json · settings saved to lmb.toml	يُحفظ التقدم دون اتصال في data\\<title_id>\\achievements.json · وتُحفظ الإعدادات في lmb.toml
+Missing launcher executable name	اسم ملف المشغّل غير موجود
+Cannot find launcher executable	لم يُعثر على ملف المشغّل
+Desktop shortcut already exists	الاختصار موجود بالفعل على سطح المكتب
+Desktop	سطح المكتب
+clear the shader cache	إفراغ ذاكرة الشيدرات
+delete the old shader cache	حذف ذاكرة الشيدرات القديمة
+replace your saves with this backup	استبدال ملفات الحفظ بهذه النسخة
+delete {}	حذف {1}
+delete the duplicate {}	حذف النسخة المكررة {1}
+reset achievements (a backup is kept)	تصفير الإنجازات (تبقى نسخة احتياطية)
+remove the MFG Unlocker	إزالة MFG Unlocker
+remove SM86 frame generation	إزالة توليد الإطارات SM86
+roll back the last update and its settings	إرجاع آخر تحديث وإعداداته
+No previous update backup available	لا توجد نسخة من تحديث سابق
+Click	انقر
+Esc	Esc
+Press	اضغط
+Wait a moment, then {} again to confirm	انتظر لحظة ثم {1} مرة أخرى للتأكيد
+{} again to {} · {} cancels	{1} مرة أخرى من أجل {2} · {3} للإلغاء
+Canceled · nothing was changed	أُلغيت العملية · لم يتغير شيء
+Sure?	هل أنت متأكد؟
+Fix lmb.toml or restore the last good copy first	أصلح lmb.toml أو استعد آخر نسخة سليمة أولًا
+Restored the last good lmb.toml · the broken copy is in settings-backup	استُعيدت آخر نسخة سليمة من lmb.toml · النسخة التالفة في settings-backup
+Could not read lmb.toml · {}	تعذّرت قراءة lmb.toml · {1}
+Settings are locked while Native Setup checks your install	الإعدادات مقفلة ريثما يُفحص التثبيت
+Settings are locked until Native Setup verifies your install	الإعدادات مقفلة حتى يُتحقق من التثبيت
+Game is running · Edit settings in F10 (changes reload automatically when you exit)	اللعبة تعمل · عدّل الإعدادات من F10 (يُعاد تحميل التغييرات تلقائيًا عند الخروج)
++{} more	+{1} أخرى
+Cancel	إلغاء
+Canceling…	جارٍ الإلغاء…
+Starting the game	بدء اللعبة
+Game window open	نافذة اللعبة مفتوحة
+The launcher exited with code {}	أُغلق المشغّل بالرمز {1}
+Relaunch Without Mods	إعادة التشغيل دون مودات
+Fix NVIDIA Shader Heap	إصلاح ذاكرة شيدرات NVIDIA
+Skip Faulting Shader(s)	تخطي الشيدرات المعطوبة
+Switch to x86-64-v3	التبديل إلى x86-64-v3
+Clear Shader Cache	إفراغ ذاكرة الشيدرات
+Restore Last Working Settings	استعادة آخر إعدادات عملت
+Create Bug Report Zip	إنشاء تقرير خطأ (zip)
+Unsafe install directory	مجلد التثبيت غير آمن
+Cache override in use	يُستخدم مجلد ذاكرة آخر
+Scan cancelled	أُلغي البحث
+Mounted cache entry	عنصر ذاكرة مركّب
+Cache size overflow	حجم الذاكرة أكبر من اللازم
+Cache changed	تغيّرت الذاكرة
+Cache reparse point	نقطة ربط داخل الذاكرة
+Missing name	الاسم غير موجود
+Old cache may be active	قد تكون الذاكرة القديمة قيد الاستخدام
+Cache changed. Reopen the launcher.	تغيّرت الذاكرة. افتح المشغّل من جديد.
+Clean up old v0.5 shader cache · {}	حذف ذاكرة الشيدرات القديمة v0.5 · {1}
+Cleanup unavailable	التنظيف غير متاح
+No old cache found	لم يُعثر على ذاكرة قديمة
+Cleaning old v0.5 shader cache	حذف ذاكرة الشيدرات القديمة v0.5
+All	الكل
+Visuals	المظهر
+VISE Mod Loader & Trainer	محمّل المودات والمدرّب VISE
+Not Installed	غير مثبّت
+Active v{}	نشط v{1}
+Paused v{}	متوقف مؤقتًا v{1}
+Foreign Proxy	وسيط آخر
+Installed scripts or plugins need VISE. Select Install VISE to use them.	تحتاج السكربتات أو الإضافات المثبّتة إلى VISE. اختر «تثبيت VISE» لاستخدامها.
+Loads scripts, plugins and stream overrides.	يحمّل السكربتات والإضافات وملفات stream البديلة.
+Update available: v{} · Press F4 or Insert in-game for trainer	يتوفر تحديث: v{1} · اضغط F4 أو Insert داخل اللعبة لفتح المدرّب
+Loads bin\\scripts, bin\\plugins, and bin\\mods\\stream · F4 for trainer	يحمّل bin\\scripts وbin\\plugins وbin\\mods\\stream · المدرّب بالزر F4
+VISE is paused (xinput1_4.dll.off). Scripts and plugins will not load.	VISE متوقف مؤقتًا (xinput1_4.dll.off). لن تُحمَّل السكربتات والإضافات.
+Another bin\\xinput1_4.dll is present. Install VISE backs it up safely.	يوجد ملف bin\\xinput1_4.dll آخر. «تثبيت VISE» يحفظ نسخة منه بأمان.
+Install VISE	تثبيت VISE
+Update v{}	تحديث v{1}
+Rollback v{}	العودة إلى v{1}
+VISE Loader	محمّل VISE
+Trainer Menu (F4)	قائمة المدرّب (F4)
+Open Mods Folder	فتح مجلد المودات
+No mods installed yet. Select + Add Mod… to get started.	لا توجد مودات مثبّتة بعد. اختر «+ إضافة مود…» للبدء.
+No mods match this filter.	لا توجد مودات تطابق هذا المرشّح.
+ · Dual Copy	 · مكرر
+ · Shadowed	 · محجوب
+Reveal	إظهار
+Mod safety	أمان المودات
+Clean Session (No Mods)	جلسة نظيفة (دون مودات)
+Skips VISE, mods\\ and bin\\ proxies on launch.	يتخطى عند التشغيل VISE ومجلد mods\\ ووسائط bin\\.
+Active: {}   ·   Conflicts: {}	النشطة: {1}   ·   التعارضات: {2}
+Disabled	معطّل
+Folder: {}  ({})	المجلد: {1}  ({2})
+Mod Inspector	تفاصيل المود
+Select a mod to inspect its folder, size, loader, and tips.	اختر مودًا لعرض مجلده وحجمه ومحمّله ونصائح عنه.
+Open folder	فتح المجلد
+A Toggle  ·  X Remove  ·  Y Add Mod  ·  LB/RB Tabs  ·  B Home	A تبديل  ·  X إزالة  ·  Y إضافة مود  ·  LB/RB التبويبات  ·  B الرئيسية
+Enter/Space Toggle  ·  Arrows Navigate  ·  Esc Home	Enter/مسافة تبديل  ·  الأسهم للتنقل  ·  Esc الرئيسية
+Graphics card	بطاقة الرسوميات
+GPU memory access	الوصول إلى ذاكرة البطاقة
+CPU support	دعم المعالج
+Fast asset loading	تحميل سريع
+Disk space	مساحة القرص
+Run setup for the selected source folder	أجرِ التجهيز لمجلد المصدر المختار
+Continue Native Setup to finish switching from the hosted build	تابع التجهيز لإكمال الانتقال من النسخة المستضافة
+Local shaders verified	تم التحقق من الشيدرات المحلية
+Checks graphics features and drivers	يفحص ميزات الرسوميات وبرامج التشغيل
+Checks direct transfers to video memory	يفحص النقل المباشر إلى ذاكرة البطاقة
+Checks processor compatibility	يفحص توافق المعالج
+Checks support for faster texture loading	يفحص دعم التحميل السريع للخامات
+Storage	التخزين
+Checks free space and drive compatibility	يفحص المساحة المتاحة وتوافق القرص
+Free space unknown	المساحة المتاحة غير معروفة
+{} free	{1} متاحة
+Capability could not be measured	تعذّر قياس هذه الميزة
+Hardware Check	فحص الجهاز
+Retry the hardware check by selecting the source folder again.	أعد اختيار مجلد المصدر لإعادة فحص الجهاز.
+Native Setup is unavailable	تجهيز اللعبة غير متاح
+Choose a folder containing an extracted Native launcher package	اختر مجلدًا يحتوي على حزمة المشغّل المستخرجة
+Choose an install folder outside the source game folder	اختر مجلد تثبيت خارج مجلد مصدر اللعبة
+Select the source game folder	اختر مجلد مصدر اللعبة
+Copying the launcher to the new install folder	نسخ المشغّل إلى مجلد التثبيت الجديد
+Texture baking is unavailable	تحضير الخامات غير متاح
+Native setup is unavailable	تجهيز اللعبة غير متاح
+Wait for the installation check	انتظر فحص التثبيت
+Preparing required texture packs…	جارٍ تحضير حزم الخامات المطلوبة…
+Preparing optional shaders… Select Play to stop and launch.	جارٍ تحضير الشيدرات الاختيارية… اختر «العب» للإيقاف والبدء.
+Starting native setup…	جارٍ بدء التجهيز…
+Stopping shader setup before Play…	جارٍ إيقاف تحضير الشيدرات قبل اللعب…
+Installation check stopped	توقف فحص التثبيت
+Could not apply recommended preset · {}	تعذّر تطبيق الإعداد الجاهز الموصى به · {1}
+Texture baking paused. Finished packs were kept.	توقف تحضير الخامات مؤقتًا. بقيت الحزم الجاهزة.
+Setup canceled. Shaders compile while you play.	أُلغي التجهيز. ستُجمَّع الشيدرات أثناء اللعب.
+Setup canceled. Continue when ready.	أُلغي التجهيز. تابع متى شئت.
+Setup stopped	توقف التجهيز
+Unknown filesystem	نظام ملفات غير معروف
+Executable verified	تم التحقق من ملف اللعبة
+Texture packs prepared	حزم الخامات جاهزة
+Texture packs verified	تم التحقق من حزم الخامات
+Pending — waiting for Shader setup	معلّق — بانتظار الشيدرات
+Not Selected	غير محدد
+Ready	جاهز
+Missing Files	ملفات ناقصة
+Folder Moved	نُقل المجلد
+Select the folder containing your legally owned title files.	اختر المجلد الذي يحتوي على ملفات اللعبة التي تملكها قانونيًا.
+Source folder verified and ready for conversion.	تم التحقق من مجلد المصدر وهو جاهز للتحويل.
+Required source files are missing from the selected folder.	ملفات مطلوبة ناقصة في المجلد المختار.
+Missing required files: {} (+{} more)	ملفات مطلوبة ناقصة: {1} (و{2} غيرها)
+Missing required files: {}	ملفات مطلوبة ناقصة: {1}
+Previously located at {}. Browse to its new folder.	كان سابقًا في {1}. اختر مجلده الجديد.
+The install folder cannot be inside the source game folder. Use {} (the launcher copies itself there and reopens) or change it to another folder.	لا يمكن أن يكون مجلد التثبيت داخل مجلد مصدر اللعبة. استخدم {1} (ينسخ المشغّل نفسه إليه ثم يُعاد فتحه) أو اختر مجلدًا آخر.
+The install folder cannot be inside the source game folder. Extract the launcher package to another folder and open it there.	لا يمكن أن يكون مجلد التثبيت داخل مجلد مصدر اللعبة. استخرج حزمة المشغّل في مجلد آخر وافتحه من هناك.
+Prepare during play	تحضير أثناء اللعب
+Pre-bake	تحضير مسبق
+Optional pre-bake. You can also prepare shaders during play.	تحضير مسبق اختياري. يمكن أيضًا تحضير الشيدرات أثناء اللعب.
+Prepare shaders on this PC before playing	تحضير الشيدرات على هذا الجهاز قبل اللعب
+Prepare game files	تحضير ملفات اللعبة
+Texture packs	حزم الخامات
+Check texture packs	فحص حزم الخامات
+Shader setup	الشيدرات
+Pending	معلّق
+Resume · {}/{}	متابعة · {1}/{2}
+Running	قيد التنفيذ
+Done	انتهى
+Failed	فشل
+Skipped	تم التخطي
+Advisory	نصيحة
+Required	مطلوب
+This check is still running.	ما زال هذا الفحص جاريًا.
+Checking the installation and hardware…	جارٍ فحص التثبيت والجهاز…
+Verifying texture packs	فحص حزم الخامات
+Verifying existing texture packs	فحص حزم الخامات الموجودة
+Baking texture packs	تحضير حزم الخامات
+Checking Textures	فحص الخامات
+Verifying	تحقق
+Verifying Textures	التحقق من الخامات
+Baking Textures	تحضير الخامات
+{} · {}%	{1} · {2}%
+Texture packs: {}	حزم الخامات: {1}
+Choose the source folder to check its texture packs	اختر مجلد المصدر لفحص حزم خاماته
+{} / {} texture packs ready	{1} / {2} من حزم الخامات جاهزة
+{}: {} / {}	{1}: {2} / {3}
+Checking texture packs…	جارٍ فحص حزم الخامات…
+{} / {} texture packs found — finish verification	عُثر على {1} / {2} من حزم الخامات — أكمل التحقق
+{} / {} texture packs ready — {} remaining	{1} / {2} من حزم الخامات جاهزة — بقي {3}
+All texture packs are required to play	كل حزم الخامات مطلوبة للعب
+Verification starts after preparation	يبدأ التحقق بعد التحضير
+Waiting to start	بانتظار البدء
+{} / {} texture packs verified on disk	تم التحقق من {1} / {2} من حزم الخامات على القرص
+Working…	جارٍ العمل…
+Free space unknown · ~{} needed	المساحة المتاحة غير معروفة · المطلوب نحو {1}
+{} available	{1} متاحة
+{} available · ~{} needed for texture packs	المتاح {1} · المطلوب لحزم الخامات نحو {2}
+Pause Texture Check	إيقاف فحص الخامات مؤقتًا
+Pausing…	جارٍ الإيقاف المؤقت…
+Pause Texture Bake	إيقاف تحضير الخامات مؤقتًا
+Stop Shader Pre-Bake	إيقاف تحضير الشيدرات
+Stopping…	جارٍ الإيقاف…
+Stopping shader pre-bake…	جارٍ إيقاف تحضير الشيدرات…
+Cancel Setup	إلغاء التجهيز
+Canceling setup…	جارٍ إلغاء التجهيز…
+Elapsed {}	المدة {1}
+Check free space on the install drive before baking texture packs.	تحقق من المساحة المتاحة على قرص التثبيت قبل تحضير حزم الخامات.
+Free up about {} on the install drive to continue.	حرّر نحو {1} على قرص التثبيت للمتابعة.
+{} needs attention. Select the check for details.	{1}: يحتاج إلى انتباهك. اختر الفحص لعرض التفاصيل.
+Shader setup · {}	الشيدرات · {1}
+Continuing native setup…	جارٍ متابعة التجهيز…
+Retrying native setup…	جارٍ إعادة محاولة التجهيز…
+Checking Native Setup	فحص اللعبة
+Ready to Play	جاهز للعب
+Preparing Native Install	تحضير اللعبة
+Setup Needs Attention	التجهيز يحتاج إلى انتباهك
+Prepare Required Texture Packs	تحضير حزم الخامات المطلوبة
+Resume Native Setup	متابعة التجهيز
+First-Run Native Setup	أول تجهيز للعبة
+Starting Play…	جارٍ بدء اللعب…
+In Progress	قيد التنفيذ
+Action Required	إجراء مطلوب
+Setup Failed	فشل التجهيز
+Ready to Start	جاهز للبدء
+Checking for Updates…	جارٍ البحث عن تحديثات…
+Check for Updates	البحث عن تحديثات
+Error: {}	خطأ: {1}
+Copy	نسخ
+Source & Install Folders	مجلدا المصدر والتثبيت
+Source folder	مجلد المصدر
+No source folder selected	لم يُختر مجلد مصدر
+Browse…	استعراض…
+Install folder	مجلد التثبيت
+Inside the source folder. Suggested: {}	داخل مجلد المصدر. المقترح: {1}
+Inside the source folder. Choose a folder outside it.	داخل مجلد المصدر. اختر مجلدًا خارجه.
+Change…	تغيير…
+Checking disk space…	جارٍ فحص مساحة القرص…
+Setup Progress	تقدم التجهيز
+Pre-bake Shaders (~2–5 min)	تحضير الشيدرات مسبقًا (نحو 2–5 دقائق)
+Prepare Shaders During Play	تحضير الشيدرات أثناء اللعب
+Shaders: {}	الشيدرات: {1}
+Texture packs verified.	تم التحقق من حزم الخامات.
+Finish baking the required texture packs to play.	أكمل تحضير حزم الخامات المطلوبة للعب.
+Ready to prepare local native assets from your source folder.	كل شيء جاهز لتحضير ملفات اللعبة من مجلد المصدر.
+Hardware Capabilities	إمكانات الجهاز
+Hover or click any check for details	مرّر المؤشر أو انقر على أي فحص لعرض التفاصيل
+Optional shader setup	تحضير الشيدرات الاختياري
+Shader pre-baking can reduce stutter. Texture packs are prepared separately.	قد يقلل تحضير الشيدرات مسبقًا من التقطيع. تُحضَّر حزم الخامات بشكل منفصل.
+‹ Back	‹ رجوع
+Customize Settings	تخصيص الإعدادات
+PLAY	العب
+Resume Texture Bake	متابعة تحضير الخامات
+Bake Texture Packs	تحضير حزم الخامات
+Retry Setup	إعادة المحاولة
+Prepare to Play	تجهيز اللعبة
+Use Suggested Folder	استخدام المجلد المقترح
+Choose Source Folder	اختيار مجلد المصدر
+Resolve Required Checks	حل الفحوص المطلوبة
+{}{} · FG off	{1}{2} · FG معطّل
+{}{} · {} FG	{1}{2} · FG {3}
+Requires NVIDIA R580+ & Streamline DLLs. Mutually exclusive with MFG Unlocker.	يتطلب NVIDIA R580+ وملفات Streamline. لا يعمل مع MFG Unlocker في الوقت نفسه.
+MODIFIED	معدّل
+Smart shader prewarm	تحضير الشيدرات الذكي
+Cache the shaders you use for much faster warm-up and a smaller cache than Full.	يحفظ الشيدرات التي تستخدمها: تحضير أسرع بكثير وذاكرة أصغر من «كامل».
+Rare variants can still compile during play and cause brief hitches in new areas.	قد تُجمَّع بعض الأنواع النادرة أثناء اللعب وتسبب تقطيعًا قصيرًا في المناطق الجديدة.
+You can switch anytime in Tools → Shader cache.	يمكنك التغيير متى شئت من «الأدوات» ← «ذاكرة الشيدرات».
+Use Smart & Play	استخدام الذكي واللعب
+Keep Full & Play	إبقاء الكامل واللعب
+Game folder · {}	مجلد اللعبة · {1}
+Mods: none active	المودات: لا شيء نشط
+Quality preset · {}	الجودة · {1}
+Change Game	تغيير اللعبة
+Choose Game	اختيار اللعبة
+Add to Steam	إضافة إلى Steam
+Native Setup	تجهيز اللعبة
+System health	حالة الجهاز
+Health checks run when the launcher opens	تُجرى الفحوص عند فتح المشغّل
+Checking your PC…	جارٍ فحص جهازك…
+Fix	إصلاح
+Open Settings	فتح الإعدادات
+All good	كل شيء سليم
+Close Steam for me	إغلاق Steam نيابة عني
+GRAPHICS	بطاقة الرسوميات
+System adapter	بطاقة النظام
+VIDEO MEMORY	ذاكرة البطاقة
+Unknown	غير معروف
+DISPLAY	الشاشة
+No active display	لا توجد شاشة نشطة
+Quit	خروج
+Choose your game	اختر لعبتك
+No game found automatically. Browse to the folder that holds the game.	لم يُعثر على لعبة تلقائيًا. استعرض إلى المجلد الذي يحتوي عليها.
+Browse Folder…	استعراض المجلدات…
+Selected · {}	المختار · {1}
+Next	التالي
+Pick a quality preset	اختر مستوى الجودة
+You can change this any time on Home.	يمكنك تغيير ذلك متى شئت من «الرئيسية».
+Ready to play	جاهز للعب
+Hide Advanced	إخفاء الإعدادات المتقدمة
+Show Advanced	إظهار الإعدادات المتقدمة
+Search settings… (/)	ابحث عن إعداد… (/)
+Select Show Advanced to see experimental settings.	اختر «إظهار الإعدادات المتقدمة» لعرض الإعدادات التجريبية.
+No settings match "{}"	لا توجد إعدادات تطابق «{1}»
+Press Esc or click × to clear search.	اضغط Esc أو انقر × لمسح البحث.
+Auto / Uncapped	تلقائي / دون حد
+None	لا شيء
+0 = Auto (MB)	0 = تلقائي (MB)
+{}| fps · Enter	{1}| fps · Enter
+Locked during setup	مقفل أثناء التجهيز
+2 MB Large Pages	صفحات الذاكرة الكبيرة 2 MB
+Granted. Sign out or reboot once, then launch as Administrator (or use a standard Windows user account for automatic 2 MB pages without UAC).	مُنح الإذن. سجّل الخروج أو أعد التشغيل مرة واحدة، ثم شغّل كمسؤول (أو استخدم حساب Windows عاديًا للحصول على صفحات 2 MB تلقائيًا دون UAC).
+Optional CPU boost (~1–2% FPS, steadier 0.1% lows) from 2 MB memory pages. Windows 11 strips “Lock pages in memory” from admin accounts unless the app runs as Administrator: grant once (one UAC prompt), reboot, then launch as Administrator. A standard user account works too.	تحسين اختياري للمعالج (نحو 1–2% من FPS واستقرار أفضل لأدنى 0.1%) بفضل صفحات ذاكرة بحجم 2 MB. يزيل Windows 11 إذن «تأمين الصفحات في الذاكرة» من حسابات المسؤولين ما لم يُشغَّل التطبيق كمسؤول: امنح الإذن مرة واحدة (نافذة UAC واحدة)، ثم أعد التشغيل، ثم شغّل كمسؤول. ويصلح الحساب العادي أيضًا.
+Optional CPU boost (~1–2% FPS, steadier 0.1% lows): the game keeps its memory in 2 MB pages instead of 4 KB ones. One Windows admin prompt (UAC) grants “Lock pages in memory”; sign out or reboot once to activate.	تحسين اختياري للمعالج (نحو 1–2% من FPS واستقرار أفضل لأدنى 0.1%): تحفظ اللعبة ذاكرتها في صفحات بحجم 2 MB بدلًا من 4 KB. نافذة واحدة من Windows (UAC) تمنح إذن «تأمين الصفحات في الذاكرة»؛ سجّل الخروج أو أعد التشغيل مرة واحدة لتفعيله.
+2 MB Large Pages · Filtered Admin	صفحات الذاكرة الكبيرة 2 MB · مسؤول مقيّد
+Grant 2 MB Large Pages (Admin)	منح إذن صفحات 2 MB (مسؤول)
+Enable 2 MB Large Pages (Admin)	تفعيل صفحات 2 MB (مسؤول)
+Raise to {} MB · {}	رفعها إلى {1} MB · {2}
+now 512 MB (default)	حاليًا 512 MB (الافتراضي)
+now {} MB	حاليًا {1} MB
+OK · {} MB	جيد · {1} MB
+Raise to {} MB	رفعها إلى {1} MB
+Click to configure	انقر للضبط
+Failed · Click to retry ({} MB)	فشلت العملية · انقر لإعادة المحاولة ({1} MB)
+{} · Retry	{1} · إعادة المحاولة
+Launcher Updates	تحديثات المشغّل
+Installed {} · Channel: {}	المثبّت {1} · القناة: {2}
+Roll Back Update	إرجاع التحديث
+Roll Back to {}	العودة إلى {1}
+Installed: {}	المثبّت: {1}
+Remove	إزالة
+SM86 frame generation · Installed in bin\\sm86	توليد الإطارات SM86 · مثبّت في bin\\sm86
+SM86: {}	SM86: {1}
+Engine: {}	المحرك: {1}
+Empty	فارغ
+Portable cache folder	ذاكرة بجانب المشغّل
+Default cache folder	مجلد الذاكرة الافتراضي
+Custom cache folder	مجلد ذاكرة مخصّص
+Already in Steam · Add again	مضافة إلى Steam بالفعل · إضافة من جديد
+Sign into Steam once first	سجّل الدخول إلى Steam مرة أولًا
+Shortcut with artwork	اختصار مع الصور
+1 developer override active	إعداد مطوّر واحد نشط
+{} developer overrides active	{1} من إعدادات المطوّر نشطة
+Zip of logs · includes latest save	ملف zip للسجلات · يشمل آخر حفظ
+Zip of logs for a bug report	ملف zip للسجلات من أجل تقرير خطأ
+{} / {} unlocked · {} G	فُتح {1} / {2} · {3} G
+Shader cache	ذاكرة الشيدرات
+Save manager	ملفات الحفظ
+Import, back up and restore saves	استيراد ملفات الحفظ ونسخها واستعادتها
+Snapshots	نسخ الإعدادات
+Restore earlier settings	استعادة إعدادات سابقة
+Desktop shortcut	اختصار سطح المكتب
+Opens this launcher from your desktop	يفتح هذا المشغّل من سطح المكتب
+NVIDIA shader heap	ذاكرة شيدرات NVIDIA
+Open lmb.toml	فتح lmb.toml
+Open logs folder	فتح مجلد السجلات
+Launcher and game logs	سجلات المشغّل واللعبة
+Bug report	تقرير خطأ
+Ctrl+F12 captures	لقطات Ctrl+F12
+Reports you captured in game	تقارير التقطتها داخل اللعبة
+Game & Data	اللعبة والبيانات
+Diagnostics	التشخيص
+Include latest save	تضمين آخر ملف حفظ
+Custom larp.exe · Bypass on	larp.exe مخصّص · مقبول دون تحقق
+Allow custom larp.exe	السماح بملف larp.exe مخصّص
+Steam account {} of {}	حساب Steam {1} من {2}
+Last report · {}	آخر تقرير · {1}
+Show File	إظهار الملف
+2 MB Large Pages · Reboot to activate	صفحات الذاكرة الكبيرة 2 MB · أعد التشغيل للتفعيل
+2 MB Large Pages · Reboot & run as Admin	صفحات الذاكرة الكبيرة 2 MB · أعد التشغيل وشغّل كمسؤول
+Empty (0 B)	فارغ (0 B)
+Override folder (lmb.toml)	مجلد محدد في lmb.toml
+Environment folder (LARP_CACHE_DIR)	مجلد متغير البيئة (LARP_CACHE_DIR)
+Portable folder (beside launcher)	مجلد بجانب المشغّل
+Custom folder	مجلد مخصّص
+Default folder	المجلد الافتراضي
+Choose Folder…	اختيار مجلد…
+Portable Folder ✓	بجانب المشغّل ✓
+Use Portable Folder	استخدام مجلد بجانب المشغّل
+Reset to Default	إعادة إلى الافتراضي
+Open Folder	فتح المجلد
+Clear Cache	إفراغ الذاكرة
+Choose an empty folder to move your cache. Portable keeps it beside the launcher. Clearing it forces shaders to recompile.	اختر مجلدًا فارغًا لنقل الذاكرة إليه. خيار «بجانب المشغّل» يبقيها معه. إفراغها يفرض تجميع الشيدرات من جديد.
+Delete Old Shader Cache · {}	حذف ذاكرة الشيدرات القديمة · {1}
+Found save folders	مجلدات الحفظ التي عُثر عليها
+No other saves found. Use Import From Folder…	لم يُعثر على ملفات حفظ أخرى. استخدم «استيراد من مجلد…»
+{} · {} saves · {}	{1} · {2} من ملفات الحفظ · {3}
+Import	استيراد
+Back Up Now	نسخ احتياطي الآن
+Import From Folder…	استيراد من مجلد…
+Backups	النسخ الاحتياطية
+No backups yet	لا توجد نسخ احتياطية بعد
+Restore	استعادة
+No saved settings yet	لا توجد إعدادات محفوظة بعد
+Settings saved	حُفظت الإعدادات
+Newer	الأحدث
+Older	الأقدم
+Finishing	الإنهاء
+The launcher minimizes when the game window opens and comes back when you quit.	يُصغَّر المشغّل عند فتح نافذة اللعبة ويعود عند خروجك.
+The game closed unexpectedly	أُغلقت اللعبة بشكل غير متوقع
+Exit code {}	رمز الخروج {1}
+Shaders in flight	الشيدرات قيد التنفيذ
+  +{} more	  +{1} أخرى
+Raw Engine Tweaks	إعدادات المحرك الخام
+Choose a balance between picture quality and speed, then adjust individual settings below.	اختر توازنًا بين جودة الصورة والسرعة، ثم عدّل الإعدادات في الأسفل واحدًا واحدًا.
+Render at a lower resolution and rebuild the full picture to improve frame rate.	يرسم بدقة أقل ثم يعيد بناء الصورة الكاملة لرفع معدل الإطارات.
+Choose Quality for a sharper image or Performance for more frames per second.	اختر «جودة» لصورة أوضح أو «أداء» لعدد إطارات أكبر في الثانية.
+Add extra frames for smoother movement, or let Auto pick a compatible method.	يضيف إطارات لحركة أنعم، أو دع «تلقائي» يختار طريقة متوافقة.
+Choose how many frames you see per rendered frame, including the original (2× adds one).	اختر عدد الإطارات التي تراها لكل إطار مرسوم، بما فيه الأصلي (2× يضيف إطارًا واحدًا).
+Use DLSS on an RTX card to reduce grain in ray-traced lighting and reflections.	يستخدم DLSS على بطاقة RTX لتقليل الحبيبات في الإضاءة والانعكاسات بتتبع الأشعة.
+Increase the quality of ray-traced effects at the cost of extra graphics work.	يرفع جودة مؤثرات تتبع الأشعة مقابل عمل إضافي لبطاقة الرسوميات.
+Lower texture detail if higher resolution surfaces use too much video memory.	اخفض تفاصيل الخامات إذا كانت الأسطح عالية الدقة تستهلك الكثير من ذاكرة البطاقة.
+Soften fast movement or turn blur off for a clearer view while turning.	ينعّم الحركة السريعة، أو عطّل الضبابية لرؤية أوضح عند الالتفاف.
+Choose how the game window fills your screen.	اختر كيف تملأ نافذة اللعبة شاشتك.
+Set the image width and height in pixels, or match your monitor for the sharpest picture.	حدد عرض الصورة وارتفاعها بالبكسل، أو اجعلها مطابقة لشاشتك لأوضح صورة.
+Match frames to the display refresh to reduce screen tearing.	يطابق الإطارات مع تحديث الشاشة لتقليل تمزق الصورة.
+Limit frames per second to reduce heat and power use (0 = uncapped).	يحد عدد الإطارات في الثانية لتقليل الحرارة واستهلاك الطاقة (0 = دون حد).
+Use a wider range of colors and brightness on a display with HDR enabled in Windows.	يستخدم نطاقًا أوسع من الألوان والسطوع على شاشة مفعّل فيها HDR من Windows.
+Allow the keyboard and mouse to control the game.	يتيح التحكم في اللعبة بلوحة المفاتيح والفأرة.
+Pick a starting layout for keyboard and mouse controls.	اختر مخططًا أوليًا للتحكم بلوحة المفاتيح والفأرة.
+Use a controller and keyboard or mouse together without switching modes.	استخدم يد التحكم مع لوحة المفاتيح أو الفأرة معًا دون تبديل الوضع.
+Feel movement and impacts through vibration on a DualSense controller.	اشعر بالحركة والصدمات عبر اهتزاز يد DualSense.
+Show the frame rate and performance details during play, or hide them for a clear view.	يعرض معدل الإطارات وتفاصيل الأداء أثناء اللعب، أو أخفها لرؤية صافية.
+Choose the screen where the game opens.	اختر الشاشة التي تُفتح عليها اللعبة.
+Off skips the intro on the next launch. In-game videos still play.	«معطّل» يتخطى المقدمة في التشغيل القادم. وتبقى مقاطع اللعبة تعمل.
+Prepare shaders before play to reduce stutter, or use Smart to focus on shaders you use most.	يحضّر الشيدرات قبل اللعب لتقليل التقطيع، أو استخدم «ذكي» للتركيز على أكثر ما تستخدمه.
+Choose the base graphics profile the game uses for settings you leave unchanged.	اختر ملف الرسوميات الأساسي الذي تستخدمه اللعبة للإعدادات التي لا تغيّرها.
+Set the memory budget for loading textures in MB (0 = Automatic).	يحدد مقدار الذاكرة لتحميل الخامات بوحدة MB (0 = تلقائي).
+Max uses all CPU cores. Max and High override low-RAM and Intel thread limits. Auto lets the engine choose.	يستخدم Max كل أنوية المعالج. ويتجاوز Max وHigh حدود الذاكرة القليلة ومعالجات Intel. ويترك «تلقائي» الاختيار للمحرك.
+Runs DLSS or XeSS frame generation on RTX 20, 30, 40 and 50 cards through Streamline. Requires NVIDIA R580 or newer. Replaces the MFG Unlocker.	يشغّل توليد الإطارات DLSS أو XeSS على بطاقات RTX 20 و30 و40 و50 عبر Streamline. يتطلب NVIDIA R580 أو أحدث. يحل محل MFG Unlocker.
+XeSS supports 2× to 4×. DLSS supports 2× to 6×.	يدعم XeSS من 2× إلى 4×. ويدعم DLSS من 2× إلى 6×.
+Shows the SM86 latency and frame cadence overlay in the game.	يعرض داخل اللعبة زمن الاستجابة وإيقاع الإطارات في SM86.
+Camera data sent to DLSS Frame Generation. Real is the default. Projection uses projection-only camera data.	بيانات الكاميرا المرسلة إلى توليد الإطارات DLSS. «حقيقية» هي الافتراضية. و«إسقاط» يستخدم إسقاط الكاميرا فقط.
+Uses PS5 engine and shake tuning on PlayStation DualSense controllers only. Auto leaves Xbox controllers on stock Xbox rumble.	يستخدم ضبط المحرك والاهتزاز الخاص بجهاز PS5 على أيدي PlayStation DualSense فقط. ويترك «تلقائي» أيدي Xbox باهتزازها الأصلي.
+Classic restores the original OG F10 settings menu with all parameters and multi-language support. Press M in it to open the compact OG panel. Modern is the v0.8 F10 menu.	يعيد «كلاسيكي» قائمة F10 الأصلية بكل معاملاتها ودعم لغات متعددة. اضغط M فيها لفتح اللوحة المصغّرة. و«حديث» هو قائمة F10 في v0.8.
+Sharpness of sun shadow edges in percent (100 = stock; higher keeps palm/far shadows crisp; best with Sun shadow quality on Ultra).	حدة حواف ظلال الشمس بالنسبة المئوية (100 = الأصل؛ القيم الأعلى تبقي ظلال النخيل والظلال البعيدة واضحة؛ الأفضل مع جودة ظلال الشمس على Ultra).
+Higher-quality ray-traced indirect light, the bounce lighting in shade and interiors. Costs GPU time and video memory, so it suits high-end cards.	إضاءة غير مباشرة أعلى جودة بتتبع الأشعة، وهي الضوء المرتد في الظل والأماكن الداخلية. تستهلك وقت البطاقة وذاكرتها، لذا تناسب البطاقات القوية.
+Leave this off. If sound cuts out or crackles, turn it on to go back to the stock clamped 2-slot audio buffer on the next launch.	اترك هذا معطّلًا. إذا انقطع الصوت أو تشوّش، فعّله للعودة إلى المخزن الصوتي الأصلي بخانتين عند التشغيل القادم.
+Experimental path-traced lighting. Lite: Traced indirect lighting and stock sun shadows; Full adds bounced indirect light and path-traced sun shadows. Requires DLSS Ray Reconstruction and a game restart; works best with Raw Reflections.	إضاءة تجريبية بتتبع المسارات. Lite: إضاءة غير مباشرة متتبَّعة وظلال شمس أصلية؛ ويضيف Full الضوء المرتد وظلال شمس متتبَّعة. يتطلب DLSS Ray Reconstruction وإعادة تشغيل اللعبة؛ ويعمل أفضل مع الانعكاسات الخام.
+Can be changed in F10 during play.	يمكن تغييره من F10 أثناء اللعب.
+Takes effect when the game resets the renderer.	يسري عندما تعيد اللعبة تهيئة العرض.
+Takes effect on game restart.	يسري عند إعادة تشغيل اللعبة.
+Default	افتراضي
+Uncapped	دون حد
+Vanilla (Game)	الأصلي (اللعبة)
+Smart (Recommended)	ذكي (موصى به)
+Real (Default)	حقيقية (افتراضي)
+Modern (v0.8)	حديث (v0.8)
+Classic (Legacy OG)	كلاسيكي (القديم)
+Match monitor	مطابقة للشاشة
+Access denied (Win32 error 5)	رُفض الوصول (خطأ Win32 رقم 5)
+Invalid parameter (Win32 error 87)	معامل غير صالح (خطأ Win32 رقم 87)
+Account does not exist (Win32 error 1317)	الحساب غير موجود (خطأ Win32 رقم 1317)
+Failed to start elevated Large Pages setup	تعذّر بدء إعداد صفحات الذاكرة الكبيرة بصلاحيات المسؤول
+Failed to grant SeLockMemoryPrivilege: {}	تعذّر منح SeLockMemoryPrivilege: {1}
+game already running at this installation	اللعبة تعمل بالفعل من هذا التثبيت
+ since {}	 منذ {1}
+conflicts {}	التعارضات {1}
+Refresh unavailable. Pick a fixed cap.	معدل التحديث غير متاح. اختر حدًا ثابتًا.
+Invalid display rate	معدل تحديث الشاشة غير صالح
+{} is not a full path	{1} ليس مسارًا كاملًا
+{} is not valid Unicode	{1} ليس اسمًا صالحًا (Unicode)
+The texture packs are not used because the DirectStorage files are missing beside the game	لا تُستخدم حزم الخامات لأن ملفات DirectStorage غير موجودة بجانب اللعبة
+The pre-baked shaders were made with a different HDR setting, so shaders compile while you play. Pre-bake them again to use them	حُضّرت الشيدرات بإعداد HDR مختلف، لذا تُجمَّع أثناء اللعب. حضّرها من جديد لاستخدامها
+Save settings	حفظ الإعدادات
+Reduce motion	تقليل الحركة
+Another launch or save is in progress	يوجد تشغيل أو حفظ آخر قيد التنفيذ
+Put back saves from an interrupted import or restore	إعادة ملفات الحفظ من استيراد أو استعادة توقفت
+Unknown preset {}	إعداد جاهز غير معروف {1}
+Cannot read options.ini	تعذّرت قراءة options.ini
+Cannot read env.ini	تعذّرت قراءة env.ini
+Cannot read settings.ini	تعذّرت قراءة settings.ini
+Profiles require v0.7 or newer. Using the installed v0.6 INI settings.	تتطلب الملفات الشخصية الإصدار v0.7 أو أحدث. تُستخدم إعدادات INI من v0.6 المثبّت.
+Hardware probe exited with {}	انتهى فحص الجهاز بالرمز {1}
+Hardware probe output	نتيجة فحص الجهاز
+Hardware probe failed	فشل فحص الجهاز
+Missing settings directory	مجلد الإعدادات غير موجود
+Game settings are in use	إعدادات اللعبة قيد الاستخدام
+Settings changed before launch	تغيّرت الإعدادات قبل التشغيل
+The shader cache is busy in another launcher. Close it and press Play again	ذاكرة الشيدرات مشغولة في مشغّل آخر. أغلقه ثم اضغط «العب» من جديد
+Wait for texture baking to finish before playing	انتظر انتهاء تحضير الخامات قبل اللعب
+game folder	مجلد اللعبة
+another launch in progress	تشغيل آخر قيد التنفيذ
+wait for game	انتظار اللعبة
+local state directory	المجلد المحلي للمشغّل
+excluded directory	مجلد مستبعد
+reparse point	نقطة ربط
+symlinked data target is not a directory	وجهة رابط data ليست مجلدًا
+outside release	خارج الإصدار المثبّت
+image changed	تغيّر الملف
+Failed to launch the game process	تعذّر تشغيل عملية اللعبة
+The previous launcher window is still finishing its work. Wait for it to close, then open the launcher again	ما زالت نافذة المشغّل السابقة تنهي عملها. انتظر إغلاقها ثم افتح المشغّل من جديد
+Another launcher window is still open. Close it, then open the launcher again	توجد نافذة أخرى للمشغّل مفتوحة. أغلقها ثم افتح المشغّل من جديد
+Update failed: {}	فشل التحديث: {1}
+Could not start the game.\n\n{}\n\nSee logs/play.log.err for details.	تعذّر تشغيل اللعبة.\n\n{1}\n\nالتفاصيل في logs/play.log.err.
+Could not open Satella Launcher.\n\n{}	تعذّر فتح Satella Launcher.\n\n{1}
+Choose a 64-bit winmm.dll or MFGUnlocker.dll, or a ZIP containing one	اختر ملف winmm.dll أو MFGUnlocker.dll بنظام 64 بت، أو ملف ZIP يحتوي على أحدهما
+Download MFG-Unlocker 1.7.3	تنزيل MFG-Unlocker 1.7.3
+Could not download the MFG Unlocker. You can also locate a DLL or ZIP	تعذّر تنزيل MFG Unlocker. يمكنك أيضًا تحديد ملف DLL أو ZIP
+Download exceeds the 64 MiB limit	يتجاوز التنزيل حد 64 MiB
+MFG Unlocker ZIP	ملف ZIP لـ MFG Unlocker
+The MFG Unlocker ZIP must contain {}	يجب أن يحتوي ملف ZIP لـ MFG Unlocker على {1}
+{} failed SHA-256 verification	فشل {1} في تحقق SHA-256
+Could not open the selected file	تعذّر فتح الملف المختار
+Choose a regular DLL or ZIP file	اختر ملف DLL أو ZIP عاديًا
+The unlocker DLL must be between 1 byte and 64 MiB	يجب أن يكون حجم ملف DLL بين بايت واحد و64 MiB
+The unlocker DLL size differs from its declared size	حجم ملف DLL يختلف عن الحجم المعلن
+Invalid ZIP directory	فهرس ملف ZIP غير صالح
+Ambiguous ZIP archive: it contains duplicate entry paths	ملف ZIP ملتبس: فيه مسارات مكررة
+Unsafe ZIP entry path {}	مسار غير آمن في ملف ZIP {1}
+Could not open the ZIP archive	تعذّر فتح ملف ZIP
+ZIP entry {} exceeds the 64 MiB uncompressed limit	يتجاوز {1} داخل ملف ZIP حد 64 MiB بعد فك الضغط
+ZIP entry {} is a symbolic link	{1} داخل ملف ZIP رابط رمزي
+Ambiguous ZIP archive: it contains more than one {}	ملف ZIP ملتبس: فيه أكثر من {1}
+Could not access bin\\mfg	تعذّر الوصول إلى bin\\mfg
+Could not access {}	تعذّر الوصول إلى {1}
+{} must be a regular DLL file	يجب أن يكون {1} ملف DLL عاديًا
+Could not create bin\\mfg	تعذّر إنشاء bin\\mfg
+Could not update RTX40MFG-UI.ini	تعذّر تحديث RTX40MFG-UI.ini
+Could not remove the previous {}	تعذّرت إزالة {1} السابق
+Could not install {} ({}); restore the previous DLL from {} ({})	تعذّر تثبيت {1} ({2})؛ استعد ملف DLL السابق من {3} ({4})
+Could not install {}	تعذّر تثبيت {1}
+Unsupported INI encoding	ترميز ملف INI غير مدعوم
+Could not remove {}	تعذّرت إزالة {1}
+Verified game setup files are missing	ملفات تجهيز اللعبة المتحقق منها غير موجودة
+shader_replace was set to on with no .dxil files in bin/shader-replace; auto-switched to auto to prevent startup crashes.	كان shader_replace على on دون ملفات .dxil في bin/shader-replace؛ بُدّل تلقائيًا إلى auto لتجنب الأعطال عند البدء.
+tree_tessellation_enabled is on; disable it for much better foliage FPS and stability.	tree_tessellation_enabled مفعّل؛ عطّله لأداء واستقرار أفضل بكثير مع الأشجار.
+Legacy settings.ini resolution {}x{} exceeds primary monitor ({}x{}); reset display.resolution to match_monitor.	الدقة {1}x{2} في ملف settings.ini القديم تتجاوز الشاشة الرئيسية ({3}x{4})؛ أُعيد display.resolution إلى match_monitor.
+Detected carried-over tree_tessellation_enabled = true from v0.6 settings.ini; disabling it is strongly recommended for v0.7.0.	انتقل tree_tessellation_enabled = true من settings.ini في v0.6؛ يُنصح بشدة بتعطيله في v0.7.0.
+Migrated v0.6 settings to lmb.toml	نُقلت إعدادات v0.6 إلى lmb.toml
+Found {} .dxil shader override(s) without a {} MANIFEST.json (likely left over from an older release).	عُثر على {1} من ملفات .dxil دون MANIFEST.json خاص بـ {2} (ربما بقيت من إصدار أقدم).
+bin/shader-replace/MANIFEST.json is invalid JSON.	bin/shader-replace/MANIFEST.json ليس ملف JSON صالحًا.
+bin/shader-replace/MANIFEST.json targets '{}' instead of '{}'.	يستهدف bin/shader-replace/MANIFEST.json الإصدار «{1}» بدلًا من «{2}».
+Found {} unlisted .dxil file(s) in bin/shader-replace (e.g. {}).	عُثر على {1} من ملفات .dxil غير المدرجة في bin/shader-replace (مثل {2}).
+bin/shader-replace/MANIFEST.json is missing a 'files' object.	ينقص bin/shader-replace/MANIFEST.json كائن «files».
+VISE In-Game Trainer (F4 / Insert)	مدرّب VISE داخل اللعبة (F4 / Insert)
+Luau script engine · Toggle off if mouse look feels locked	محرك سكربتات Luau · عطّله إن شعرت أن حركة الكاميرا بالفأرة عالقة
+VISE KB&M plugin · Keep off while Satella KB&M is enabled	إضافة VISE للوحة المفاتيح والفأرة · اتركها معطّلة ما دام تحكم Satella مفعّلًا
+Non-destructive game stream asset loader	محمّل لملفات اللعبة لا يعدّل الأصل
+Kerosene trainer plugin	إضافة المدرّب Kerosene
+External KB&M mod (may conflict with Satella KB&M)	مود خارجي للوحة المفاتيح والفأرة (قد يتعارض مع تحكم Satella)
+ReShade DX12 overlay · auto-pairs with VISE DX12 mode	واجهة ReShade DX12 · تقترن تلقائيًا بوضع DX12 في VISE
+OptiScaler DXGI upscaler proxy	وسيط DXGI لرفع الدقة OptiScaler
+DirectX proxy DLL in bin\\	ملف DLL وسيط لـ DirectX في bin\\
+External winmm.dll proxy (check Skodar / Frame Warp compatibility)	وسيط winmm.dll خارجي (تحقق من توافقه مع Skodar / Frame Warp)
+In-game trainer plugin	إضافة مدرّب داخل اللعبة
+ASI plugin loaded via VISE	إضافة ASI محمّلة عبر VISE
+Non-destructive VFS stream override	استبدال لملفات اللعبة لا يعدّل الأصل
+ReShade add-on or visual preset	ملحق أو إعداد مرئي لـ ReShade
+Native x64 mod DLL loaded by Satella	ملف DLL لمود x64 تحمّله Satella
+System proxy DLL in bin\\	ملف DLL وسيط للنظام في bin\\
+Stream override pack ({} files)	حزمة استبدال ملفات ({1} ملفًا)
+game stream override	استبدال ملفات اللعبة
+ReShade Add-on	ملحق ReShade
+ReShade / RenoDX visual add-on	ملحق مرئي ReShade / RenoDX
+ReShade Preset	إعداد ReShade
+DLL Proxy	ملف DLL وسيط
+vise-mnk.asi conflicts with Satella KB&M	يتعارض vise-mnk.asi مع تحكم Satella بلوحة المفاتيح والفأرة
+Both VISE MnK and Satella KB&M are enabled, which can cause double input or camera locks.	تحكم VISE وتحكم Satella بلوحة المفاتيح والفأرة مفعّلان معًا، مما قد يسبب إدخالًا مزدوجًا أو تجمّد الكاميرا.
+Disable vise-mnk.asi	تعطيل vise-mnk.asi
+TrueKeys conflicts with Satella KB&M	يتعارض TrueKeys مع تحكم Satella بلوحة المفاتيح والفأرة
+Running TrueKeys alongside Satella KB&M causes input smoothing and forced melee.	تشغيل TrueKeys مع تحكم Satella يسبب تنعيم الحركة ويفرض القتال القريب.
+Disable {}	تعطيل {1}
+Duplicate ViceHook.dll alongside VISE	ملف ViceHook.dll مكرر مع VISE
+VISE already bundles ViceHook compatibility. A second ViceHook.dll can hide menu rows or crash.	يتضمن VISE التوافق مع ViceHook بالفعل. قد يخفي ملف ViceHook.dll ثانٍ أسطرًا من القائمة أو يسبب تعطل اللعبة.
+Disable External ViceHook.dll	تعطيل ViceHook.dll الخارجي
+Duplicate mod '{}' in two folders	المود «{1}» مكرر في مجلدين
+Found in both '{}' and '{}'. Keep only one copy to avoid double-loading.	موجود في «{1}» وفي «{2}». أبقِ نسخة واحدة فقط لتجنب التحميل المزدوج.
+Keep One Copy	إبقاء نسخة واحدة
+ReShade dxgi.dll slot conflict	تعارض ReShade على dxgi.dll
+Moving ReShade from bin\\dxgi.dll to bin\\d3d12.dll avoids PandaMart phone freezes and OptiScaler clashes.	نقل ReShade من bin\\dxgi.dll إلى bin\\d3d12.dll يمنع تجمّد هاتف PandaMart والتعارض مع OptiScaler.
+Move ReShade to d3d12.dll	نقل ReShade إلى d3d12.dll
+External bin\\winmm.dll proxy conflict	تعارض مع وسيط bin\\winmm.dll خارجي
+External winmm.dll hooks conflict with Satella frame generation, Skodar, or VISE.	يتعارض ملف winmm.dll الخارجي مع توليد الإطارات في Satella أو مع Skodar أو VISE.
+Disable winmm.dll	تعطيل winmm.dll
+Foreign bin\\xinput1_4.dll detected	اكتُشف ملف bin\\xinput1_4.dll آخر
+A non-VISE xinput1_4.dll is in bin\\. Installing VISE will safely back it up to xinput1_4.dll.pre-vise.bak.	في bin\\ ملف xinput1_4.dll ليس من VISE. تثبيت VISE يحفظ نسخة منه في xinput1_4.dll.pre-vise.bak.
+Dual copy of '{}'	نسختان من «{1}»
+Both an enabled and disabled copy exist for {}. Clean the disabled duplicate before toggling.	يوجد {1} بنسختين، مفعّلة ومعطّلة. احذف النسخة المعطّلة قبل التبديل.
+Clean Duplicate	حذف النسخة المكررة
+VISE is paused — scripts & plugins won't load	VISE متوقف مؤقتًا — لن تُحمَّل السكربتات والإضافات
+Installed mods require VISE	تحتاج المودات المثبّتة إلى VISE
+Turn VISE back ON to load your installed scripts, plugins, and stream assets.	أعد تفعيل VISE لتحميل السكربتات والإضافات وملفات اللعبة المثبّتة.
+Install VISE from the top card to activate your .luau scripts, .asi plugins, and stream overrides.	ثبّت VISE من البطاقة العلوية لتفعيل سكربتات .luau وإضافات .asi وملفات اللعبة البديلة.
+Enable VISE	تفعيل VISE
+ReShade add-on needs ReShade DX12	يحتاج ملحق ReShade إلى ReShade DX12
+Drop ReShade's dxgi.dll (or d3d12.dll) onto the launcher so your .addon64 add-on can load.	أفلت ملف dxgi.dll (أو d3d12.dll) الخاص بـ ReShade على المشغّل ليعمل ملحق .addon64.
+Protected VISE core file cannot be toggled individually	لا يمكن تبديل ملف أساسي محمي من VISE وحده
+Mod file no longer exists on disk	لم يعد ملف المود موجودًا على القرص
+Missing parent directory	المجلد الأصل غير موجود
+Unsupported mod folder '{}'	مجلد مود غير مدعوم «{1}»
+Protected VISE core file cannot be removed individually	لا يمكن إزالة ملف أساسي محمي من VISE وحده
+Use the VISE Master toggle to disable core VISE files	استخدم مفتاح VISE الرئيسي لتعطيل ملفاته الأساسية
+Refusing to delete file outside managed mod directories	رُفض حذف ملف خارج مجلدات المودات
+This notice does not have an automatic fix	لا يوجد إصلاح تلقائي لهذا التنبيه
+This fix deletes a file, so it has to be confirmed first	هذا الإصلاح يحذف ملفًا، لذا يجب تأكيده أولًا
+Disabled vise-mnk.asi	عُطّل vise-mnk.asi
+Missing parent	المجلد الأصل غير موجود
+Disabled {}	عُطّل {1}
+Disabled duplicate ViceHook.dll	عُطّل ملف ViceHook.dll المكرر
+Disabled duplicate copy of {}	عُطّلت النسخة المكررة من {1}
+Moved ReShade to bin\\d3d12.dll	نُقل ReShade إلى bin\\d3d12.dll
+Disabled bin\\winmm.dll	عُطّل bin\\winmm.dll
+Cleaned disabled duplicate copy	حُذفت النسخة المكررة المعطّلة
+VISE enabled	فُعّل VISE
+Luau Script	سكربت Luau
+ASI Plugin	إضافة ASI
+Stream Asset	ملف للعبة
+Visual	مرئي
+Native DLL	ملف DLL أصلي
+Proxy DLL	ملف DLL وسيط
+Empty filename	اسم الملف فارغ
+Invalid relative path segment	جزء غير صالح في المسار النسبي
+Filename '{}' contains forbidden characters	يحتوي الاسم «{1}» على رموز ممنوعة
+Filename '{}' contains control characters	يحتوي الاسم «{1}» على رموز تحكم
+Filename '{}' cannot end with a dot or space	لا يمكن أن ينتهي الاسم «{1}» بنقطة أو مسافة
+Filename '{}' uses a reserved Windows device name	الاسم «{1}» محجوز في Windows
+Unsafe path component in '{}'	مسار غير آمن في «{1}»
+Source path does not exist	مسار المصدر غير موجود
+Destination already exists ({})	الوجهة موجودة بالفعل ({1})
+Could not move '{}' without overwriting	تعذّر نقل «{1}» دون الكتابة فوق ملف آخر
+Refusing to move symlink	رُفض نقل رابط رمزي
+Destination already exists	الوجهة موجودة بالفعل
+File is too small to be a Windows PE binary	الملف أصغر من أن يكون برنامج Windows
+Missing DOS MZ header (not a valid Windows DLL)	ترويسة DOS MZ غير موجودة (ليس ملف DLL صالحًا)
+Corrupt or truncated PE header offset	ترويسة PE تالفة أو ناقصة
+Missing PE signature (not a valid Windows DLL)	توقيع PE غير موجود (ليس ملف DLL صالحًا)
+Target is not a regular file	الهدف ليس ملفًا عاديًا
+32-bit x86 DLLs cannot load in 64-bit Satella (need 64-bit x64 build)	لا تُحمَّل ملفات DLL بنظام 32 بت في Satella ذات 64 بت (المطلوب نسخة x64)
+Unsupported PE architecture 0x{} (expected 64-bit x64)	معمارية PE غير مدعومة 0x{1} (المتوقع x64 بنظام 64 بت)
+File is a Windows executable, not a DLL/plugin	الملف برنامج Windows تنفيذي وليس ملف DLL أو إضافة
+Cannot replace protected engine or launcher executables	لا يمكن استبدال ملفات المحرك أو المشغّل المحمية
+Cannot overwrite protected engine or GPU SDK runtime DLLs	لا يمكن الكتابة فوق ملفات DLL المحمية للمحرك أو البطاقة
+Drop the full VISE Runner Bundle .zip instead of a loose vise_core.dll	أفلت ملف VISE Runner Bundle .zip الكامل بدلًا من vise_core.dll وحده
+Use the VISE installer on the Mods tab instead of dropping a loose xinput1_4.dll	استخدم مثبّت VISE في تبويب «المودات» بدلًا من إفلات xinput1_4.dll وحده
+Blocked loose winmm.dll proxy (conflicts with built-in frame generation and Skodar)	حُظر ملف winmm.dll منفرد (يتعارض مع توليد الإطارات المدمج وSkodar)
+Refusing to touch files inside your game folder ({}). Keep mods inside the launcher folder.	رُفض المساس بملفات مجلد اللعبة ({1}). أبقِ المودات داخل مجلد المشغّل.
+'{}' is already installed in '{}'. Remove or disable the existing copy first so it is not loaded twice.	«{1}» مثبّت بالفعل في «{2}». أزل النسخة الموجودة أو عطّلها أولًا حتى لا يُحمَّل مرتين.
+Both bin\\dxgi.dll and bin\\d3d12.dll are already occupied by other proxies	bin\\dxgi.dll وbin\\d3d12.dll مشغولان بوسائط أخرى
+bin\\dxgi.dll is already in use — installed ReShade as safe alias bin\\d3d12.dll	bin\\dxgi.dll مستخدم بالفعل — ثُبّت ReShade باسم bin\\d3d12.dll
+bin\\dxgi.dll already exists. Disable or move ReShade to d3d12.dll before installing another dxgi.dll proxy.	bin\\dxgi.dll موجود بالفعل. عطّل ReShade أو انقله إلى d3d12.dll قبل تثبيت وسيط dxgi.dll آخر.
+Skipped installer '{}' (never auto-executed for safety)	تُخطي المثبّت «{1}» (لا يُشغَّل أبدًا حفاظًا على الأمان)
+Refusing to install executable/script '{}'. Extract or inspect third-party installers manually.	رُفض تثبيت البرنامج أو السكربت «{1}». استخرج مثبّتات الأطراف الأخرى أو افحصها بنفسك.
+Skipped bundled '{}' because VISE already provides built-in ViceHook compatibility	تُخطي «{1}» المرفق لأن VISE يوفر التوافق مع ViceHook بالفعل
+Only PE-verified ReShade d3d12.dll proxies may be installed to bin\\d3d12.dll	لا يُثبَّت في bin\\d3d12.dll إلا وسيط ReShade متحقق منه
+VISE already includes built-in ViceHook compatibility; drop your .asi plugins directly.	يتضمن VISE التوافق مع ViceHook بالفعل؛ أفلت إضافات .asi مباشرة.
+Installed standalone ViceHook.dll to mods\\ (installing VISE is recommended for full compatibility)	ثُبّت ViceHook.dll المستقل في mods\\ (يُنصح بتثبيت VISE لتوافق كامل)
+{} ('{}')	{1} («{2}»)
+Unsupported file type '{}'. Drop .zip, .luau, .lua, .asi, .dll, .addon64, ReShade preset .ini, or game stream assets.	نوع ملف غير مدعوم «{1}». أفلت ملفات .zip أو .luau أو .lua أو .asi أو .dll أو .addon64 أو إعداد ReShade بصيغة .ini أو ملفات اللعبة.
+Skipped installer '{}' inside '{}' (never auto-executed for safety)	تُخطي المثبّت «{1}» داخل «{2}» (لا يُشغَّل أبدًا حفاظًا على الأمان)
+Skipped bundled '{}' from '{}' (VISE provides built-in ViceHook support)	تُخطي «{1}» المرفق في «{2}» (يوفر VISE دعم ViceHook)
+{} ('{}' inside '{}')	{1} («{2}» داخل «{3}»)
+Invalid or corrupt .zip archive	ملف .zip غير صالح أو تالف
+Archive contains too many files ({} > {})	يحتوي الأرشيف على ملفات أكثر من اللازم ({1} > {2})
+Refusing symlink inside .zip archive	رُفض الأرشيف: فيه رابط رمزي
+Refusing unsafe path (Zip-Slip) inside .zip archive	رُفض الأرشيف: فيه مسار غير آمن (Zip-Slip)
+Archive extracted size exceeds safety limit (2 GiB)	يتجاوز محتوى الأرشيف حد الأمان (2 GiB)
+Corrupt or mismatched entry size in .zip archive	حجم تالف أو غير مطابق داخل ملف .zip
+Folder contains too many files	يحتوي المجلد على ملفات أكثر من اللازم
+Folder exceeds safety size limit	يتجاوز المجلد حد الأمان
+No files selected to import	لم تُختر ملفات للاستيراد
+Cannot read '{}'	تعذّرت قراءة «{1}»
+Invalid mod filename	اسم مود غير صالح
+Invalid companion filename	اسم الملف المرافق غير صالح
+Standalone config file '{}' must be dropped together with its mod (or be a ReShade preset .ini)	يجب إفلات ملف الإعداد «{1}» مع المود نفسه (أو أن يكون إعداد ReShade بصيغة .ini)
+No supported mod files found in the selected items	لا توجد ملفات مودات مدعومة في العناصر المختارة
+Invalid VISE release JSON	رد إصدار VISE غير صالح
+Missing tag_name in VISE release JSON	لا يوجد tag_name في رد إصدار VISE
+Empty VISE tag_name	رقم إصدار VISE فارغ
+VISE release JSON missing assets array	لا توجد قائمة ملفات في رد إصدار VISE
+No Windows x64 VISE Runner Bundle .zip found in release	لا يوجد ملف VISE Runner Bundle .zip لنظام Windows x64 في هذا الإصدار
+Could not find latest VISE release tag in GitHub release page	لم يُعثر على أحدث إصدار من VISE في صفحة GitHub
+Custom VISE release URL check failed	فشل فحص عنوان VISE المخصّص
+VISE GitHub API ({}) and HTML release fallback both failed; use Import ZIP… for offline install	لم يستجب GitHub الخاص بـ VISE ({1}) ولا صفحة الإصدارات؛ استخدم «استيراد ZIP…» للتثبيت دون اتصال
+VISE archive must be a regular .zip file	يجب أن يكون أرشيف VISE ملف .zip عاديًا
+VISE archive exceeds maximum allowed size (100 MiB)	يتجاوز أرشيف VISE الحجم الأقصى (100 MiB)
+Unsafe path (Zip-Slip) in VISE archive	مسار غير آمن (Zip-Slip) في أرشيف VISE
+Could not parse existing vise-install-state.json	تعذّرت قراءة vise-install-state.json الموجود
+No previous VISE version cached for rollback	لا يوجد إصدار سابق محفوظ من VISE
+Cached VISE rollback is empty	الإصدار السابق المحفوظ من VISE فارغ
+VISE archive SHA-256 mismatch (expected {}, got {})	قيمة SHA-256 لأرشيف VISE غير مطابقة (المتوقع {1}، والفعلي {2})
+Could not open VISE bundle as a .zip archive	تعذّر فتح حزمة VISE كملف .zip
+VISE archive contains too many entries ({} > {})	يحتوي أرشيف VISE على عناصر أكثر من اللازم ({1} > {2})
+Refusing symlink inside VISE archive	رُفض أرشيف VISE: فيه رابط رمزي
+Duplicate path '{}' in VISE archive	المسار «{1}» مكرر في أرشيف VISE
+VISE archive extracted size exceeds limit (256 MiB)	يتجاوز محتوى أرشيف VISE الحد (256 MiB)
+Truncated or overlong entry '{}' in VISE archive	العنصر «{1}» ناقص أو أطول من اللازم في أرشيف VISE
+Archive is not a VISE Runner Bundle (missing vise-bundle.json)	الأرشيف ليس VISE Runner Bundle (لا يوجد vise-bundle.json)
+Archive is missing vise_core.dll	لا يوجد vise_core.dll في الأرشيف
+Archive is missing xinput1_4.dll	لا يوجد xinput1_4.dll في الأرشيف
+Staged xinput1_4.dll failed 64-bit PE verification	فشل ملف xinput1_4.dll المستخرج في تحقق PE بنظام 64 بت
+VISE bundle SHA256SUMS.txt lists missing file '{}'	يذكر SHA256SUMS.txt في حزمة VISE ملفًا غير موجود «{1}»
+VISE bundle integrity failure on '{}': SHA-256 mismatch	«{1}» تالف في حزمة VISE: قيمة SHA-256 غير مطابقة
+Could not parse vise-bundle.json	تعذّرت قراءة vise-bundle.json
+VISE is not installed	VISE غير مثبّت
+bin\\xinput1_4.dll does not belong to VISE; refusing to pause a foreign proxy	bin\\xinput1_4.dll لا يخص VISE؛ لن يُوقَف وسيط آخر
+VISE Trainer Menu plugin (vise-menu.asi) not found	لم يُعثر على إضافة قائمة المدرّب VISE (vise-menu.asi)
+Native hardware probing requires Windows	يتطلب فحص الجهاز نظام Windows
+CPU instruction support	تعليمات المعالج
+x86-64-v3 available.	x86-64-v3 متاح.
+This build requires x86-64-v3. Missing {}. Launching can fail with 0xC000001D.	تتطلب هذه النسخة x86-64-v3. الناقص: {1}. قد يفشل التشغيل بالرمز 0xC000001D.
+Use a CPU and operating environment that expose the required instructions.	استخدم معالجًا ونظامًا يوفران التعليمات المطلوبة.
+No hardware adapter was available to verify bindless support.	لا توجد بطاقة متاحة للتحقق من دعم bindless.
+{} reports SM {}.{}, Binding Tier {}, direct heap indexing {}, enhanced barriers {}, {} view descriptors and {} samplers.	{1}: SM {2}.{3}، Binding Tier {4}، فهرسة مباشرة للكومة {5}، حواجز محسّنة {6}، {7} واصف عرض و{8} samplers.
+Bindless Ready	Bindless جاهز
+Bindless Not Ready	Bindless غير جاهز
+Install current Windows and GPU driver updates or select an adapter with SM 6.6, Tier 3, enhanced barriers, direct heap indexing, 1,000,000 views and 2,048 samplers.	حدّث Windows وبرنامج تشغيل البطاقة، أو اختر بطاقة تدعم SM 6.6 وTier 3 والحواجز المحسّنة والفهرسة المباشرة للكومة و1,000,000 عرض و2,048 samplers.
+GPU upload heaps	الرفع المباشر إلى البطاقة
+D3D12 OPTIONS16 reports GPU upload heap support.	يفيد D3D12 OPTIONS16 بدعم الرفع المباشر إلى البطاقة.
+GPU upload heaps are unavailable. Uploads can be slower. Windows and GPU driver support also affect OPTIONS16.	الرفع المباشر إلى البطاقة غير متاح، وقد يكون الرفع أبطأ. يؤثر Windows وبرنامج التشغيل أيضًا في OPTIONS16.
+Enable Above 4G Decoding and Resizable BAR (or Smart Access Memory) in firmware and update Windows and the graphics driver.	فعّل Above 4G Decoding وResizable BAR (أو Smart Access Memory) في BIOS وحدّث Windows وبرنامج تشغيل البطاقة.
+Source volume	قرص المصدر
+Install volume	قرص التثبيت
+Source filesystem	نظام ملفات المصدر
+Install filesystem	نظام ملفات التثبيت
+Found in the install folder ({} bytes, file version {}).	موجود في مجلد التثبيت ({1} بايت، إصدار الملف {2}).
+Restore the bundled DirectStorage 1.4 DLL pair.	استعد ملفي DLL المرفقين لـ DirectStorage 1.4.
+{} is missing or empty in the install folder.	{1} غير موجود أو فارغ في مجلد التثبيت.
+Restore both DirectStorage 1.4 DLLs from the launcher package.	استعد ملفي DLL لـ DirectStorage 1.4 من حزمة المشغّل.
+Windows 11 and an NTFS NVMe install meet the platform prerequisites. Driver and filter support determines actual availability.	يستوفي Windows 11 والتثبيت على قرص NVMe بنظام NTFS المتطلبات. ويعتمد التوفر الفعلي على برنامج التشغيل والمرشّحات.
+The normal storage path is available. BypassIO needs Windows 11, NTFS and NVMe for the install (Windows 11 {}, filesystem {}, NVMe {}).	مسار التخزين العادي متاح. يحتاج BypassIO إلى Windows 11 وNTFS وNVMe لقرص التثبيت (Windows 11 {1}، نظام الملفات {2}، NVMe {3}).
+The selected GPU matches pc-pack.json.	البطاقة المختارة مطابقة لملف pc-pack.json.
+The selected GPU does not match the optional pc-pack.json profile.	البطاقة المختارة لا تطابق الملف الاختياري pc-pack.json.
+A matching GPU profile could not be verified in pc-pack.json.	تعذّر التحقق من وجود ملف مطابق للبطاقة في pc-pack.json.
+PC pack GPU profile	ملف البطاقة في حزمة PC
+Windows build unavailable	إصدار Windows غير معروف
+App-local Agility SDK {} is active on {}.	حزمة Agility SDK {1} المرفقة نشطة على {2}.
+{} could not load D3D12/D3D12Core.dll through SDKConfiguration1 ({}). Using Windows D3D12.	تعذّر على {1} تحميل D3D12/D3D12Core.dll عبر SDKConfiguration1 ({2}). يُستخدم D3D12 الخاص بـ Windows.
+Install Windows 10 build 19045.3393 or later, or use Windows 11.	ثبّت Windows 10 بالإصدار 19045.3393 أو أحدث، أو استخدم Windows 11.
+App-local Agility could not initialize on {} ({}). Using Windows D3D12.	تعذّر تشغيل Agility المرفق على {1} ({2}). يُستخدم D3D12 الخاص بـ Windows.
+Repair the bundled D3D12 directory and install current Windows and GPU driver updates.	أصلح مجلد D3D12 المرفق وحدّث Windows وبرنامج تشغيل البطاقة.
+Using Windows D3D12 on {}. App-local Agility is absent.	يُستخدم D3D12 الخاص بـ Windows على {1}. Agility المرفق غير موجود.
+Could not create a D3D12 device on {}. {}	تعذّر إنشاء جهاز D3D12 على {1}. {2}
+Select a D3D12-capable hardware adapter and update Windows (Windows 10 build 19045.3393 or later) and the GPU driver.	اختر بطاقة تدعم D3D12 وحدّث Windows (Windows 10 بالإصدار 19045.3393 أو أحدث) وبرنامج التشغيل.
+D3D12 runtime	بيئة D3D12
+ Update to this floor for Streamline and Reflex.	 حدّث إلى هذا الإصدار على الأقل من أجل Streamline وReflex.
+Graphics driver	برنامج تشغيل البطاقة
+No vendor-specific driver floor could be checked.	لا يوجد حد أدنى معروف لإصدار برنامج التشغيل لهذه الشركة.
+{} driver {} meets {}.{}	برنامج تشغيل {1} {2} يستوفي الحد {3}.{4}
+{} driver {} is below {}.{}	برنامج تشغيل {1} {2} أقدم من {3}.{4}
+Install a current driver from the GPU or PC vendor.	ثبّت برنامج تشغيل حديثًا من الشركة المصنّعة للبطاقة أو الجهاز.
+{} driver version could not be verified against {}.{}	تعذّرت مقارنة إصدار برنامج تشغيل {1} بالحد {2}.{3}
+Check the installed version in the GPU driver's control panel.	تحقق من الإصدار المثبّت في لوحة تحكم برنامج التشغيل.
+{} GiB ({} bytes)	{1} GiB ({2} بايت)
+{} needed vs {} available for required texture packs.	المطلوب {1} والمتاح {2} لحزم الخامات المطلوبة.
+Free space before baking DirectStorage texture packs.	حرّر مساحة قبل تحضير حزم خامات DirectStorage.
+{} available.	{1} متاحة.
+{} needed for required texture packs. Available space is unknown.	المطلوب {1} لحزم الخامات المطلوبة. المساحة المتاحة غير معروفة.
+Available space could not be measured.	تعذّر قياس المساحة المتاحة.
+NTFS supports large pack and cache files.	يدعم NTFS ملفات الحزم والذاكرة الكبيرة.
+FAT32 caps individual files below 4 GiB. Large archives, .txp packs or caches may exceed that limit.	يحد FAT32 كل ملف بأقل من 4 GiB. قد تتجاوز الأرشيفات الكبيرة أو حزم .txp أو الذاكرة هذا الحد.
+Use an NTFS volume for large files.	استخدم قرصًا بنظام NTFS للملفات الكبيرة.
+exFAT supports large files. DirectStorage uses its normal I/O path.	يدعم exFAT الملفات الكبيرة. ويستخدم DirectStorage مسار القراءة العادي.
+NTFS and its BypassIO prerequisites could not be confirmed.	تعذّر تأكيد NTFS ومتطلبات BypassIO.
+The selected DXGI adapter is software-only	بطاقة DXGI المختارة برمجية فقط
+App-local Agility failed ({}). Windows D3D12 failed ({}).	فشل Agility المرفق ({1}). وفشل D3D12 الخاص بـ Windows ({2}).
+Windows D3D12 failed ({}).	فشل D3D12 الخاص بـ Windows ({1}).
+Cannot open the installation folder	تعذّر فتح مجلد التثبيت
+Setup is already running for this installation	التجهيز قيد التنفيذ بالفعل لهذا التثبيت
+Cannot understand {}	تعذّر فهم {1}
+{} uses unsupported schema {}	يستخدم {1} الصيغة غير المدعومة {2}
+Cannot write the setup journal	تعذّرت كتابة سجل التجهيز
+Cannot save {}	تعذّر حفظ {1}
+game_scarlett_master.exe (or scarlett.exe)	game_scarlett_master.exe (أو scarlett.exe)
+content archives (.rpf)	أرشيفات المحتوى (.rpf)
+texture archives (.ttpf)	أرشيفات الخامات (.ttpf)
+The source game folder is not at {}. Reconnect the drive or choose the folder again.	مجلد مصدر اللعبة غير موجود في {1}. أعد توصيل القرص أو اختر المجلد من جديد.
+The source game folder {} is missing {}. Repair the game files or choose another folder.	ينقص {2} في مجلد مصدر اللعبة {1}. أصلح ملفات اللعبة أو اختر مجلدًا آخر.
+Cannot list the source game folder {}	تعذّر سرد محتوى مجلد مصدر اللعبة {1}
+Cannot read a texture archive in the source game folder	تعذّرت قراءة أحد أرشيفات الخامات في مجلد مصدر اللعبة
+{} does not match {}	{1} لا يطابق {2}
+{} is not for a direct launch installation	{1} لا يخص تثبيتًا للتشغيل المباشر
+{} has an invalid file list	قائمة الملفات في {1} غير صالحة
+{} does not list {}	{1} لا يذكر {2}
+{} was changed after setup	تغيّر {1} بعد التجهيز
+Cannot clear {}	تعذّر إفراغ {1}
+Cannot create {}	تعذّر إنشاء {1}
+Cannot move {} to {}	تعذّر نقل {1} إلى {2}
+Cannot remove {}	تعذّرت إزالة {1}
+The setup tool did not produce {}	لم تُنتج أداة التجهيز {1}
+The previous files could not be restored yet ({}). Run setup again to finish restoring them	تعذّرت استعادة الملفات السابقة حتى الآن ({1}). أعد التجهيز لإكمال استعادتها
+Open the launcher and run setup again	افتح المشغّل وأعد التجهيز
+The prepared shader pack is missing or incomplete. {}	حزمة الشيدرات المحضّرة غير موجودة أو ناقصة. {1}
+A shader setup file is missing or changed: {}. {}	أحد ملفات تحضير الشيدرات غير موجود أو تغيّر: {1}. {2}
+The prepared shader pack belongs to another build. {}	حزمة الشيدرات المحضّرة تخص نسخة أخرى. {1}
+The prepared shader pack uses an older cache format. {}	تستخدم حزمة الشيدرات المحضّرة صيغة أقدم. {1}
+Setup has not finished for this installation. {}	لم يكتمل تجهيز هذا التثبيت. {1}
+The converted runtime does not match the setup journal. {}	اللعبة المحوّلة لا تطابق سجل التجهيز. {1}
+The runtime variant has changed. {} to install the {} runtime	تغيّر نوع المحرك. {1} لتثبيت المحرك {2}
+The update changed {}. {} to update the executable and keep the texture packs	غيّر التحديث {1}. {2} لتحديث الملف التنفيذي مع إبقاء حزم الخامات
+{} does not name its source game	{1} لا يذكر اللعبة المصدر
+The source game files in {} changed since setup. {}	تغيّرت ملفات اللعبة المصدر في {1} منذ التجهيز. {2}
+Check the source texture archives in Native Setup	افحص أرشيفات خامات المصدر في «تجهيز اللعبة»
+Repair the pack records in Native Setup	أصلح سجلات الحزم في «تجهيز اللعبة»
+Finish texture baking in Native Setup before playing ({} / {} texture packs verified)	أكمل تحضير الخامات في «تجهيز اللعبة» قبل اللعب (تم التحقق من {1} / {2} حزمة)
+{} has no file list	لا توجد قائمة ملفات في {1}
+The launcher package is missing {}. Extract it again	ينقص {1} في حزمة المشغّل. استخرجها من جديد
+Choose a folder, not a whole drive	اختر مجلدًا، وليس قرصًا كاملًا
+Cannot create a temporary folder in {}	تعذّر إنشاء مجلد مؤقت في {1}
+{} already has files in it. Choose an empty folder	يحتوي {1} على ملفات بالفعل. اختر مجلدًا فارغًا
+Cannot copy {}	تعذّر نسخ {1}
+Moved the install folder	نُقل مجلد التثبيت
+Setup was cancelled. Finished work is kept, so it continues from here.	أُلغي التجهيز. يبقى ما أُنجز محفوظًا، وسيتابع من هنا.
+Cannot start {}	تعذّر تشغيل {1}
+Cannot supervise the setup tool	تعذّرت مراقبة أداة التجهيز
+The shader tool made shaders in an older format. Update or reinstall the launcher package	أنشأت أداة الشيدرات ملفات بصيغة أقدم. حدّث المشغّل أو أعد تثبيته
+The shader pack is incomplete: {} of {} shaders were prepared	حزمة الشيدرات ناقصة: حُضّر {1} من {2} شيدر
+The shader pack did not pass verification	لم تجتز حزمة الشيدرات التحقق
+no exit code	دون رمز خروج
+exit code {}	رمز الخروج {1}
+{} stopped with {}. {}	توقف {1} مع {2}. {3}
+The damaged texture pack {} was removed. Run setup again to prepare it	أُزيلت حزمة الخامات التالفة {1}. أعد التجهيز لتحضيرها
+The texture pack header does not match the baker's completion receipt	ترويسة حزمة الخامات لا تطابق إيصال إكمال التحضير
+Cannot understand the shader profile {}	تعذّر فهم ملف الشيدرات {1}
+The shader profile has an unsupported switch {}	في ملف الشيدرات خيار غير مدعوم {1}
+This installation is playing or already baking texture packs	هذا التثبيت قيد اللعب أو يحضّر الخامات بالفعل
+Prepare the selected source folder before baking its texture packs	جهّز مجلد المصدر المختار قبل تحضير حزم خاماته
+Executable and shader setup complete	اكتمل تجهيز الملف التنفيذي والشيدرات
+The game or a settings save is using this installation. Close it, then continue setup	اللعبة أو عملية حفظ إعدادات تستخدم هذا التثبيت. أغلقها ثم تابع التجهيز
+Close the game, then continue setup	أغلق اللعبة ثم تابع التجهيز
+Checking the source game folder	فحص مجلد مصدر اللعبة
+This installation is missing {}. Update or reinstall the launcher package	ينقص {1} في هذا التثبيت. حدّث المشغّل أو أعد تثبيته
+The installation cannot be inside the source game folder. Move it to another folder	لا يمكن أن يكون التثبيت داخل مجلد مصدر اللعبة. انقله إلى مجلد آخر
+The installation and source game folder names must be valid Unicode	يجب أن يكون اسما مجلدي التثبيت والمصدر بترميز Unicode صالح
+Found {} content archives and {} texture archives	عُثر على {1} من أرشيفات المحتوى و{2} من أرشيفات الخامات
+The converted game is already up to date	اللعبة المحوّلة محدّثة بالفعل
+Converting the game executable	تحويل الملف التنفيذي للعبة
+The converted game does not match this source game or build	اللعبة المحوّلة لا تطابق هذه اللعبة المصدر أو هذه النسخة
+Verifying the converted game	التحقق من اللعبة المحوّلة
+The converted game did not pass verification	لم تجتز اللعبة المحوّلة التحقق
+The converted game is verified	تم التحقق من اللعبة المحوّلة
+The texture compression level must be from 1 to 12	يجب أن يكون مستوى ضغط الخامات من 1 إلى 12
+The source folder contains conflicting texture archive names	يحتوي مجلد المصدر على أرشيفات خامات بأسماء متعارضة
+Texture packs are already up to date	حزم الخامات محدّثة بالفعل
+Verifying existing pack {} of {} · {}	فحص الحزمة الموجودة {1} من {2} · {3}
+Finished checking existing texture packs	انتهى فحص حزم الخامات الموجودة
+Preparing texture archive {} of {}	تحضير أرشيف الخامات {1} من {2}
+Prepared {} texture archives	حُضّر {1} من أرشيفات الخامات
+Texture setup stopped. Finished archives are kept for the next run	توقف تحضير الخامات. تبقى الأرشيفات المكتملة للمرة القادمة
+The texture tool did not produce {}	لم تُنتج أداة الخامات {1}
+Verifying texture pack {} of {}	فحص حزمة الخامات {1} من {2}
+Texture packs are verified	تم التحقق من حزم الخامات
+Cannot remove the damaged texture pack {}	تعذّرت إزالة حزمة الخامات التالفة {1}
+The shader setup file {} needs a full path	يحتاج ملف تحضير الشيدرات {1} إلى مسار كامل
+The shader pack is already up to date	حزمة الشيدرات محدّثة بالفعل
+Preparing shaders for this PC	تحضير الشيدرات لهذا الجهاز
+Preparing shaders for this PC ({} of {})	تحضير الشيدرات لهذا الجهاز ({1} من {2})
+Shader setup stopped	توقف تحضير الشيدرات
+The shader tool did not write its summary	لم تكتب أداة الشيدرات ملخصها
+Cannot understand the shader tool summary	تعذّر فهم ملخص أداة الشيدرات
+Verifying the shader pack	التحقق من حزمة الشيدرات
+Cannot understand the shader verification	تعذّر فهم نتيجة التحقق من الشيدرات
+The shader pack is verified	تم التحقق من حزمة الشيدرات
+Windows driver profile check skipped under Wine/Proton	تُخطي فحص ملف برنامج التشغيل تحت Wine/Proton
+Could not confirm which NVIDIA profile options this engine build supports, so the driver profile was left unchanged. Try again; if it keeps failing, verify or reinstall the engine files.	تعذّر تأكيد خيارات ملف NVIDIA التي تدعمها هذه النسخة، لذا لم يُغيَّر الملف. حاول من جديد؛ وإذا استمر الفشل فتحقق من ملفات المحرك أو أعد تثبيتها.
+previous install	التثبيت السابق
+missing user profile	ملف المستخدم غير موجود
+Unsupported engine binary for NVIDIA shader heap: {}	ملف محرك غير مدعوم لذاكرة شيدرات NVIDIA: {1}
+Missing NVIDIA adapter identifier	معرّف بطاقة NVIDIA غير موجود
+Unsupported NVIDIA shader heap target: {} (expected 1024, 2048 or 3072 MiB)	حجم غير مدعوم لذاكرة شيدرات NVIDIA: {1} (المتوقع 1024 أو 2048 أو 3072 MiB)
+Unsupported NVIDIA shader heap target: {} MiB (expected 1024, 2048 or 3072)	حجم غير مدعوم لذاكرة شيدرات NVIDIA: {1} MiB (المتوقع 1024 أو 2048 أو 3072)
+Cannot decline NVIDIA shader heap offer in state {}	لا يمكن رفض عرض ذاكرة شيدرات NVIDIA في الحالة {1}
+NVIDIA shader heap update is not currently available (state: {})	لا يمكن تحديث ذاكرة شيدرات NVIDIA حاليًا (الحالة: {1})
+NVIDIA shader heap is already {} MiB (above {} MiB target); refusing to downgrade	ذاكرة شيدرات NVIDIA حجمها {1} MiB بالفعل (أعلى من الهدف {2} MiB)؛ لن تُخفَّض
+NVIDIA shader heap is already at least {} MiB	ذاكرة شيدرات NVIDIA لا تقل عن {1} MiB بالفعل
+NVIDIA shader heap state changed on disk; please retry	تغيّرت حالة ذاكرة شيدرات NVIDIA على القرص؛ حاول من جديد
+heap wait failed	فشل انتظار الإصلاح
+NVIDIA profile unavailable for this build	ملف NVIDIA غير متاح لهذه النسخة
+Missing NVIDIA tool	أداة NVIDIA غير موجودة
+unknown profile	ملف غير معروف
+Missing executable	الملف التنفيذي غير موجود
+NVIDIA profile check failed ({})	فشل فحص ملف NVIDIA ({1})
+Missing sl.interposer.dll	ملف sl.interposer.dll غير موجود
+invalid {}	{1} غير صالح
+Missing nvngx_dlssg.dll	ملف nvngx_dlssg.dll غير موجود
+invalid nvngx_dlssg.dll	ملف nvngx_dlssg.dll غير صالح
+Missing nvngx_dlss.dll	ملف nvngx_dlss.dll غير موجود
+invalid nvngx_dlss.dll	ملف nvngx_dlss.dll غير صالح
+Missing nvngx_dlssd.dll	ملف nvngx_dlssd.dll غير موجود
+invalid nvngx_dlssd.dll	ملف nvngx_dlssd.dll غير صالح
+nvngx_dlssnr.dll is missing; DLSS 5 disabled for this run	ملف nvngx_dlssnr.dll غير موجود؛ عُطّل DLSS 5 لهذه المرة
+{} is unsigned or modified ({}); DLSS 5 disabled for this run (set LARP_DLSS_NR_VERIFY=0 to bypass)	{1} غير موقّع أو معدّل ({2})؛ عُطّل DLSS 5 لهذه المرة (يتخطى LARP_DLSS_NR_VERIFY=0 هذا التحقق)
+Missing bin/streamline/{}. Re-extract the full Satella release archive (or place NVIDIA Streamline SDK DLLs in bin/streamline/), or switch Frame gen backend to Native (NGX) / Frame generator to XeSS or FSR.	الملف bin/streamline/{1} غير موجود. استخرج حزمة Satella الكاملة من جديد (أو ضع ملفات NVIDIA Streamline في bin/streamline/)، أو بدّل توليد الإطارات إلى Native (NGX) أو XeSS أو FSR.
+the file is not a 64-bit Windows DLL	الملف ليس ملف DLL لـ Windows بنظام 64 بت
+the file has no signature. Use the original file signed by NVIDIA	الملف غير موقّع. استخدم الملف الأصلي الموقّع من NVIDIA
+the file is cut short. Copy or download it again	الملف ناقص. انسخه أو نزّله من جديد
+Authenticode verification failed	فشل التحقق من توقيع Authenticode
+signer certificate	شهادة الموقّع
+expected NVIDIA Corporation	المتوقع: NVIDIA Corporation
+Pagefile not changed: {}: has {} GB free and the fix needs {} GB. Free up space, or set the pagefile yourself with Manual.	لم يتغير ملف ترحيل الصفحات: على القرص {1}: مساحة {2} GB متاحة والإصلاح يحتاج {3} GB. حرّر مساحة أو اضبطه بنفسك عبر «يدوي».
+Not enough free space on the system drive (Win32 error 112)	لا توجد مساحة كافية على قرص النظام (خطأ Win32 رقم 112)
+Could not read the system drive and memory size	تعذّرت قراءة قرص النظام وحجم الذاكرة
+Failed to start the elevated pagefile setup	تعذّر بدء ضبط ملف ترحيل الصفحات بصلاحيات المسؤول
+Failed to set the Windows pagefile: {}	تعذّر ضبط ملف ترحيل الصفحات في Windows: {1}
+Windows did not keep the new pagefile setting	لم يحتفظ Windows بالإعداد الجديد لملف ترحيل الصفحات
+Commit limit {} GB	حد الذاكرة المتاحة {1} GB
+Total commit limit ({} MiB) meets 24 GB recommendation.	إجمالي حد الذاكرة ({1} MiB) يستوفي 24 GB الموصى بها.
+Reboot Windows once	أعد تشغيل Windows مرة واحدة
+Low commit limit ({} GB)	حد الذاكرة منخفض ({1} GB)
+Windows can hand out only RAM + pagefile ({} MiB here, the commit limit). Compiling the game's shaders needs about 24 GB of it; below that the game can crash with out-of-memory. Fix pagefile (Admin) sets a 16-32 GB pagefile on the system drive and keeps 8 GB of disk free; reboot once afterwards. Manual opens the Windows performance options.	لا يستطيع Windows أن يمنح سوى RAM مع ملف ترحيل الصفحات (هنا {1} MiB). يحتاج تجميع شيدرات اللعبة إلى نحو 24 GB؛ وبأقل من ذلك قد تتعطل اللعبة لنفاد الذاكرة. «إصلاح (مسؤول)» يضبط ملفًا بحجم 16-32 GB على قرص النظام ويُبقي 8 GB متاحة؛ أعد التشغيل مرة بعدها. و«يدوي» يفتح خيارات أداء Windows.
+Increase Windows pagefile to >= 24 GB	ارفع ملف ترحيل الصفحات في Windows إلى 24 GB أو أكثر
+Older NVIDIA driver ({})	برنامج تشغيل NVIDIA قديم ({1})
+NVIDIA driver {} is older than recommended (576.00+). Updating is recommended if you hit DXGI or DLSS issues.	برنامج تشغيل NVIDIA {1} أقدم من الموصى به (576.00+). يُنصح بالتحديث إذا واجهت مشكلات في DXGI أو DLSS.
+Update NVIDIA driver to 576.00+	حدّث برنامج تشغيل NVIDIA إلى 576.00+
+NVIDIA driver {}	برنامج تشغيل NVIDIA {1}
+Driver {} is supported.	برنامج التشغيل {1} مدعوم.
+Windows NVIDIA driver profile (DRS) checks are skipped under Wine/Proton.	تُتخطى فحوص ملف برنامج تشغيل NVIDIA (DRS) تحت Wine/Proton.
+NVIDIA shader heap too small ({} MiB)	ذاكرة شيدرات NVIDIA أصغر من اللازم ({1} MiB)
+Current NVIDIA shader heap is {} MiB (< {} MiB). Increase it to prevent 0x887A0005 Device Removed crashes.	حجم ذاكرة شيدرات NVIDIA الحالي {1} MiB (أقل من {2} MiB). ارفعه لتجنب أعطال 0x887A0005 (Device Removed).
+Fix NVIDIA shader heap	إصلاح ذاكرة شيدرات NVIDIA
+NVIDIA shader heap {} MiB	ذاكرة شيدرات NVIDIA بحجم {1} MiB
+Shader heap ({} MiB) is adequate.	ذاكرة الشيدرات ({1} MiB) كافية.
+Hardware-accelerated GPU scheduling (HAGS) is Off	جدولة GPU المسرّعة بالأجهزة (HAGS) معطّلة
+Frame Generation requires Windows Hardware-accelerated GPU scheduling (HAGS) to be enabled.	يتطلب توليد الإطارات تفعيل جدولة GPU المسرّعة بالأجهزة (HAGS) في Windows.
+Enable HAGS in Windows Graphics Settings	فعّل HAGS في إعدادات رسومات Windows
+Windows Developer Mode is Off	وضع المطوّر في Windows معطّل
+Enable Windows Developer Mode for Frame Generation and to avoid D3D12 background-caching CPU overhead.	فعّل وضع المطوّر في Windows من أجل توليد الإطارات ولتجنب عبء D3D12 الإضافي على المعالج.
+Open Windows Developer Settings	فتح إعدادات المطوّر في Windows
+Perf tip: Enable Windows Developer Mode	نصيحة للأداء: فعّل وضع المطوّر في Windows
+Enabling Windows Developer Mode avoids D3D12 background-caching CPU overhead (non-blocking).	تفعيل وضع المطوّر في Windows يجنّب المعالج عبء D3D12 الإضافي (غير ملزم).
+RAM running at base JEDEC speed ({} MT/s)	ذاكرة RAM تعمل بالسرعة الأساسية JEDEC ({1} MT/s)
+Memory appears to be running at stock JEDEC speed without XMP/EXPO enabled, which reduces CPU frame times.	يبدو أن الذاكرة تعمل بسرعة JEDEC الأصلية دون XMP/EXPO، مما يبطئ المعالج.
+Enable XMP/EXPO in BIOS	فعّل XMP/EXPO في BIOS
+Windows Power Plan is set to Power Saver	خطة الطاقة في Windows مضبوطة على توفير الطاقة
+Power Saver throttles CPU boost clocks and increases frame-time stutter. Switch to Balanced or High Performance.	يخفّض توفير الطاقة سرعة المعالج ويزيد التقطيع. بدّل إلى «متوازن» أو «أداء عالٍ».
+Open Windows Power Settings	فتح إعدادات الطاقة في Windows
+Game folder is missing {}	ينقص {1} في مجلد اللعبة
+{} has no {}. The game closes a few seconds after it starts without them.	{1}: ينقص {2}. تُغلق اللعبة بعد ثوانٍ من بدئها دونها.
+Verify or reinstall the game files	تحقق من ملفات اللعبة أو أعد تثبيتها
+{} bytes	{1} بايت
+Unsupported game build	إصدار اللعبة غير مدعوم
+{} is {}; the supported build has {} bytes.	حجم {1} هو {2}؛ والنسخة المدعومة حجمها {3} بايت.
+Install the supported game build	ثبّت إصدار اللعبة المدعوم
+{} has no {}.	{1}: ينقص {2}.
+Game files present	ملفات اللعبة موجودة
+{} holds every file the game needs.	يحتوي {1} على كل الملفات التي تحتاجها اللعبة.
+The GPU driver reset or timed out. Check your NVIDIA shader heap (>= {} MiB) and GPU driver (>= {}.{}), or clear the shader cache.	أُعيد ضبط برنامج تشغيل البطاقة أو توقف عن الاستجابة. تحقق من ذاكرة شيدرات NVIDIA (‏{1} MiB أو أكثر) ومن برنامج التشغيل ({2}.{3} أو أحدث)، أو أفرغ ذاكرة الشيدرات.
+the Intel graphics driver	برنامج تشغيل بطاقة Intel
+your graphics driver	برنامج تشغيل بطاقتك
+The GPU driver reset or timed out. Update {}, remove any GPU overclock or undervolt, lower texture and ray tracing quality if video memory is full, or clear the shader cache.	أُعيد ضبط برنامج تشغيل البطاقة أو توقف عن الاستجابة. حدّث {1}، وأزل أي كسر سرعة أو خفض جهد للبطاقة، واخفض جودة الخامات وتتبع الأشعة إذا امتلأت ذاكرة البطاقة، أو أفرغ ذاكرة الشيدرات.
+GPU Device Removed / Hung (DXGI)	توقفت البطاقة عن الاستجابة (DXGI)
+Stack Buffer Overrun (0xC0000409)	تجاوز سعة المكدس (0xC0000409)
+The runtime exited with STATUS_STACK_BUFFER_OVERRUN. This is often caused by conflicting overlays, outdated drivers, or a corrupted shader cache.	أُغلقت اللعبة مع STATUS_STACK_BUFFER_OVERRUN. السبب غالبًا واجهات عرض متعارضة أو برامج تشغيل قديمة أو ذاكرة شيدرات تالفة.
+The runtime encountered an illegal CPU instruction. Switch to the universal x86-64-v3 binary (bin\\larp.exe) and try again.	صادفت اللعبة تعليمة لا يدعمها المعالج. بدّل إلى النسخة العامة x86-64-v3 (bin\\larp.exe) وحاول من جديد.
+The native runtime encountered an illegal CPU instruction. Run Native Setup to verify the runtime for this PC. If the crash repeats, create a bug report.	صادفت اللعبة تعليمة لا يدعمها المعالج. أجرِ تجهيز اللعبة للتحقق من المحرك على هذا الجهاز. وإذا تكرر العطل فأنشئ تقرير خطأ.
+CPU Instruction Set Mismatch (0xC000001D)	تعليمات لا تناسب المعالج (0xC000001D)
+Unsupported CPU (NOCP / Missing AVX2+FMA)	معالج غير مدعوم (NOCP / دون AVX2+FMA)
+This CPU does not advertise required x86-64-v3 (AVX2/FMA) features needed by the runtime.	لا يوفر هذا المعالج ميزات x86-64-v3 (AVX2/FMA) التي تحتاجها اللعبة.
+Access Violation (0xC0000005)	انتهاك الوصول إلى الذاكرة (0xC0000005)
+The game crashed with a memory access violation. Try clearing the shader cache or restoring your last working settings.	تعطلت اللعبة بسبب وصول غير صالح إلى الذاكرة. جرّب إفراغ ذاكرة الشيدرات أو استعادة آخر إعدادات عملت.
+Game exited unexpectedly ({})	أُغلقت اللعبة بشكل غير متوقع ({1})
+The game closed with a non-zero exit code. Review logs or create a problem report.	أُغلقت اللعبة برمز خطأ. راجع السجلات أو أنشئ تقريرًا.
+ Mods or VISE were active during this session — try Relaunch Without Mods to rule out a mod crash.	 كانت المودات أو VISE نشطة في هذه الجلسة — جرّب «إعادة التشغيل دون مودات» لاستبعاد هذا السبب.
+Skipped faulting shader pipeline(s)	تُخطيت الشيدرات المعطوبة
+Switching CPU binaries requires a hosted installation	تبديل نسخة المعالج يتطلب تثبيتًا مستضافًا
+Forced x86-64-v3 CPU binary	فُرضت نسخة المعالج x86-64-v3
+Low-Spec 8GB	Low-Spec 8GB
+Choose a .toml preset	اختر إعدادًا جاهزًا بصيغة .toml
+Cannot read preset file	تعذّرت قراءة ملف الإعداد الجاهز
+Preset file must be UTF-8 text	يجب أن يكون ملف الإعداد الجاهز نصًا بترميز UTF-8
+Imported preset	إعداد جاهز مستورد
+Graphics device removed. Check GPU driver and NVIDIA shader heap size.	أزال النظام جهاز الرسوميات. تحقق من برنامج التشغيل ومن حجم ذاكرة شيدرات NVIDIA.
+Graphics device removed. Update the GPU driver, then check video memory use and GPU overclocks.	أزال النظام جهاز الرسوميات. حدّث برنامج التشغيل، ثم تحقق من استهلاك ذاكرة البطاقة ومن كسر السرعة.
+Graphics device hung. Try a clean session without frame generation or mods.	توقف جهاز الرسوميات عن الاستجابة. جرّب جلسة نظيفة دون توليد إطارات أو مودات.
+Access violation. Try the last working settings.	انتهاك الوصول إلى الذاكرة. جرّب آخر إعدادات عملت.
+Generic exit 1. Verify signed files and check Windows Security for matching events.	خروج عام بالرمز 1. تحقق من الملفات الموقّعة ومن «أمن Windows».
+Clean exit	إغلاق طبيعي
+Unclassified exit	إغلاق غير مصنّف
+No recorded exit code.	لم يُسجَّل رمز خروج.
+Too many report files	ملفات التقرير أكثر من اللازم
+Report exceeds 16 MiB	يتجاوز التقرير 16 MiB
+Unexpected save entry	عنصر غير متوقع في ملفات الحفظ
+Missing build version	رقم النسخة غير موجود
+Too many reports in one second	تقارير أكثر من اللازم في ثانية واحدة
+Save is a reparse point	ملف الحفظ نقطة ربط
+Save path changed	تغيّر مسار ملف الحفظ
+Expected a plain save file	كان المتوقع ملف حفظ عاديًا
+Save snapshot exceeds 8 MiB	تتجاوز نسخة الحفظ 8 MiB
+Save changed while reading	تغيّر ملف الحفظ أثناء القراءة
+Too many save files	ملفات الحفظ أكثر من اللازم
+No local saves found	لم يُعثر على ملفات حفظ محلية
+No complete local save found	لم يُعثر على ملف حفظ محلي مكتمل
+Save disappeared	اختفى ملف الحفظ
+Save changed during report	تغيّر ملف الحفظ أثناء إعداد التقرير
+Save blocked by privacy check. Turn off Include latest save and try again.	منع فحص الخصوصية تضمين ملف الحفظ. عطّل «تضمين آخر ملف حفظ» وحاول من جديد.
+Select your game folder first, then import saves	اختر مجلد اللعبة أولًا ثم استورد ملفات الحفظ
+Sibling install ({})	تثبيت مجاور ({1})
+{} is not a save file	{1} ليس ملف حفظ
+{} is a link to another folder. Save folders have to hold the real files	{1} رابط إلى مجلد آخر. يجب أن تحتوي مجلدات الحفظ على الملفات الحقيقية
+{} is not a save path	{1} ليس مسار حفظ
+{} changed while it was being copied	تغيّر {1} أثناء نسخه
+Invalid title ID	معرّف لعبة غير صالح
+Save has no folder	لا يوجد مجلد لملف الحفظ
+Save source must be a directory or .zip archive	يجب أن يكون مصدر الحفظ مجلدًا أو ملف .zip
+Saves in this folder link outside it. Select the real saves folder	ملفات الحفظ في هذا المجلد تشير إلى خارجه. اختر مجلد الحفظ الحقيقي
+Cannot read {} in this .zip	تعذّرت قراءة {1} في ملف .zip هذا
+{} in this .zip is not the size the .zip says it is	حجم {1} في ملف .zip هذا يختلف عن الحجم المذكور فيه
+This .zip holds {} files. A save .zip has at most {}	يحتوي ملف .zip هذا على {1} ملفًا. الحد الأقصى لملف حفظ .zip هو {2}
+{} in this .zip is a link. Remove it from the .zip and import again	{1} في ملف .zip هذا رابط. أزله من الملف واستورد من جديد
+The saves in this .zip add up to more than {} MB. Import a smaller .zip	يزيد مجموع ملفات الحفظ في ملف .zip هذا عن {1} MB. استورد ملفًا أصغر
+This .zip has no save files	لا توجد ملفات حفظ في ملف .zip هذا
+This .zip has more than one save for {}	في ملف .zip هذا أكثر من حفظ لـ {1}
+Refusing unsafe zip entry path {}	رُفض مسار غير آمن في ملف zip {1}
+{} in this .zip is larger than {} MB, so it is not a save file. Remove it from the .zip and import again	حجم {1} في ملف .zip هذا أكبر من {2} MB، فهو ليس ملف حفظ. أزله من الملف واستورد من جديد
+Save destination is unavailable	وجهة الحفظ غير متاحة
+Source and destination save folders are the same directory	مجلدا المصدر والوجهة للحفظ هما المجلد نفسه
+This folder contains the launcher's own saves. Select the folder that holds the saves to import	يحتوي هذا المجلد على ملفات حفظ المشغّل نفسه. اختر المجلد الذي فيه ملفات الحفظ المراد استيرادها
+These saves are already in the launcher's save folder	ملفات الحفظ هذه موجودة بالفعل في مجلد المشغّل
+This folder has saves for more than one game. Select one data\\<TitleId> folder	في هذا المجلد ملفات حفظ لأكثر من لعبة. اختر مجلد data\\<TitleId> واحدًا
+No saves found under data in this folder	لم يُعثر على ملفات حفظ تحت data في هذا المجلد
+Backup must reside under data/{}/save-backups	يجب أن تكون النسخة الاحتياطية في data/{1}/save-backups
+Cannot read this backup	تعذّرت قراءة هذه النسخة الاحتياطية
+This backup has no save files	لا توجد ملفات حفظ في هذه النسخة الاحتياطية
+Cannot prepare the new saves	تعذّر تحضير ملفات الحفظ الجديدة
+Cannot prepare {}	تعذّر تحضير {1}
+Cannot replace your saves. Your saves are unchanged	تعذّر استبدال ملفات حفظك. لم تتغير ملفاتك
+Replacing your saves stopped partway ({}). The next launch finishes putting them back from {}	توقف استبدال ملفات حفظك في منتصفه ({1}). سيكمل التشغيل القادم إعادتها من {2}
+Cannot start replacing your saves	تعذّر بدء استبدال ملفات حفظك
+A save import or restore was interrupted and could not be undone. Your previous saves are in {}	توقف استيراد أو استعادة لملفات الحفظ وتعذّر التراجع عنه. ملفات حفظك السابقة في {1}
+{} already exists	{1} موجود بالفعل
+Cannot move {}	تعذّر نقل {1}
+Choose dlssg-release-0.4.3-bugfix2-x64.zip	اختر dlssg-release-0.4.3-bugfix2-x64.zip
+Download v0.4.3-bugfix2	تنزيل v0.4.3-bugfix2
+SM86 frame generation install canceled	أُلغي تثبيت توليد الإطارات SM86
+Download exceeds the 200 MiB limit	يتجاوز التنزيل حد 200 MiB
+Downloading SM86 frame generation…	جارٍ تنزيل توليد الإطارات SM86…
+Could not download SM86 frame generation. You can also install a ZIP	تعذّر تنزيل توليد الإطارات SM86. يمكنك أيضًا تثبيت ملف ZIP
+SM86 ZIP failed SHA-256 verification	فشل ملف ZIP لـ SM86 في تحقق SHA-256
+The SM86 ZIP exceeds the 200 MiB limit	يتجاوز ملف ZIP لـ SM86 حد 200 MiB
+Verifying the SM86 ZIP…	جارٍ التحقق من ملف ZIP لـ SM86…
+SM86 ZIP failed SHA-256 verification. {}	فشل ملف ZIP لـ SM86 في تحقق SHA-256. {1}
+Could not open the SM86 ZIP	تعذّر فتح ملف ZIP لـ SM86
+Extracting {}	استخراج {1}
+The SM86 ZIP does not contain {}	لا يحتوي ملف ZIP لـ SM86 على {1}
+SM86 file has no folder	لا يوجد مجلد لملف SM86
+Could not create bin	تعذّر إنشاء bin
+Could not access bin\\sm86	تعذّر الوصول إلى bin\\sm86
+bin\\sm86 must be a regular folder	يجب أن يكون bin\\sm86 مجلدًا عاديًا
+SM86 file is larger than its declared size	ملف SM86 أكبر من حجمه المعلن
+SM86 file is smaller than its declared size	ملف SM86 أصغر من حجمه المعلن
+The SM86 ZIP exceeds the 320 MiB extracted limit	يتجاوز محتوى ملف ZIP لـ SM86 حد 320 MiB
+Could not install bin\\sm86 ({}); restore the previous copy from {} ({})	تعذّر تثبيت bin\\sm86 ({1})؛ استعد النسخة السابقة من {2} ({3})
+Could not install bin\\sm86	تعذّر تثبيت bin\\sm86
+bin\\sm86 has no parent folder	لا يوجد مجلد أصل لـ bin\\sm86
+Could not replace bin\\sm86. Close the game and try again	تعذّر استبدال bin\\sm86. أغلق اللعبة وحاول من جديد
+Could not delete every SM86 file	تعذّر حذف كل ملفات SM86
+Could not update dlssg_sm86.ini	تعذّر تحديث dlssg_sm86.ini
+Close Steam and continue	أغلق Steam وتابع
+Steam still running	ما زال Steam يعمل
+Steam reopened	فُتح Steam من جديد
+Steam changed during recovery	تغيّر Steam أثناء الاسترجاع
+external edit	تعديل خارجي
+Unknown time	وقت غير معروف
+lmb.toml must be valid UTF-8	يجب أن يكون lmb.toml بترميز UTF-8 صالح
+Duplicate key (last value used)	مفتاح مكرر (استُخدمت القيمة الأخيرة)
+lmb.toml is not valid UTF-8	lmb.toml ليس بترميز UTF-8 صالح
+Missing backup folder	مجلد النسخ الاحتياطية غير موجود
+No good copy of lmb.toml to restore	لا توجد نسخة سليمة من lmb.toml لاستعادتها
+Restored the last good lmb.toml	استُعيدت آخر نسخة سليمة من lmb.toml
+Earlier snapshot	نسخة أقدم
+Settings snapshot	نسخة من الإعدادات
+Updated {}	حُدّث {1}
+Settings changed since save	تغيّرت الإعدادات منذ الحفظ
+Restored snapshot {}	استُعيدت النسخة {1}
+stale edit	تعديل قديم
+changed since preview	تغيّر منذ المعاينة
+Downloading update · {} / {} ({}%)	تنزيل التحديث · {1} / {2} ({3}%)
+Downloading update · {}	تنزيل التحديث · {1}
+Downloading update…	جارٍ تنزيل التحديث…
+Verifying SHA-256 checksum…	جارٍ التحقق من SHA-256…
+Extracting update safely…	جارٍ استخراج التحديث بأمان…
+Applying update & preserving user files…	جارٍ تطبيق التحديث مع إبقاء ملفاتك…
+Restarting updated launcher…	جارٍ إعادة تشغيل المشغّل المحدّث…
+Update canceled	أُلغي التحديث
+Download exceeded limit ({} bytes)	تجاوز التنزيل الحد ({1} بايت)
+WinHTTP transport is only available on Windows	نقل WinHTTP متاح على Windows فقط
+Updater only permits HTTPS URLs	لا يسمح التحديث إلا بعناوين HTTPS
+Missing tag_name in release JSON	لا يوجد tag_name في بيانات الإصدار
+Invalid semver tag '{}'	رقم إصدار غير صالح «{1}»
+Invalid release JSON	بيانات الإصدار غير صالحة
+Release is a draft	هذا الإصدار مسودة
+Invalid releases JSON	قائمة الإصدارات غير صالحة
+Expected JSON array or object from releases API	رد غير متوقع من قائمة الإصدارات
+SHA256SUMS.txt line {} has invalid SHA-256 digest	السطر {1} في SHA256SUMS.txt فيه قيمة SHA-256 غير صالحة
+SHA256SUMS.txt line {} is missing a filename	السطر {1} في SHA256SUMS.txt بلا اسم ملف
+SHA256SUMS.txt contains no checksum entries	لا توجد قيم تحقق في SHA256SUMS.txt
+Unrecognized local version '{}'	إصدار محلي غير معروف «{1}»
+Primary ({}) and fallback release checks failed	فشل فحص الإصدارات الأساسي ({1}) والاحتياطي
+Close the game before applying the update	أغلق اللعبة قبل تطبيق التحديث
+Wait for game setup to finish before updating or rolling back	انتظر انتهاء تجهيز اللعبة قبل التحديث أو الإرجاع
+Close {} before updating or rolling back	أغلق {1} قبل التحديث أو الإرجاع
+Invalid SHA-256 digest	قيمة SHA-256 غير صالحة
+Cannot create the update download file	تعذّر إنشاء ملف تنزيل التحديث
+The previous download is still stopping. Try again in a moment.	ما زال التنزيل السابق قيد الإيقاف. حاول بعد قليل.
+The server could not resume the download	تعذّر على الخادم استئناف التنزيل
+The server sent more than it announced	أرسل الخادم أكثر مما أعلن
+Failed to download {}	تعذّر تنزيل {1}
+The download of {} stopped early. Update again to resume it.	توقف تنزيل {1} قبل اكتماله. حدّث من جديد لاستئنافه.
+Update SHA-256 mismatch for {}: expected {}, got {}	قيمة SHA-256 لـ {1} غير مطابقة: المتوقع {2}، والفعلي {3}
+Conflicting SHA-256 digests between SHA256SUMS.txt and release API for {}	قيم SHA-256 متعارضة بين SHA256SUMS.txt وواجهة الإصدارات لـ {1}
+Release {} has no downloadable Windows archive	لا يوجد أرشيف Windows قابل للتنزيل في الإصدار {1}
+Fetching SHA256SUMS.txt…	جارٍ جلب SHA256SUMS.txt…
+Failed to download SHA256SUMS.txt for update verification	تعذّر تنزيل SHA256SUMS.txt للتحقق من التحديث
+SHA256SUMS.txt is not valid UTF-8	SHA256SUMS.txt ليس بترميز UTF-8 صالح
+Corrupt SHA256SUMS.txt	SHA256SUMS.txt تالف
+Update verification aborted: SHA256SUMS.txt is missing a SHA-256 digest for {}	أُوقف التحقق من التحديث: لا توجد في SHA256SUMS.txt قيمة SHA-256 لـ {1}
+Unsafe path in update archive	مسار غير آمن في أرشيف التحديث
+Unsafe absolute or drive-prefixed path in update archive: {}	مسار مطلق غير آمن في أرشيف التحديث: {1}
+Zip-Slip path traversal rejected in update archive: {}	رُفض مسار Zip-Slip في أرشيف التحديث: {1}
+This update's {} does not match the files in it ({})	{1} في هذا التحديث لا يطابق الملفات الموجودة فيه ({2})
+Update SHA-256 mismatch: expected {}, got {}	قيمة SHA-256 للتحديث غير مطابقة: المتوقع {1}، والفعلي {2}
+Validating update archive…	جارٍ فحص أرشيف التحديث…
+Invalid or corrupt update ZIP	ملف ZIP للتحديث غير صالح أو تالف
+Symlinks are not permitted in update archives	الروابط الرمزية غير مسموحة في أرشيفات التحديث
+An update is pending. Restart the launcher.	يوجد تحديث معلّق. أعد تشغيل المشغّل.
+Duplicate update path	مسار مكرر في التحديث
+Update file too large	ملف التحديث أكبر من اللازم
+Update archive exceeds maximum extracted size	يتجاوز أرشيف التحديث الحجم الأقصى بعد الاستخراج
+Incomplete update file	ملف التحديث غير مكتمل
+No installable files	لا توجد ملفات للتثبيت
+Cannot clear previous launcher backup {}	تعذّر حذف النسخة الاحتياطية السابقة للمشغّل {1}
+install folder	مجلد التثبيت
+Back up running launcher to {}	حفظ نسخة من المشغّل الحالي في {1}
+Install updated {}	تثبيت {1} المحدّث
+Remove {}	إزالة {1}
+Replace {}	استبدال {1}
+Update failed and rolled back cleanly; original installation preserved	فشل التحديث وتم التراجع عنه بالكامل؛ بقي التثبيت الأصلي كما هو
+Update failed and rollback was INCOMPLETE ({}); original backups preserved in {}	فشل التحديث ولم يكتمل التراجع عنه ({1})؛ النسخ الاحتياطية الأصلية محفوظة في {2}
+Updated launcher missing at {}	المشغّل المحدّث غير موجود في {1}
+Failed to relaunch {}	تعذّرت إعادة تشغيل {1}
+No previous update backup available to roll back	لا توجد نسخة احتياطية من تحديث سابق للرجوع إليها
+Cannot roll back a running launcher without a previous image	لا يمكن إرجاع المشغّل دون نسخة سابقة
+Rollback stopped. Current installation preserved	توقف الإرجاع. بقي التثبيت الحالي كما هو
+Rollback recovery was incomplete ({}). Backups retained at {}	لم يكتمل الاسترجاع ({1}). النسخ الاحتياطية محفوظة في {2}
+Unsafe update path	مسار غير آمن في التحديث
+Non-Unicode update path	اسم ملف غير صالح (Unicode) في التحديث
+Reserved update path	اسم ملف محجوز في التحديث
+Update target aliases a protected user file	يشير التحديث إلى ملف محمي من ملفاتك
+Cannot replace {}	تعذّر استبدال {1}
+File in use: {}	الملف قيد الاستخدام: {1}
+File locked: {}	الملف مقفل: {1}
+Missing install folder	مجلد التثبيت غير موجود
+Cannot write {}	تعذّرت كتابة {1}
+Interrupted update	تحديث متوقف
+Recovery pending after {}	الاسترجاع معلّق بعد {1}
+Update stopped. Original installation preserved	توقف التحديث. بقي التثبيت الأصلي كما هو
+Could not wait for launcher exit	تعذّر انتظار إغلاق المشغّل
+Failed to load winhttp.dll	تعذّر تحميل winhttp.dll
+{} failed (error {})	فشل {1} (الخطأ {2})
+{} was interrupted	توقف {1} قبل اكتماله
+The response has no status	الرد بلا حالة
+WinHttpReadData returned too much data	أعاد WinHttpReadData بيانات أكثر من اللازم
+Cannot reach {}	تعذّر الوصول إلى {1}
+No response from {}	لا رد من {1}
+Unexpected response from {}	رد غير متوقع من {1}
+Graphics device reset · Reconnecting	أُعيد ضبط جهاز الرسوميات · جارٍ إعادة الاتصال
+Display problem · Retrying with a fallback	مشكلة في العرض · جارٍ المحاولة بطريقة بديلة
+DIB copy failed	فشل نسخ الصورة
+Clipboard memory is unavailable	ذاكرة الحافظة غير متاحة
+Select game folder	اختر مجلد اللعبة
+Could not open folder picker	تعذّر فتح نافذة اختيار المجلد
+Select source game folder	اختر مجلد مصدر اللعبة
+Select extracted Native installation	اختر التثبيت الأصلي المستخرج
+Select shader cache folder	اختر مجلد ذاكرة الشيدرات
+Select a folder with saves	اختر مجلدًا فيه ملفات حفظ
+Supported Mods	المودات المدعومة
+All Files	كل الملفات
+Select mod files or .zip archives	اختر ملفات مودات أو ملفات .zip
+Could not open mod file picker	تعذّر فتح نافذة اختيار المودات
+VISE Runner Bundle (.zip)	حزمة VISE Runner Bundle (.zip)
+Select VISE Runner Bundle .zip	اختر ملف .zip لـ VISE Runner Bundle
+Could not open VISE archive picker	تعذّر فتح نافذة اختيار أرشيف VISE
+DLL files (*.dll)	ملفات DLL ‏(*.dll)
+ZIP archives (*.zip)	ملفات ZIP ‏(*.zip)
+Select MFG Unlocker DLL or ZIP	اختر ملف DLL أو ZIP لـ MFG Unlocker
+Could not open the MFG Unlocker file picker	تعذّر فتح نافذة اختيار MFG Unlocker
+SM86 frame generation release (*.zip)	توليد الإطارات SM86 ‏(*.zip)
+Select the SM86 frame generation ZIP	اختر ملف ZIP لتوليد الإطارات SM86
+Could not open the SM86 file picker	تعذّر فتح نافذة اختيار SM86
+Satella presets (.toml)	إعدادات Satella الجاهزة (.toml)
+Import preset (.toml)	استيراد إعداد جاهز (.toml)
+Could not open preset picker	تعذّر فتح نافذة اختيار الإعداد الجاهز
+Could not open the report folder	تعذّر فتح مجلد التقرير
+Could not open the file or folder	تعذّر فتح الملف أو المجلد
+Could not open Windows Developer Mode settings	تعذّر فتح إعدادات وضع المطوّر في Windows
+Could not open the Windows performance options	تعذّر فتح خيارات الأداء في Windows
+Could not open Windows Power settings	تعذّر فتح إعدادات الطاقة في Windows
+Could not open your browser	تعذّر فتح المتصفح
+Could not copy to the clipboard	تعذّر النسخ إلى الحافظة
+Copied to the clipboard	نُسخ إلى الحافظة
+Cannot read window size	تعذّرت قراءة حجم النافذة
+Startup check stopped	توقف فحص بدء التشغيل
+Cannot check whether the previous launcher closed	تعذّر معرفة ما إذا أُغلق المشغّل السابق
+Cannot wait for the previous launcher	تعذّر انتظار المشغّل السابق
+Latency	زمن الاستجابة
+Select a frame generator supported by your GPU. This backend requires an NVIDIA RTX GPU	اختر مولّد إطارات تدعمه بطاقتك. تتطلب هذه الطريقة بطاقة NVIDIA RTX
+Enable hardware-accelerated GPU scheduling (HAGS) or turn off frame generation	فعّل جدولة GPU المسرّعة بالأجهزة (HAGS) أو عطّل توليد الإطارات
+Install the Streamline DLLs in bin/streamline or turn off frame generation	ثبّت ملفات Streamline في bin/streamline أو عطّل توليد الإطارات
+Install the DLSS-G DLL (nvngx_dlssg.dll) or turn off frame generation	ثبّت ملف DLSS-G ‏(nvngx_dlssg.dll) أو عطّل توليد الإطارات
+Select a different backend. Native NGX frame generation requires RTX 40 or 50	اختر طريقة أخرى. يتطلب توليد الإطارات NGX الأصلي بطاقة RTX 40 أو 50
+Install libxess_fg.dll and libxell.dll in bin/xess or turn off frame generation	ثبّت libxess_fg.dll وlibxell.dll في bin/xess أو عطّل توليد الإطارات
+Install SM86 frame generation in bin/sm86 or turn it off	ثبّت توليد الإطارات SM86 في bin/sm86 أو عطّله
+Both SM86 engines need the Streamline DLLs in bin/streamline	يحتاج محركا SM86 إلى ملفات Streamline في bin/streamline
+Turn off Frame Warp or allow Frame Warp with FG to use SM86 frame generation	عطّل Frame Warp أو اسمح به مع توليد الإطارات لاستخدام SM86
+Frame generation requires an active upscaler (use DLSS + DLAA, FSR, or XeSS for native resolution)	يتطلب توليد الإطارات رفع دقة مفعّلًا (استخدم DLSS + DLAA أو FSR أو XeSS للدقة الأصلية)
+Frame generation backend is off. Select a backend or turn off the multiplier	طريقة توليد الإطارات معطّلة. اختر طريقة أو عطّل المضاعِف
+Streamline on RTX 20/30 requires the external MFG Unlocker in bin/mfg, enabled with Frame Warp off	يحتاج Streamline على RTX 20/30 إلى MFG Unlocker الخارجي في bin/mfg، مفعّلًا مع تعطيل Frame Warp
+Forced MFG needs a compatible unlocker DLL in bin/mfg and Frame Warp off. Use 2x	يحتاج MFG المفروض إلى ملف DLL متوافق لفتح القيود في bin/mfg مع تعطيل Frame Warp. استخدم 2x
+VSync at 60 Hz or below limits frame generation to 2x	يحد VSync عند 60 Hz أو أقل توليد الإطارات بـ 2x
+3x and higher need the MFG Unlocker enabled and Frame Warp off on RTX 40	يتطلب 3x وما فوق تفعيل MFG Unlocker وتعطيل Frame Warp على RTX 40
+The SM86 XeSS engine supports up to 4x	يدعم محرك XeSS في SM86 حتى 4x
+This backend supports up to 2x	تدعم هذه الطريقة حتى 2x
+XeSS supports up to 4x	يدعم XeSS حتى 4x
+XeSS will check 3x and 4x support at runtime on this GPU	سيتحقق XeSS من دعم 3x و4x على هذه البطاقة أثناء التشغيل
+Use an NVIDIA RTX GPU or disable DLSS 5 NR	استخدم بطاقة NVIDIA RTX أو عطّل DLSS 5 NR
+Using FP16 because bin/dlssnr/fp8 is missing	يُستخدم FP16 لأن bin/dlssnr/fp8 غير موجود
+RTX 20/30/40 requires FP16	تتطلب بطاقات RTX 20/30/40 نسخة FP16
+Install the model in bin/dlssnr/fp8 or bin/dlssnr/fp16	ثبّت النموذج في bin/dlssnr/fp8 أو bin/dlssnr/fp16
+Install the FP8 model in bin/dlssnr/fp8 or select an installed build	ثبّت نموذج FP8 في bin/dlssnr/fp8 أو اختر نسخة مثبّتة
+Install the FP16 model in bin/dlssnr/fp16	ثبّت نموذج FP16 في bin/dlssnr/fp16
+Select DLSS upscaling to enable DLSS 5 NR	اختر رفع الدقة DLSS لتفعيل DLSS 5 NR
+Select FSR or XeSS. DLSS requires an NVIDIA RTX GPU	اختر FSR أو XeSS. يتطلب DLSS بطاقة NVIDIA RTX
+Select DLSS upscaling or turn off Ray Reconstruction	اختر رفع الدقة DLSS أو عطّل Ray Reconstruction
+SM86 frame generation and the MFG Unlocker cannot run together. Turn one of them off	لا يعمل توليد الإطارات SM86 وMFG Unlocker معًا. عطّل أحدهما
+Use Streamline at 2x or higher on RTX 20/30 or 3x or higher on RTX 40, with the unlocker available and Frame Warp off	استخدم Streamline بـ 2x أو أكثر على RTX 20/30، أو 3x أو أكثر على RTX 40، مع توفر أداة فتح القيود وتعطيل Frame Warp
+Use the Streamline frame generation backend at 2x or higher with SM86	استخدم طريقة Streamline بـ 2x أو أكثر مع SM86
+Frame Warp requires an NVIDIA RTX GPU. Set latency mode to Off on this GPU	يتطلب Frame Warp بطاقة NVIDIA RTX. اضبط وضع زمن الاستجابة على «معطّل» لهذه البطاقة
+Set the frame generation multiplier to Off or allow Frame Warp with FG	عطّل مضاعِف توليد الإطارات أو اسمح بـ Frame Warp معه
+DLSS frame generation requires Reflex	يتطلب توليد الإطارات DLSS تفعيل Reflex
+Reflex requires an NVIDIA GPU. Set latency mode to Off	يتطلب Reflex بطاقة NVIDIA. اضبط وضع زمن الاستجابة على «معطّل»
+Select an HDR-capable display or turn off HDR	اختر شاشة تدعم HDR أو عطّل HDR
+{} on line {}	{1} في السطر {2}
+Invalid preset TOML	ملف TOML للإعداد الجاهز غير صالح
+Invalid value for [{}] {}	قيمة غير صالحة لـ [{1}] {2}
+Preset contains no portable settings	لا يحتوي الإعداد الجاهز على إعدادات قابلة للنقل
+Graphics preset	إعداد الرسوميات الجاهز
+Upscaling quality	جودة رفع الدقة
+DLSS model preset	نموذج DLSS
+Ray Reconstruction quality	جودة Ray Reconstruction
+FG camera mode	كاميرا توليد الإطارات
+Frame generation backend	طريقة توليد الإطارات
+Frame generation multiplier	مضاعِف توليد الإطارات
+Sharpening	زيادة الحدة
+Sharpening mode	نوع زيادة الحدة
+Texture detail	تفاصيل الخامات
+1 level down	أقل بمستوى واحد
+2 levels down	أقل بمستويين
+Texture LOD bias	انحياز تفاصيل الخامات
+Ray tracing quality	جودة تتبع الأشعة
+Motion blur	ضبابية الحركة
+Depth of field	عمق المجال
+Screen vignette	تعتيم حواف الشاشة
+Aim vignette	تعتيم الحواف عند التصويب
+Heatwave	تموجات الحرارة
+View distance	مسافة الرؤية
+Soft shadows	ظلال ناعمة
+Object detail distance	مسافة تفاصيل الأجسام
+16x anisotropic filtering	ترشيح متباين الخواص 16x
+Hair tile shadows	ظلال الشعر
+Tree tessellation	تقسيم سطوح الأشجار
+Sun shadow quality	جودة ظلال الشمس
+Sun shadow sharpness	حدة ظلال الشمس
+Local shadow quality	جودة الظلال المحلية
+Volumetrics quality	جودة المؤثرات الحجمية
+Reflection quality	جودة الانعكاسات
+Water quality	جودة الماء
+Video memory budget	حصة ذاكرة البطاقة
+Title render scale	مقياس رسم اللعبة
+Temporal anti-aliasing	تنعيم الحواف الزمني
+Texture streaming budget	ذاكرة تحميل الخامات
+Motion blur strength	قوة ضبابية الحركة
+Motion blur limit	حد ضبابية الحركة
+Resolution	الدقة
+Window mode	وضع النافذة
+Frame pacing	إيقاع الإطارات
+Frame rate cap	حد معدل الإطارات
+Disable tearing	منع تمزق الصورة
+Sync interval	فاصل المزامنة
+Background FPS	معدل الإطارات في الخلفية
+HDR output	إخراج HDR
+Automatic HDR detection	الكشف التلقائي عن HDR
+HDR tone mapping	تعيين درجات HDR
+HDR peak brightness	أقصى سطوع HDR
+HDR paper white	الأبيض المرجعي HDR
+HDR brightness	سطوع HDR
+Keyboard and mouse	لوحة المفاتيح والفأرة
+Keyboard driving	القيادة بلوحة المفاتيح
+Mixed input	يد التحكم ولوحة المفاتيح معًا
+Button prompts	أيقونات الأزرار
+Keyboard and mouse preset	مخطط لوحة المفاتيح والفأرة
+First person	منظور الشخص الأول
+First-person shortcut	اختصار منظور الشخص الأول
+DualSense haptics	اهتزاز DualSense
+DualSense PS5 feel	إحساس PS5 ‏(DualSense)
+DualSense haptics gain	قوة اهتزاز DualSense
+DualSense adaptive triggers	أزنِدة DualSense التكيفية
+DualSense trigger strength	قوة أزنِدة DualSense
+DualSense trigger rumble	اهتزاز أزنِدة DualSense
+DualSense speaker	سماعة DualSense
+DualSense speaker gain	مستوى صوت سماعة DualSense
+DualSense police radio	راديو الشرطة على DualSense
+DualSense lightbar	شريط إضاءة DualSense
+DualSense touchpad map	الخريطة على لوحة لمس DualSense
+Performance HUD	لوحة معلومات الأداء
+FPS monitor style	شكل عدّاد الإطارات
+F10 menu style	شكل قائمة F10
+HUD corner	زاوية لوحة المعلومات
+HUD hardware specs	مواصفات الجهاز في لوحة المعلومات
+Shader notification	إشعار الشيدرات
+Startup shortcut hint	تذكير بالاختصار عند البدء
+Controller overlay shortcut	اختصار واجهة العرض على يد التحكم
+DLSS 5 NR intensity	شدة DLSS 5 NR
+DLSS 5 NR structure	بنية DLSS 5 NR
+DLSS 5 NR tone	درجات DLSS 5 NR
+DLSS 5 NR skin	البشرة في DLSS 5 NR
+DLSS 5 model build	نسخة نموذج DLSS 5
+Ultra ray-traced GI	إضاءة غير مباشرة بتتبع الأشعة Ultra
+Weather fix	إصلاح الطقس
+Rain fix	إصلاح المطر
+Water disturber order	ترتيب اضطرابات الماء
+Legacy Audio Clamp	ضبط الصوت القديم
+Console base profile	ملف الجهاز المنزلي الأساسي
+Monitor	الشاشة
+Startup movies	مقاطع البداية
+Memory mode	وضع الذاكرة
+Shader prewarm	تحضير الشيدرات
+VRAM cap	حد ذاكرة البطاقة
+Shader replacements	استبدال الشيدرات
+SM86 engine	محرك SM86
+SM86 debug HUD	لوحة معلومات اختبار SM86
+HUD and UI resolution	دقة لوحة المعلومات والواجهة
+Check for updates	البحث عن تحديثات
+Update channel	قناة التحديثات
+Ambient lighting quality	جودة الإضاءة المحيطة
+Desired frame rate	معدل الإطارات المطلوب
+Global illumination quality	جودة الإضاءة الشاملة
+Graphics quality preset	إعداد جودة الرسوميات
+Lighting quality	جودة الإضاءة
+Mirror quality	جودة المرايا
+Particle quality	جودة الجسيمات
+Subsurface scattering	تشتت الضوء تحت السطح
+Texture quality	جودة الخامات
+Asynchronous compute	حوسبة غير متزامنة
+Light through thin surfaces	الضوء عبر السطوح الرقيقة
+Ray-tracing structure quality	جودة بنية تتبع الأشعة
+Damage models	نماذج الأضرار
+Decal quality	جودة الملصقات
+Decoration texture shift	إزاحة خامات الزينة
+Deep surface quality	جودة السطوح العميقة
+Sun screen-space shadows	ظلال الشمس في فضاء الشاشة
+Fur display quality	جودة عرض الفراء
+Grass detail distance	مسافة تفاصيل العشب
+Hair memory budget	ذاكرة الشعر
+Hair simulation quality	جودة محاكاة الشعر
+Texture distance, all	مسافة الخامات، الكل
+Texture distance, high mat.	مسافة الخامات، مواد عالية
+Texture distance, medium mat.	مسافة الخامات، مواد متوسطة
+Texture distance, low mat.	مسافة الخامات، مواد منخفضة
+Texture distance, buildings	مسافة الخامات، المباني
+Texture distance, objects	مسافة الخامات، الأجسام
+Texture distance, HD models	مسافة الخامات، نماذج HD
+Texture distance, lone HD	مسافة الخامات، HD منفردة
+Texture distance, distant	مسافة الخامات، بعيد
+Texture distance, far 1	مسافة الخامات، بعيد 1
+Texture distance, far 2	مسافة الخامات، بعيد 2
+Texture distance, far 3	مسافة الخامات، بعيد 3
+Texture distance, far 4	مسافة الخامات، بعيد 4
+Small object cull size	حجم الأجسام الصغيرة المخفية
+Texture upgrades a frame	ترقيات الخامات لكل إطار
+Texture streaming quality	جودة تحميل الخامات
+Lens flare resolution shift	إزاحة دقة وهج العدسة
+Particle lighting quality	جودة إضاءة الجسيمات
+People texture limit	حد خامات الشخصيات
+People props texture limit	حد خامات ملحقات الشخصيات
+Parallax occlusion quality	جودة حجب اختلاف المنظر
+Ray-traced sun shadows	ظلال الشمس بتتبع الأشعة
+Ray-traced local shadows	ظلال محلية بتتبع الأشعة
+Ray-traced distant lights	أضواء بعيدة بتتبع الأشعة
+Ray-traced moving shadows	ظلال متحركة بتتبع الأشعة
+See-through shadow quality	جودة الظلال الشفافة
+Tinted see-through shadows	ظلال شفافة ملوّنة
+Grass shadows	ظلال العشب
+Long shadows	ظلال طويلة
+Particle shadows	ظلال الجسيمات
+Sharpening strength (adv.)	قوة زيادة الحدة (متقدم)
+Screen-space samples	عينات فضاء الشاشة
+Transfer queues	طوابير النقل
+Tree quality	جودة الأشجار
+Imposter quality	جودة المجسمات البعيدة المسطحة
+Vehicle detail bias	انحياز تفاصيل المركبات
+Vehicle texture limit	حد خامات المركبات
+High-detail vehicles	مركبات عالية التفاصيل
+Volumetric lighting quality	جودة الإضاءة الحجمية
+Volumetric ray-march quality	جودة حساب المؤثرات الحجمية
+Volumetric full resolution	مؤثرات حجمية بالدقة الكاملة
+Water lighting quality	جودة إضاءة الماء
+Water reflection width	عرض انعكاسات الماء
+Water reflection height	ارتفاع انعكاسات الماء
+Water screen-space reflection	انعكاس الماء في فضاء الشاشة
+Water simulation quality	جودة محاكاة الماء
+Water wave simulation	محاكاة الأمواج
+Water tessellation	تقسيم سطح الماء
+Weapon texture limit	حد خامات الأسلحة
+Height-map shadow quality	جودة ظلال التضاريس
+Map multisampling	تعدد العينات للخريطة
+Variable-rate shading	تظليل بمعدل متغير
+Time-of-day quality	جودة دورة الليل والنهار
+Texture level bias	انحياز مستوى الخامات
+Invalid table header	ترويسة قسم غير صالحة
+Invalid key or value	مفتاح أو قيمة غير صالحة
+Table conflicts with a value	يتعارض قسم مع قيمة
+Missing key	مفتاح غير موجود
+Value conflicts with a table	تتعارض قيمة مع قسم
+missing file name	اسم الملف غير موجود
+This launcher requires a v0.9.x (or compatible v0.8.x, v0.7.x or v0.6.x) runtime install.	يتطلب هذا المشغّل تثبيتًا من v0.9.x (أو v0.8.x أو v0.7.x أو v0.6.x متوافقًا).
+lmb.toml:{}: malformed section header	lmb.toml:{1}: ترويسة قسم مشوّهة
+lmb.toml:{}: invalid section header	lmb.toml:{1}: ترويسة قسم غير صالحة
+lmb.toml:{}: expected key = value	lmb.toml:{1}: المتوقع مفتاح = قيمة
+lmb.toml:{}: empty key	lmb.toml:{1}: مفتاح فارغ
+Unknown profile: {}	ملف شخصي غير معروف: {1}
+achievements updated	حُدّثت الإنجازات
+overrides updated	حُدّثت خيارات [overrides]
+Settings updated	حُدّثت الإعدادات
+lmb.toml:{}: unterminated double-quoted string	lmb.toml:{1}: علامة اقتباس مزدوجة غير مغلقة
+lmb.toml:{}: malformed array	lmb.toml:{1}: قائمة مشوّهة
+lmb.toml:{}: unterminated single-quoted literal string	lmb.toml:{1}: علامة اقتباس مفردة غير مغلقة
+Shared preset	إعداد جاهز مشترك
+No recognized preset settings found in file	لم يُعثر على إعدادات معروفة في الملف
+game already running at this installation since {}	اللعبة تعمل بالفعل من هذا التثبيت منذ {1}
+{} — Fixed	{1} — تم الإصلاح
+{} imported	استُورد {1}
+{} upgraded	رُقّي {1}
+{}, +{} more	{1}، +{2} أخرى
+DEFAULT	افتراضي
+RECOMMENDED	موصى به
+Default preset: {}	الإعداد الافتراضي: {1}
+1 Level Down	أقل بمستوى واحد
+2 Levels Down	أقل بمستويين
+Balanced	متوازن
+Quality	جودة
+Perf	أداء
+Ultra Perf	أداء فائق
+Ultra Quality	جودة فائقة
+Native	أصلي
+High	عالٍ
+Medium	متوسط
+Low	منخفض
+Full	كامل
+Fast	سريع
+Essential	أساسي
+Borderless	دون حدود
+Windowed	في نافذة
+Fullscreen	ملء الشاشة
+Bottom Left	أسفل اليسار
+Top Left	أعلى اليسار
+Classic	كلاسيكي
+Modern	حديث
+Crisp	حاد
+Lite	خفيف
+Raw	خام
+Real	حقيقية
+Keys	مفاتيح
+Steam Grip	مقبض Steam
+Stick Clicks	نقر العصي
+Square Dpad Down	مربع + سهم للأسفل
+Vanilla	أصلي
+Playstation	PlayStation
+Cas	CAS
+Dice	DICE
+Mvfg	MVFG
+Dlss Ngx	DLSS (NGX)
+Dlss Streamline	DLSS (Streamline)
+Reflex Boost	Reflex + Boost
+Low End	LOW SPEC
+Low Spec 8gb	LOW SPEC
+High End Pc	جهاز قوي
+High-End PC	جهاز قوي
+Back	رجوع
+Enabled	مفعّل
+Show Advanced ({})	إظهار المتقدمة ({1})
+Hide Advanced ({})	إخفاء المتقدمة ({1})
+Texture packs ({})	حزم الخامات ({1})
+{} imported ({})	استُورد {1} ({2})
+{} refreshes	{1} من تحديثات الشاشة
+Converted executable	الملف التنفيذي المحوّل
+Resizable BAR disabled	Resizable BAR معطّل
+Enable Above 4G Decoding and Resizable BAR in BIOS for faster streaming.	فعّل Above 4G Decoding وResizable BAR في BIOS لتحميل أسرع.
+{} Mods or VISE were active during this session — try Relaunch Without Mods to rule out a mod crash.	{1} كانت المودات أو VISE نشطة في هذه الجلسة — جرّب «إعادة التشغيل دون مودات» لاستبعاد هذا السبب.
+{} disabled	عُطّل {1}
+Saved	حُفظ
+Cinematic	سينمائي
+SATELLA LAUNCHER · SETUP	SATELLA LAUNCHER · الإعداد الأول
+SATELLA LAUNCHER · NATIVE SETUP	SATELLA LAUNCHER · تجهيز اللعبة
+Version {} · based on Larp More Better 0.9.1	الإصدار {1} · مبني على Larp More Better 0.9.1
+Locked ({})	مقفلة ({1})
+Bug Report	تقرير خطأ
+Fix (Admin)	إصلاح (مسؤول)
+Install ZIP…	تثبيت ZIP…
+Import ZIP…	استيراد ZIP…
+Top Center	أعلى الوسط
+Disable Bypass	إيقاف التجاوز
++ Add Mod…	+ إضافة مود…
+Update & Restart	تحديث وإعادة تشغيل
+Debug HUD: {}	لوحة الاختبار: {1}
+Restore Shaders	استعادة الشيدرات
+‹ Back to Home	‹ الرئيسية
+Export Preset	تصدير الإعداد
+Import Preset…	استيراد إعداد…
+Skip This Version	تخطي هذا الإصدار
+Restore Last Good	استعادة النسخة
+Check for Update	البحث عن تحديث
+Open Native Setup	تجهيز اللعبة
+Locate DLL / ZIP…	اختيار DLL / ZIP…
+Old v0.5 cache · {}	ذاكرة v0.5 القديمة · {1}
+Click again to confirm	اضغط مجددًا للتأكيد
+Compile threads	خيوط التجميع
+Kept launcher settings	أُبقيت إعدادات المشغّل
+Tree tessellation off	تقسيم الأشجار معطّل
+Progress toasts on	إشعارات التقدم مفعّلة
+Progress toasts off	إشعارات التقدم معطّلة
+Choose different install folder	اختيار مجلد تثبيت آخر
+Change Install Folder	تغيير مجلد التثبيت
+Clean Session OFF · Mods enabled	الجلسة النظيفة معطّلة · المودات مفعّلة
+Clean Session ON · Mods bypassed	الجلسة النظيفة مفعّلة · المودات متجاوَزة
+Set {} to {}	{1}: {2}
+Mods: {} active · Clean Session OFF	المودات: {1} نشطة · الجلسة النظيفة معطّلة
+Mods: VISE + {} active · Clean Session OFF	المودات: VISE + {1} نشطة · الجلسة النظيفة معطّلة
+Raise the pagefile, then restart Windows.	ارفع ملف ترحيل الصفحات ثم أعد تشغيل Windows.
+{} shader pipeline(s) skipped next launch	سيُتخطى {1} من الشيدرات في التشغيل القادم
+Pausing texture bake…	جارٍ إيقاف تحضير الخامات مؤقتًا…
+Pausing texture check…	جارٍ إيقاف فحص الخامات مؤقتًا…
+Could not draw window · {}	تعذّر رسم النافذة · {1}
+Installed SM86 frame generation · bin\\sm86	ثُبّت توليد الإطارات SM86 · bin\\sm86
+Every setting, plus developer overrides	كل الإعدادات، مع خيارات المطوّر
+NVIDIA driver profile unavailable for this build	ملف برنامج تشغيل NVIDIA غير متاح لهذه النسخة
+Offline · update check unavailable	دون اتصال · البحث عن تحديثات غير متاح
+Turn on to launch without mods for testing.	فعّلها للتشغيل دون مودات بغرض الاختبار.
+Scans LarpCity, ViceTrack, SumoNoir & Enhanced.	يبحث في LarpCity وViceTrack وSumoNoir وEnhanced.
+Allow Frame Warp with frame generation	السماح بـ Frame Warp مع توليد الإطارات
+First-person FOV (Experimental)	مجال الرؤية للشخص الأول (تجريبي)
+Native Setup needs attention · {}	تجهيز اللعبة يحتاج إلى انتباهك · {1}
+Finish setup to play	أكمل التجهيز للعب
+Drop .zip, .luau, .asi, .dll or .addon64 files anywhere	أفلت ملفات .zip أو .luau أو .asi أو .dll أو .addon64 في أي مكان
+Custom larp.exe bypass active · Binary SHA-256 verification is skipped	السماح بملف larp.exe مخصّص مفعّل · لا يُتحقق من SHA-256 للبرنامج
+Pre-baking is optional. Shaders can load during play.	التحضير المسبق اختياري. يمكن تحميل الشيدرات أثناء اللعب.
+Shader Replace switched from On to Auto (bin/shader-replace has no .dxil files)	تحوّل استبدال الشيدرات من «مفعّل» إلى «تلقائي» (لا ملفات .dxil في bin/shader-replace)
+env.ini is ignored once lmb.toml exists; add overrides under Advanced -> Overrides	يُتجاهل env.ini بعد وجود lmb.toml؛ أضف الخيارات في «متقدم» ضمن قسم Overrides
+VISE Luau script (hot-reloads from bin\\scripts\\)	سكربت Luau لـ VISE (يُعاد تحميله فورًا من bin\\scripts\\)
+Dual Copy	نسخة مكررة
+Pagefile set to {}-{} GB on {}: — reboot Windows once to apply	ضُبط ملف ترحيل الصفحات على {1}-{2} GB في القرص {3}: — أعد تشغيل Windows مرة واحدة للتطبيق
+The commit limit is still {} GB. After the restart it is at least {} GB, enough for shader compilation.	ما زال حد الذاكرة {1} GB. بعد إعادة التشغيل سيصبح {2} GB على الأقل، وهو كافٍ لتجميع الشيدرات.
+1 issue	مشكلة واحدة
+{} issues	{1} من المشكلات
+Delete	حذف
+Confirm?	متأكد؟
+Reload	إعادة قراءة
+Open File	فتح الملف
+Open Log	فتح السجل
+Keep Mine	إبقاء إعداداتي
+Manual	يدوي
+Stream	ملفات
+Checking…	جارٍ الفحص…
+Debug HUD: On	لوحة الاختبار: مفعّلة
+Debug HUD: Off	لوحة الاختبار: معطّلة
+Resume Setup	متابعة التجهيز
+{} RR	{1} RR
+The language could not be saved for next time	تعذّر حفظ اللغة للمرة القادمة
+Bronze	برونزي
+Overlay	واجهة العرض
+Mods	المودات
+Volume	مستوى الصوت
+Position	الموضع
+Scripts	السكربتات
+Plugins	الإضافات
+Options	الخيارات
+Auto	تلقائي
+Auto (EDID)	تلقائي (EDID)
+Auto VRR	VRR تلقائي
+Frame Warp (Exp.)	Frame Warp (تجريبي)
+Stable	مستقر
+Trainer	مدرّب
+code {}	الرمز {1}
+Gamma	غاما
+Path Tracing	تتبع المسارات
+Tessellation	تقسيم السطوح
+Upscaler	رفع الدقة
+Ray Reconstruction	Ray Reconstruction
+DLSS 5 Neural Rendering	DLSS 5 Neural Rendering
+Already up to date (checked 1 source)	محدّث بالفعل (فُحص مصدر واحد)
+Already up to date (checked {} sources)	محدّث بالفعل (المصادر المفحوصة: {1})

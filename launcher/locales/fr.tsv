@@ -1,5 +1,5 @@
-# Satella Launcher : textes anglais de LMB et leur version francaise, un par ligne (tabulation entre les deux).
-# {} : partie variable ; {1}, {2}... : la meme partie, dans l'ordre anglais.
+# Satella Launcher : le texte anglais des écrans, puis sa traduction, un par ligne (tabulation entre les deux).
+# {} : partie variable ; {1}, {2}... : la même partie, dans l'ordre anglais.
 Silver	Argent
 Gold	Or
 Mythic	Mythique
@@ -273,7 +273,7 @@ Restored {} save files{}	{1} fichiers de sauvegarde restaurés{2}
 Saves backed up · {}	Sauvegardes copiées en lieu sûr · {1}
 No saves to back up yet	Aucune sauvegarde à copier pour l'instant
 VISE v{} installed ({} files)	VISE v{1} installé ({2} fichiers)
- · vise-mnk.asi paused for LMB KB&M	 · vise-mnk.asi en pause (clavier/souris Satella)
+ · vise-mnk.asi paused for Satella KB&M	 · vise-mnk.asi en pause (clavier/souris Satella)
  · old xinput backed up	 · ancien xinput mis de côté
 Checked VISE release	Version de VISE vérifiée
 VISE v{} available · Select Update to install	VISE v{1} disponible · Choisis Mettre à jour pour l'installer
@@ -451,11 +451,11 @@ Secret Achievement	Succès secret
 Hidden until unlocked.	Caché tant qu'il n'est pas débloqué.
 TOAST ENGINE STATUS	NOTIFICATIONS DE SUCCÈS
 External mod ({}) bypassed · Clean Session ON	Mod externe ({1}) ignoré · Session propre activée
-External mod active ({}) · LMB toasts paused (Auto)	Mod externe actif ({1}) · notifications Satella en pause (Auto)
-External mod active ({}) · LMB toasts forced On	Mod externe actif ({1}) · notifications Satella forcées
-External mod active ({}) · LMB toasts Off	Mod externe actif ({1}) · notifications Satella désactivées
+External mod active ({}) · Satella toasts paused (Auto)	Mod externe actif ({1}) · notifications Satella en pause (Auto)
+External mod active ({}) · Satella toasts forced On	Mod externe actif ({1}) · notifications Satella forcées
+External mod active ({}) · Satella toasts Off	Mod externe actif ({1}) · notifications Satella désactivées
 Built-in achievements are disabled in lmb.toml.	Les succès intégrés sont désactivés dans lmb.toml.
-No external achievement DLL active · LMB ready.	Aucun mod de succès externe · Satella est prêt.
+No external achievement DLL active · Satella ready.	Aucun mod de succès externe · Satella est prêt.
 ACHIEVEMENT SETTINGS	RÉGLAGES DES SUCCÈS
 Toasts	Notifications
 Sound	Son
@@ -638,7 +638,7 @@ Baking Textures	Préparation des textures
 {} · {}%	{1} · {2} %
 Texture packs: {}	Packs de textures : {1}
 Choose the source folder to check its texture packs	Choisis le dossier source pour vérifier ses packs de textures
-{} / {} texture packs ready	{1} / {1} packs de textures prêts
+{} / {} texture packs ready	{1} / {2} packs de textures prêts
 {}: {} / {}	{1} : {2} / {3}
 Checking texture packs…	Vérification des packs de textures…
 {} / {} texture packs found — finish verification	{1} / {2} packs de textures trouvés — finis la vérification
@@ -666,7 +666,6 @@ Free up about {} on the install drive to continue.	Libère environ {1} sur le di
 Shader setup · {}	Shaders · {1}
 Continuing native setup…	Suite de la préparation…
 Retrying native setup…	Nouvel essai de la préparation…
-LARP MORE BETTER · NATIVE SETUP	SATELLA LAUNCHER · PRÉPARATION DU JEU
 Checking Native Setup	Vérification du jeu
 Ready to Play	Prêt à jouer
 Preparing Native Install	Préparation du jeu
@@ -713,18 +712,16 @@ Prepare to Play	Préparer le jeu
 Use Suggested Folder	Prendre le dossier conseillé
 Choose Source Folder	Choisir le dossier source
 Resolve Required Checks	Régler les points obligatoires
-{}{} · FG off	{1}{2} · sans FG
+{}{} · FG off	{1}{2} · FG : non
 {}{} · {} FG	{1}{2} · FG {3}
 Requires NVIDIA R580+ & Streamline DLLs. Mutually exclusive with MFG Unlocker.	Demande un pilote NVIDIA R580 ou plus et les DLL Streamline. Incompatible avec MFG Unlocker.
 MODIFIED	MODIFIÉ
-LMB	SATELLA
 Smart shader prewarm	Préparation Smart des shaders
 Cache the shaders you use for much faster warm-up and a smaller cache than Full.	Garde en cache les shaders que tu utilises : préparation bien plus rapide et cache plus petit qu'en Complet.
 Rare variants can still compile during play and cause brief hitches in new areas.	Quelques shaders rares peuvent encore se préparer en jeu et faire de petites saccades dans les nouvelles zones.
 You can switch anytime in Tools → Shader cache.	Tu peux changer quand tu veux dans Outils → Cache de shaders.
 Use Smart & Play	Prendre Smart et jouer
 Keep Full & Play	Garder Complet et jouer
-Larp More Better	Satella
 Game folder · {}	Dossier du jeu · {1}
 Mods: none active	Mods : aucun actif
 Quality preset · {}	Qualité · {1}
@@ -745,7 +742,6 @@ VIDEO MEMORY	MÉMOIRE VIDÉO
 Unknown	Inconnue
 DISPLAY	ÉCRAN
 No active display	Aucun écran actif
-LARP MORE BETTER · SETUP	SATELLA LAUNCHER · INSTALLATION
 Quit	Quitter
 Choose your game	Choisis ton jeu
 No game found automatically. Browse to the folder that holds the game.	Aucun jeu trouvé tout seul. Indique le dossier qui contient le jeu.
@@ -951,7 +947,7 @@ The previous launcher window is still finishing its work. Wait for it to close, 
 Another launcher window is still open. Close it, then open the launcher again	Une autre fenêtre du launcher est ouverte. Ferme-la, puis rouvre le launcher
 Update failed: {}	Échec de la mise à jour : {1}
 Could not start the game.\n\n{}\n\nSee logs/play.log.err for details.	Impossible de lancer le jeu.\n\n{1}\n\nLe détail est dans logs/play.log.err.
-Could not open LMB Launcher.\n\n{}	Impossible d'ouvrir le Satella Launcher.\n\n{1}
+Could not open Satella Launcher.\n\n{}	Impossible d'ouvrir le Satella Launcher.\n\n{1}
 Choose a 64-bit winmm.dll or MFGUnlocker.dll, or a ZIP containing one	Choisis un winmm.dll ou un MFGUnlocker.dll en 64 bits, ou un ZIP qui en contient un
 Download MFG-Unlocker 1.7.3	Télécharger MFG-Unlocker 1.7.3
 Could not download the MFG Unlocker. You can also locate a DLL or ZIP	Impossible de télécharger MFG Unlocker. Tu peux aussi choisir une DLL ou un ZIP
@@ -993,10 +989,10 @@ Found {} unlisted .dxil file(s) in bin/shader-replace (e.g. {}).	{1} fichier(s) 
 bin/shader-replace/MANIFEST.json is missing a 'files' object.	bin/shader-replace/MANIFEST.json n'a pas de liste de fichiers.
 VISE In-Game Trainer (F4 / Insert)	Trainer VISE en jeu (F4 / Inser)
 Luau script engine · Toggle off if mouse look feels locked	Moteur de scripts Luau · Désactive-le si la souris semble bloquée
-VISE KB&M plugin · Keep off while LMB native KB&M is enabled	Plugin clavier/souris VISE · Laisse-le désactivé si le clavier/souris Satella est activé
+VISE KB&M plugin · Keep off while Satella KB&M is enabled	Plugin clavier/souris VISE · Laisse-le désactivé si le clavier/souris Satella est activé
 Non-destructive game stream asset loader	Chargeur de fichiers du jeu, sans toucher aux originaux
 Kerosene trainer plugin	Plugin trainer Kerosene
-External KB&M mod (may conflict with LMB built-in KB&M)	Mod clavier/souris externe (peut gêner celui de Satella)
+External KB&M mod (may conflict with Satella KB&M)	Mod clavier/souris externe (peut gêner celui de Satella)
 ReShade DX12 overlay · auto-pairs with VISE DX12 mode	Overlay ReShade DX12 · fonctionne avec le mode DX12 de VISE
 OptiScaler DXGI upscaler proxy	Proxy DXGI de l'upscaler OptiScaler
 DirectX proxy DLL in bin\\	DLL proxy DirectX dans bin\\
@@ -1005,7 +1001,7 @@ In-game trainer plugin	Plugin trainer en jeu
 ASI plugin loaded via VISE	Plugin ASI chargé par VISE
 Non-destructive VFS stream override	Remplacement de fichiers du jeu, sans toucher aux originaux
 ReShade add-on or visual preset	Module ou préréglage visuel ReShade
-Native x64 mod DLL loaded by LMB	DLL de mod x64 chargée par Satella
+Native x64 mod DLL loaded by Satella	DLL de mod x64 chargée par Satella
 System proxy DLL in bin\\	DLL proxy système dans bin\\
 Stream override pack ({} files)	Pack de fichiers du jeu ({1} fichiers)
 game stream override	remplacement de fichiers du jeu
@@ -1013,11 +1009,11 @@ ReShade Add-on	Module ReShade
 ReShade / RenoDX visual add-on	Module visuel ReShade / RenoDX
 ReShade Preset	Préréglage ReShade
 DLL Proxy	DLL proxy
-vise-mnk.asi conflicts with LMB KB&M	vise-mnk.asi gêne le clavier/souris Satella
-Both VISE MnK and LMB built-in KB&M are enabled, which can cause double input or camera locks.	Le clavier/souris de VISE et celui de Satella sont activés ensemble : double saisie ou caméra bloquée possibles.
+vise-mnk.asi conflicts with Satella KB&M	vise-mnk.asi gêne le clavier/souris Satella
+Both VISE MnK and Satella KB&M are enabled, which can cause double input or camera locks.	Le clavier/souris de VISE et celui de Satella sont activés ensemble : double saisie ou caméra bloquée possibles.
 Disable vise-mnk.asi	Désactiver vise-mnk.asi
-TrueKeys conflicts with LMB KB&M	TrueKeys gêne le clavier/souris Satella
-Running TrueKeys alongside LMB built-in KB&M causes input smoothing and forced melee.	TrueKeys avec le clavier/souris de Satella lisse les mouvements et force le corps à corps.
+TrueKeys conflicts with Satella KB&M	TrueKeys gêne le clavier/souris Satella
+Running TrueKeys alongside Satella KB&M causes input smoothing and forced melee.	TrueKeys avec le clavier/souris de Satella lisse les mouvements et force le corps à corps.
 Disable {}	Désactiver {1}
 Duplicate ViceHook.dll alongside VISE	ViceHook.dll en double avec VISE
 VISE already bundles ViceHook compatibility. A second ViceHook.dll can hide menu rows or crash.	VISE contient déjà la compatibilité ViceHook. Un deuxième ViceHook.dll peut cacher des lignes du menu ou faire planter.
@@ -1029,7 +1025,7 @@ ReShade dxgi.dll slot conflict	Conflit de place pour le dxgi.dll de ReShade
 Moving ReShade from bin\\dxgi.dll to bin\\d3d12.dll avoids PandaMart phone freezes and OptiScaler clashes.	Déplacer ReShade de bin\\dxgi.dll vers bin\\d3d12.dll évite les blocages du téléphone et les conflits avec OptiScaler.
 Move ReShade to d3d12.dll	Déplacer ReShade vers d3d12.dll
 External bin\\winmm.dll proxy conflict	Conflit du proxy externe bin\\winmm.dll
-External winmm.dll hooks conflict with LMB built-in frame generation, Skodar, or VISE.	Les proxys winmm.dll externes gênent la génération d'images de Satella, Skodar ou VISE.
+External winmm.dll hooks conflict with Satella frame generation, Skodar, or VISE.	Les proxys winmm.dll externes gênent la génération d'images de Satella, Skodar ou VISE.
 Disable winmm.dll	Désactiver winmm.dll
 Foreign bin\\xinput1_4.dll detected	bin\\xinput1_4.dll étranger trouvé
 A non-VISE xinput1_4.dll is in bin\\. Installing VISE will safely back it up to xinput1_4.dll.pre-vise.bak.	Un xinput1_4.dll qui n'est pas de VISE est dans bin\\. Installer VISE le met de côté dans xinput1_4.dll.pre-vise.bak.
@@ -1084,7 +1080,7 @@ Missing DOS MZ header (not a valid Windows DLL)	Ce n'est pas une DLL Windows val
 Corrupt or truncated PE header offset	DLL abîmée ou incomplète
 Missing PE signature (not a valid Windows DLL)	Ce n'est pas une DLL Windows valide (signature PE absente)
 Target is not a regular file	La cible n'est pas un fichier normal
-32-bit x86 DLLs cannot load in 64-bit LMB (need 64-bit x64 build)	Les DLL 32 bits ne se chargent pas dans Satella (il faut la version x64)
+32-bit x86 DLLs cannot load in 64-bit Satella (need 64-bit x64 build)	Les DLL 32 bits ne se chargent pas dans Satella (il faut la version x64)
 Unsupported PE architecture 0x{} (expected 64-bit x64)	Type de programme 0x{1} non pris en charge (il faut du x64)
 File is a Windows executable, not a DLL/plugin	Ce fichier est un programme Windows, pas une DLL ni un plugin
 Cannot replace protected engine or launcher executables	Impossible de remplacer les programmes protégés du moteur ou du launcher
@@ -1338,7 +1334,7 @@ Missing nvngx_dlssd.dll	nvngx_dlssd.dll absent
 invalid nvngx_dlssd.dll	nvngx_dlssd.dll invalide
 nvngx_dlssnr.dll is missing; DLSS 5 disabled for this run	nvngx_dlssnr.dll est absent ; DLSS 5 est désactivé pour cette partie
 {} is unsigned or modified ({}); DLSS 5 disabled for this run (set LARP_DLSS_NR_VERIFY=0 to bypass)	{1} n'est pas signé ou a été modifié ({2}) ; DLSS 5 est désactivé pour cette partie (LARP_DLSS_NR_VERIFY=0 pour passer outre)
-Missing bin/streamline/{}. Re-extract the full LMB release archive (or place NVIDIA Streamline SDK DLLs in bin/streamline/), or switch Frame gen backend to Native (NGX) / Frame generator to XeSS or FSR.	bin/streamline/{1} est absent. Extrais de nouveau toute l'archive (ou mets les DLL NVIDIA Streamline dans bin/streamline/), ou passe la génération d'images sur Natif (NGX), XeSS ou FSR.
+Missing bin/streamline/{}. Re-extract the full Satella release archive (or place NVIDIA Streamline SDK DLLs in bin/streamline/), or switch Frame gen backend to Native (NGX) / Frame generator to XeSS or FSR.	bin/streamline/{1} est absent. Extrais de nouveau toute l'archive (ou mets les DLL NVIDIA Streamline dans bin/streamline/), ou passe la génération d'images sur Natif (NGX), XeSS ou FSR.
 the file is not a 64-bit Windows DLL	ce fichier n'est pas une DLL Windows 64 bits
 the file has no signature. Use the original file signed by NVIDIA	ce fichier n'est pas signé. Utilise le fichier d'origine signé par NVIDIA
 the file is cut short. Copy or download it again	ce fichier est incomplet. Copie-le ou télécharge-le de nouveau
@@ -1635,7 +1631,7 @@ Could not open the MFG Unlocker file picker	Impossible d'ouvrir le choix de MFG 
 SM86 frame generation release (*.zip)	Génération d'images SM86 (*.zip)
 Select the SM86 frame generation ZIP	Choisis le ZIP de la génération d'images SM86
 Could not open the SM86 file picker	Impossible d'ouvrir le choix de SM86
-LMB Presets (.toml)	Préréglages Satella (.toml)
+Satella presets (.toml)	Préréglages Satella (.toml)
 Import preset (.toml)	Importer un préréglage (.toml)
 Could not open preset picker	Impossible d'ouvrir le choix du préréglage
 Could not open the report folder	Impossible d'ouvrir le dossier du rapport
@@ -1885,7 +1881,6 @@ lmb.toml:{}: unterminated single-quoted literal string	lmb.toml:{1} : texte entr
 Shared preset	Préréglage partagé
 No recognized preset settings found in file	Aucun réglage reconnu dans ce fichier
 game already running at this installation since {}	le jeu tourne déjà avec cette installation depuis {1}
-Already up to date (checked {} source{})	Déjà à jour ({1} source{2} vérifiée{2})
 {} — Fixed	{1} — Corrigé
 {} imported	{1} importés
 {} upgraded	{1} améliorés
@@ -2023,3 +2018,27 @@ Debug HUD: On	HUD test : oui
 Debug HUD: Off	HUD test : non
 Resume Setup	Reprendre
 {} RR	{1} RR
+The language could not be saved for next time	La langue n'a pas pu être enregistrée pour la prochaine fois
+Bronze	Bronze
+Overlay	Overlay
+Mods	Mods
+Volume	Volume
+Position	Position
+Scripts	Scripts
+Plugins	Plugins
+Options	Options
+Auto	Auto
+Auto (EDID)	Auto (EDID)
+Auto VRR	Auto VRR
+Frame Warp (Exp.)	Frame Warp (exp.)
+Stable	Stable
+Trainer	Trainer
+code {}	code {1}
+Gamma	Gamma
+Path Tracing	Path tracing
+Tessellation	Tessellation
+Upscaler	Upscaler
+Ray Reconstruction	Ray Reconstruction
+DLSS 5 Neural Rendering	DLSS 5 Neural Rendering
+Already up to date (checked 1 source)	Déjà à jour (1 source vérifiée)
+Already up to date (checked {} sources)	Déjà à jour ({1} sources vérifiées)

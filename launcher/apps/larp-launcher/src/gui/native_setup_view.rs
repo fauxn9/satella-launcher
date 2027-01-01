@@ -1657,9 +1657,15 @@ impl AppState {
         right: f32,
         top: f32,
     ) {
+        let mut left = left;
         if self.can_leave_native_setup() {
             self.button(p, BACK, Rect::new(left, top, 150., BTN_LG), "‹ Back", false);
+            left += 162.;
         }
+        let language = Self::language_width(p);
+        self.language_button(p, Rect::new(left, top + 8., language, BTN_MD));
+        let discord = Rect::new(left + language + 12., top + 8., Self::discord_width(p), BTN_MD);
+        self.discord_button(p, discord);
 
         let phase = state.phase();
         if phase == SetupPhase::Checking {

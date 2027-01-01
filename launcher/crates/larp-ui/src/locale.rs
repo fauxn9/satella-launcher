@@ -1,19 +1,84 @@
 //! Display-time translation.
 //!
-//! Views keep their English text. Once a table is installed, [`tr`] swaps in
-//! the shown language as text is measured and drawn, so every layout uses the
-//! words on screen. Without a table all text passes through unchanged.
+//! Views keep their English text. Once a language is shown, [`tr`] swaps in
+//! its words as text is measured and drawn, so every layout uses the words on
+//! screen and the language can change between two frames. In English all text
+//! passes through unchanged.
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Strings remembered per thread before the cache starts over.
 const CACHE_LIMIT: usize = 4096;
 /// Nested parts translated inside one string.
 const MAX_DEPTH: u8 = 4;
 const NBSP: char = '\u{a0}';
+
+/// A language the launcher can show. English is the text of the views.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Language {
+    #[default]
+    English,
+    French,
+    BrazilianPortuguese,
+    Arabic,
+    Chinese,
+}
+
+impl Language {
+    pub const ALL: [Self; 5] = [
+        Self::English,
+        Self::French,
+        Self::BrazilianPortuguese,
+        Self::Arabic,
+        Self::Chinese,
+    ];
+
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::French => "fr",
+            Self::BrazilianPortuguese => "pt-BR",
+            Self::Arabic => "ar",
+            Self::Chinese => "zh-CN",
+        }
+    }
+
+    /// The name its own readers look for.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::English => "English",
+            Self::French => "Français",
+            Self::BrazilianPortuguese => "Português (Brasil)",
+            Self::Arabic => "العربية",
+            Self::Chinese => "简体中文",
+        }
+    }
+
+    /// The closest language to a tag such as `fr-CA`, `pt_BR.UTF-8` or `zh-Hant-TW`.
+    pub fn from_tag(tag: &str) -> Option<Self> {
+        let main = tag.trim().split(['-', '_', '.', '@']).next()?;
+        Self::ALL
+            .into_iter()
+            .find(|language| language.tag()[..2].eq_ignore_ascii_case(main))
+    }
+
+    /// Whether its lines, and the window with them, run from right to left.
+    pub fn right_to_left(self) -> bool {
+        self == Self::Arabic
+    }
+
+    fn colon(self) -> &'static str {
+        match self {
+            Self::French => " : ",
+            Self::Chinese => "：",
+            _ => ": ",
+        }
+    }
+}
 
 enum Piece {
     Text(String),
@@ -29,6 +94,7 @@ struct Template {
 /// English text and its translation, one pair per line, split by a tab.
 /// `{}` marks a variable part; `{1}`, `{2}` place it in the translation.
 pub struct Table {
+    language: Language,
     exact: HashMap<String, String>,
     upper: HashMap<String, String>,
     templates: Vec<Template>,
@@ -92,8 +158,9 @@ impl Template {
 }
 
 impl Table {
-    pub fn parse(source: &str) -> Self {
+    pub fn parse(language: Language, source: &str) -> Self {
         let mut table = Self {
+            language,
             exact: HashMap::new(),
             upper: HashMap::new(),
             templates: Vec::new(),
@@ -173,16 +240,22 @@ impl Table {
             let Some(found) = template.capture(s) else {
                 continue;
             };
-            return Some(
-                template
-                    .shown
-                    .iter()
-                    .map(|piece| match piece {
-                        Piece::Text(text) => text.clone(),
-                        Piece::Gap(at) => found.get(*at).map_or_else(String::new, |text| part(text)),
-                    })
-                    .collect(),
-            );
+            let mut shown = String::new();
+            for piece in &template.shown {
+                match piece {
+                    Piece::Text(text) => {
+                        // `7 %` shown a second time has its space already.
+                        if text.starts_with([' ', NBSP]) {
+                            shown.truncate(shown.trim_end_matches([' ', NBSP]).len());
+                        }
+                        shown.push_str(text);
+                    }
+                    Piece::Gap(at) => {
+                        shown.push_str(&found.get(*at).map_or_else(String::new, |text| part(text)));
+                    }
+                }
+            }
+            return Some(shown);
         }
         for mark in ['\n', '·'] {
             if s.contains(mark) {
@@ -194,15 +267,15 @@ impl Table {
         if let Some((name, value)) = s.split_once(": ")
             && let Some(name) = self.exact.get(name)
         {
-            return Some(format!("{name} : {}", part(value)));
+            return Some(format!("{name}{}{}", self.language.colon(), part(value)));
         }
-        units(s)
+        units(self.language, s)
     }
 }
 
-/// Sizes and percentages the way French writes them: `1.5 GB` is `1,5 Go`.
-fn units(s: &str) -> Option<String> {
-    const UNITS: [(&str, &str); 10] = [
+/// Sizes and percentages the way the language writes them: `1.5 GB` is `1,5 Go` in French.
+fn units(language: Language, s: &str) -> Option<String> {
+    const FRENCH: [(&str, &str); 10] = [
         ("GiB", "Gio"),
         ("MiB", "Mio"),
         ("KiB", "Kio"),
@@ -214,6 +287,27 @@ fn units(s: &str) -> Option<String> {
         ("B", "o"),
         ("%", "%"),
     ];
+    const PORTUGUESE: [(&str, &str); 10] = [
+        ("GiB", "GiB"),
+        ("MiB", "MiB"),
+        ("KiB", "KiB"),
+        ("TB", "TB"),
+        ("GB", "GB"),
+        ("MB", "MB"),
+        ("KB", "KB"),
+        ("bytes", "bytes"),
+        ("B", "B"),
+        ("%", "%"),
+    ];
+    const ARABIC: [(&str, &str); 1] = [("bytes", "بايت")];
+    const CHINESE: [(&str, &str); 1] = [("bytes", "字节")];
+    let (units, comma): (&[(&str, &str)], bool) = match language {
+        Language::English => return None,
+        Language::French => (&FRENCH, true),
+        Language::BrazilianPortuguese => (&PORTUGUESE, true),
+        Language::Arabic => (&ARABIC, false),
+        Language::Chinese => (&CHINESE, false),
+    };
     let mut out = String::with_capacity(s.len() + 4);
     let mut changed = false;
     let mut rest = s;
@@ -229,7 +323,7 @@ fn units(s: &str) -> Option<String> {
         if number > 0 && c.is_ascii_digit() && !rest[..number].ends_with('.') {
             let (digits, after) = rest.split_at(number);
             let word = after.strip_prefix([' ', NBSP]).unwrap_or(after);
-            let unit = UNITS.iter().find(|(name, _)| {
+            let unit = units.iter().find(|(name, _)| {
                 word.strip_prefix(name).is_some_and(|end| {
                     *name == "%" || !end.starts_with(|c: char| c.is_alphanumeric())
                 })
@@ -237,8 +331,14 @@ fn units(s: &str) -> Option<String> {
             if let Some((name, shown)) = unit
                 && digits.matches('.').count() < 2
             {
-                out.push_str(&digits.replace('.', ","));
-                out.push(NBSP);
+                if comma {
+                    out.push_str(&digits.replace('.', ","));
+                } else {
+                    out.push_str(digits);
+                }
+                if *name != "%" || language == Language::French {
+                    out.push(NBSP);
+                }
                 out.push_str(shown);
                 rest = &word[name.len()..];
                 before = 'x';
@@ -257,30 +357,64 @@ fn units(s: &str) -> Option<String> {
     (changed && out != s).then_some(out)
 }
 
-static INSTALLED: OnceLock<Table> = OnceLock::new();
+/// The language on screen, as its place in [`Language::ALL`].
+static SHOWN: AtomicUsize = AtomicUsize::new(0);
+static TABLES: [OnceLock<Table>; Language::ALL.len()] =
+    [const { OnceLock::new() }; Language::ALL.len()];
+
+/// The answers of [`tr`], and the table they came from.
+type Seen = (Option<&'static Table>, HashMap<String, Option<String>>);
 
 thread_local! {
     static LOCAL: Cell<Option<&'static Table>> = const { Cell::new(None) };
-    static SEEN: RefCell<HashMap<String, Option<String>>> = RefCell::new(HashMap::new());
+    static SEEN: RefCell<Seen> = RefCell::new((None, HashMap::new()));
 }
 
-/// Shows this language in the whole program. The first call wins.
-pub fn install(source: &str) {
-    INSTALLED.get_or_init(|| Table::parse(source));
+/// The table of `language`, read from `source` the first time.
+fn read(language: Language, source: &str) -> &'static Table {
+    TABLES[language as usize].get_or_init(|| Table::parse(language, source))
 }
 
-/// Shows this language on the calling thread only.
+/// Shows `language` in the whole program, with its table in `source`. English has an empty one.
+pub fn show(language: Language, source: &str) {
+    read(language, source);
+    SHOWN.store(language as usize, Ordering::Release);
+}
+
+/// Shows `language` on the calling thread only.
+pub fn show_here(language: Language, source: &str) {
+    LOCAL.set(Some(read(language, source)));
+}
+
+/// Shows this table on the calling thread only.
 pub fn install_here(table: Option<&'static Table>) {
     LOCAL.set(table);
-    SEEN.with_borrow_mut(HashMap::clear);
+}
+
+fn table() -> Option<&'static Table> {
+    LOCAL
+        .get()
+        .or_else(|| TABLES[SHOWN.load(Ordering::Acquire)].get())
+}
+
+/// The language on screen.
+pub fn language() -> Language {
+    match LOCAL.get() {
+        Some(table) => table.language,
+        None => Language::ALL[SHOWN.load(Ordering::Acquire)],
+    }
 }
 
 /// The text to show for `s`.
 pub fn tr(s: &str) -> Cow<'_, str> {
-    let Some(table) = LOCAL.get().or_else(|| INSTALLED.get()) else {
+    let Some(table) = table() else {
         return Cow::Borrowed(s);
     };
-    SEEN.with_borrow_mut(|seen| {
+    SEEN.with_borrow_mut(|(of, seen)| {
+        if !of.is_some_and(|of| std::ptr::eq(of, table)) {
+            *of = Some(table);
+            seen.clear();
+        }
         if let Some(shown) = seen.get(s) {
             return shown
                 .as_ref()
@@ -303,7 +437,11 @@ mod tests {
         Moved {} to {}\t{2} contient {1}\n{} free\t{1} libres\nHello\\nthere\tSalut\\ntoi\nMod on {}\tMod sur {1}\n";
 
     fn shown(s: &str) -> String {
-        let table = Table::parse(SAMPLE);
+        shown_in(Language::French, s)
+    }
+
+    fn shown_in(language: Language, s: &str) -> String {
+        let table = Table::parse(language, SAMPLE);
         table.translate(s).unwrap_or_else(|| s.to_owned())
     }
 
@@ -341,16 +479,58 @@ mod tests {
     }
 
     #[test]
+    fn sizes_and_colons_follow_the_language() {
+        use Language::*;
+        for (language, size, part, colon) in [
+            (BrazilianPortuguese, "1,5\u{a0}GB", "50%", "Carte graphique: Désactivé"),
+            (Arabic, "1.5 GB", "50%", "Carte graphique: Désactivé"),
+            (Chinese, "1.5 GB", "50%", "Carte graphique：Désactivé"),
+        ] {
+            assert_eq!(shown_in(language, "1.5 GB"), size);
+            assert_eq!(shown_in(language, "50%"), part);
+            assert_eq!(shown_in(language, "GPU: Off"), colon);
+            assert_eq!(shown_in(language, "v0.9.1"), "v0.9.1");
+        }
+        assert_eq!(shown_in(Chinese, "12 bytes"), "12\u{a0}字节");
+    }
+
+    #[test]
+    fn tags_lead_to_the_closest_language() {
+        for (tag, language) in [
+            ("en-GB", Some(Language::English)),
+            ("fr-CA", Some(Language::French)),
+            ("pt", Some(Language::BrazilianPortuguese)),
+            ("pt_PT.UTF-8", Some(Language::BrazilianPortuguese)),
+            ("AR-eg", Some(Language::Arabic)),
+            ("zh-Hant-TW", Some(Language::Chinese)),
+            ("de-DE", None),
+            ("", None),
+        ] {
+            assert_eq!(Language::from_tag(tag), language, "{tag}");
+        }
+        for language in Language::ALL {
+            assert_eq!(Language::from_tag(language.tag()), Some(language));
+            assert_eq!(Language::ALL[language as usize], language);
+        }
+    }
+
+    #[test]
     fn text_passes_through_without_a_table() {
         assert!(matches!(tr("Off"), Cow::Borrowed("Off")));
     }
 
     #[test]
     fn a_thread_can_show_its_own_table() {
-        let table: &'static Table = Box::leak(Box::new(Table::parse(SAMPLE)));
-        install_here(Some(table));
+        let leak = |language, source| -> &'static Table {
+            Box::leak(Box::new(Table::parse(language, source)))
+        };
+        install_here(Some(leak(Language::French, SAMPLE)));
         assert_eq!(tr("Off"), "Désactivé");
         assert_eq!(tr("Off"), "Désactivé");
+        assert_eq!(language(), Language::French);
+        install_here(Some(leak(Language::Chinese, "Off\t关")));
+        assert_eq!(tr("Off"), "关");
+        assert_eq!(language(), Language::Chinese);
         install_here(None);
         assert_eq!(tr("Off"), "Off");
     }

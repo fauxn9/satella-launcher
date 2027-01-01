@@ -5,7 +5,10 @@ use super::{
     *,
 };
 use larp_launcher::preflight::{HealthCheck, HealthSeverity};
-use larp_ui::locale::tr;
+use larp_ui::{
+    locale::{language, tr},
+    text::line_parts,
+};
 
 pub(super) fn preset_summary(preset: &larp_settings_core::presets::Preset) -> String {
     let value = |id| {
@@ -51,6 +54,11 @@ const TAB_RIGHT: f32 = 1232.;
 const TAB_GAP: f32 = 8.;
 const UPDATE_ROW: f32 = 48.;
 pub(super) const TAG_FILL: f32 = 0.06;
+
+/// The baseline of a button's text.
+pub(super) fn button_ink(r: Rect, token: TypeToken) -> f32 {
+    r.y + r.h * 0.5 + token.size * 0.35
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum ButtonStyle {
@@ -104,12 +112,12 @@ pub(super) fn wrap_clamped(
     let s = tr(s);
     let mut lines: Vec<String> = Vec::new();
     let mut cur = String::new();
-    for word in s.split_whitespace() {
-        let candidate = if cur.is_empty() {
-            word.to_owned()
-        } else {
-            format!("{cur} {word}")
-        };
+    let mut end = 0;
+    for (from, to) in line_parts(&s) {
+        let word = &s[from..to];
+        let gap = if cur.is_empty() || from == end { "" } else { " " };
+        end = to;
+        let candidate = format!("{cur}{gap}{word}");
         if p.measure_raw(&candidate, token, false) <= max_w {
             cur = candidate;
             continue;
@@ -231,6 +239,7 @@ impl AppState {
             size: [w, h],
             scale: s,
             offset: [x, y],
+            mirrored: language().right_to_left(),
         };
         if self.live_backdrop.stale(place) {
             self.live_backdrop.draw(place, &mut self.backdrop);
@@ -369,14 +378,10 @@ impl AppState {
             p.border(r, edge, 1., radius, None);
         }
         let text = fit(p, s, r.w - 16. - icon, token);
-        let baseline = r.y + r.h * 0.5 + token.size * 0.35;
+        let baseline = button_ink(r, token);
         if play {
             let left = r.x + (r.w - icon - p.measure(&text, token, false)) * 0.5;
-            p.shape(
-                Rect::new(left, r.y + r.h * 0.5 - 10., 17., 20.),
-                Shape::TriangleRight,
-                ink,
-            );
+            p.play_icon(Rect::new(left, r.y + r.h * 0.5 - 10., 17., 20.), ink);
             p.text(&text, left + icon, baseline, token, ink, false);
         } else {
             p.text_center(&text, r.x + r.w * 0.5, baseline, token, ink);
@@ -498,6 +503,15 @@ impl AppState {
         }
     }
     pub fn paint(&mut self, spec: OutputSpec) -> Result<()> {
+        self.paint_once(spec)?;
+        // Letters without room in the atlas show as boxes: it starts over with those on screen.
+        if let Some(text) = self.text.as_mut().filter(|text| text.overflowed()) {
+            text.start_generation();
+            self.paint_once(spec)?;
+        }
+        Ok(())
+    }
+    fn paint_once(&mut self, spec: OutputSpec) -> Result<()> {
         let (w, h) = (spec.width, spec.height);
         let s = (w as f32 / 1280.).min(h as f32 / 800.);
         let (x, y) = ((w as f32 / s - 1280.) / 2., (h as f32 / s - 800.) / 2.);
@@ -573,6 +587,8 @@ impl AppState {
         p.s = s;
         self.paint_notices(&mut p, &notices, frame_x, frame_y);
         self.paint_toast(&mut p, frame_x, frame_y);
+        let screen = Rect::new(0., 0., w as f32 / s, h as f32 / s);
+        self.paint_language_menu(&mut p, frame_x, frame_y, screen);
         let err = p.error();
         packet.finish();
         packet.require_atlas(text.atlas());
@@ -596,9 +612,15 @@ impl AppState {
             0.,
         );
         lily(p, x + 64., y + 40., 16.);
-        label(p, "Satella", x + 89., y + 47., font::HEADING, WHITE);
-        let after = x + 96. + p.measure("Satella", font::HEADING, false);
-        label(p, "Launcher", after, y + 47., font::HEADING, CYAN);
+        let mut name = [("Satella", WHITE), ("Launcher", CYAN)];
+        if p.right_to_left() {
+            // The name reads the same in every language.
+            name.reverse();
+        }
+        let after = x + 96. + p.measure(name[0].0, font::HEADING, false);
+        for ((word, ink), left) in name.into_iter().zip([x + 89., after]) {
+            label(p, word, left, y + 47., font::HEADING, ink);
+        }
         if matches!(self.page, Page::Launching | Page::Crash) {
             return;
         }
@@ -791,6 +813,10 @@ impl AppState {
         label(p, &heading, x + 48., y + 531., font::HEADING, WHITE);
         let enabled = self.writable();
         self.cards(p, x + 48., y + 551., 1184., enabled);
+        let discord = Self::discord_width(p);
+        let discord = Rect::new(x + 1232. - discord, y + 684., discord, BTN_MD);
+        let language = Self::language_width(p);
+        let language = Rect::new(discord.x - 12. - language, y + 684., language, BTN_MD);
         let mut left = x + 48.;
         let game = if self.game.is_some() {
             "Change Game"
@@ -808,11 +834,13 @@ impl AppState {
             chips.push((CLEAN, clean));
         }
         for (id, text) in chips {
-            let bw = (p.measure(&text, font::LABEL, false) + 36.).min(520.);
+            let bw = (p.measure(&text, font::LABEL, false) + 36.).min(language.x - 12. - left);
             let r = Rect::new(left, y + 684., bw, BTN_MD);
             self.confirmable(p, id, r, &text, false);
             left += bw + 12.;
         }
+        self.language_button(p, language);
+        self.discord_button(p, discord);
         if let Some((top, check)) = health_hover {
             health_detail(p, health, top, &check);
         }
@@ -1002,6 +1030,9 @@ impl AppState {
             "‹ Back"
         };
         self.button(p, BACK, Rect::new(left, y + 690., 150., BTN_LG), back, false);
+        let language = Self::language_width(p);
+        let language = Rect::new(left + 1088. - language, y + 92., language, BTN_MD);
+        self.language_button(p, language);
         match n {
             1 => {
                 label(p, "Choose your game", left, y + 210., font::DISPLAY, WHITE);
@@ -1397,8 +1428,11 @@ impl AppState {
         label(p, &guard.title, r.x + 14., r.y + 22., font::LABEL, color);
         p.wrap(&guard.detail, r.x + 14., r.y + 43., r.w - 28., font::CAPTION, SUB);
         if self.writable() {
+            // Alone, a button is as wide as its words.
+            let widest = if guard.fixes.len() == 1 { r.w - 28. } else { 300. };
             for (j, fix) in guard.fixes.iter().enumerate() {
-                let rect = Rect::new(r.x + 14. + j as f32 * 310., r.bottom() - BTN_SM - 6., 300., BTN_SM);
+                let wide = (p.measure(&fix.label, font::LABEL, false) + 24.).clamp(300., widest);
+                let rect = Rect::new(r.x + 14. + j as f32 * 310., r.bottom() - BTN_SM - 6., wide, BTN_SM);
                 let title = fit(p, &fix.label, rect.w - 18., font::LABEL);
                 self.confirmable(p, GUARD + i as u32 * 4 + j as u32, rect, &title, false);
             }

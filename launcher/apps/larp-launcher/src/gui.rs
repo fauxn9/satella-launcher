@@ -36,6 +36,7 @@ mod design;
 #[cfg(windows)]
 mod desktop;
 mod feedback;
+mod language_view;
 mod launching;
 mod legacy_cache;
 mod mod_slots;
@@ -45,11 +46,14 @@ pub(crate) mod native_setup_view;
 mod paint;
 mod rows;
 pub mod smoke;
+#[cfg(windows)]
+mod system_fonts;
 #[cfg(test)]
 mod tests;
 use achievements_view::AchievementFilter;
 pub(crate) use feedback::Banner;
 use feedback::{BannerRank, ConfigError, Destructive, PendingConfirm};
+use language_view::{LANGUAGE_CLOSE, LanguageMenu};
 pub(crate) use launching::GameProcess;
 use launching::{Fix, Launch, Outcome};
 use mod_slots::ModSlots;
@@ -62,6 +66,13 @@ pub(crate) use native_setup_view::{
     SetupStageStatus, SetupUiAction,
 };
 use rows::{Kind, ROWS, Section};
+
+#[cfg(windows)]
+use system_fonts::text_system;
+#[cfg(not(windows))]
+fn text_system() -> TextSystem {
+    TextSystem::new()
+}
 
 fn clear_cache_dir_override(cfg: &mut LmbConfig) {
     cfg.overrides
@@ -482,6 +493,7 @@ pub struct AppState {
     http: Http,
     update_fallback_api: Option<&'static str>,
     page: Page,
+    language_menu: LanguageMenu,
     focus: u32,
     down: Option<(u32, Part)>,
     slider_drag: Option<(u32, f32, f32)>,
@@ -757,6 +769,7 @@ impl AppState {
             http,
             update_fallback_api: updater::DEFAULT_FALLBACK_RELEASE_API,
             page: Page::Home,
+            language_menu: LanguageMenu::default(),
             focus: PLAY,
             down: None,
             slider_drag: None,
@@ -821,7 +834,7 @@ impl AppState {
             mask: 0,
             clock: Instant::now(),
             packet: FramePacket::with_capacity(),
-            text: Some(TextSystem::new()),
+            text: Some(text_system()),
             seq: 0,
             backdrop: Image::new(0, 0),
             live_backdrop: backdrop::LiveBackdrop::new(),
@@ -2022,6 +2035,7 @@ impl AppState {
         self.confirm = None;
         self.banner_page = 0;
         self.page = page;
+        self.language_menu.open = false;
         self.smart_offer = false;
         self.typing = None;
         self.settings_search.clear();
@@ -2451,7 +2465,7 @@ impl AppState {
                     res.version, res.files_installed
                 );
                 if res.disabled_mnk {
-                    msg.push_str(" · vise-mnk.asi paused for LMB KB&M");
+                    msg.push_str(" · vise-mnk.asi paused for Satella KB&M");
                 }
                 if res.backed_up_foreign_xinput.is_some() {
                     msg.push_str(" · old xinput backed up");
@@ -3079,6 +3093,7 @@ impl AppState {
     }
     fn set_smart_offer(&mut self, open: bool) {
         self.smart_offer = open;
+        self.language_menu.open = false;
         self.reset_focus();
         self.focus = match self.page {
             _ if open => KEEP_FULL,
@@ -3396,6 +3411,9 @@ impl AppState {
         let root = self.root.clone();
         let destructive = self.destructive_action(id);
         self.disarm_other(destructive.as_ref());
+        if let Some(action) = self.language_action(id) {
+            return Ok(action);
+        }
         if !(ROW..TITLE).contains(&id) && !self.saves_paused() {
             self.flush()?;
         }
@@ -4565,7 +4583,39 @@ impl AppState {
         };
         self.focus_list_item(ids[next]);
     }
+    /// What the player did, where the window showed it. A page turned round for a language read
+    /// from right to left keeps its own places: see [`FramePacket::set_mirrored`].
     pub fn input(&mut self, input: Input) -> Result<Action> {
+        let packet = &self.packet;
+        let turned = packet.mirrored();
+        let input = match input {
+            Input::Move(x, y) => Input::Move(packet.toward_hits(x), y),
+            Input::Down(x, y) => Input::Down(packet.toward_hits(x), y),
+            Input::Up(x, y) => Input::Up(packet.toward_hits(x), y),
+            Input::Key(37) if turned => Input::Key(39),
+            Input::Key(39) if turned => Input::Key(37),
+            Input::Pad(4) if turned => Input::Pad(8),
+            Input::Pad(8) if turned => Input::Pad(4),
+            Input::Pad(256) if turned => Input::Pad(512),
+            Input::Pad(512) if turned => Input::Pad(256),
+            input => input,
+        };
+        self.answer(input)
+    }
+    fn answer(&mut self, input: Input) -> Result<Action> {
+        if self.language_menu.open {
+            match input {
+                Input::Key(27) | Input::Pad(8192) => {
+                    return self.activate(LANGUAGE_CLOSE, 1, None);
+                }
+                Input::Search
+                | Input::Char(_)
+                | Input::DropFiles(_)
+                | Input::Wheel(_)
+                | Input::Pad(256 | 512 | 16384 | 32768) => return Ok(Action::None),
+                _ => {}
+            }
+        }
         if self.smart_offer {
             match input {
                 Input::Key(27) | Input::Pad(8192) => return self.activate(KEEP_FULL, 1, None),
@@ -4713,7 +4763,7 @@ impl AppState {
                     if h.part == Part::Value {
                         return Ok(Action::None);
                     }
-                    return self.input(Input::Key(if h.part == Part::StepLeft { 37 } else { 39 }));
+                    return self.answer(Input::Key(if h.part == Part::StepLeft { 37 } else { 39 }));
                 }
                 return self.activate(
                     h.node,
@@ -4740,7 +4790,7 @@ impl AppState {
             }
             Input::Char(c) => {
                 if c == '/' && self.typing.is_none() && !self.search_focused {
-                    return self.input(Input::Search);
+                    return self.answer(Input::Search);
                 }
                 if let Some((_, s)) = &mut self.typing {
                     if c.is_ascii_digit() && s.len() < 10 {
@@ -4870,7 +4920,7 @@ impl AppState {
         let mut ids: Vec<_> = self
             .hits
             .iter()
-            .filter(|h| h.slot & self.mask != 0 && h.node != TOAST)
+            .filter(|h| h.slot & self.mask != 0 && ![TOAST, LANGUAGE_CLOSE].contains(&h.node))
             .map(|h| h.node)
             .collect();
         ids.dedup();

@@ -2,6 +2,8 @@
 mod combinatorial_tests;
 #[path = "feedback_tests.rs"]
 mod feedback_tests;
+#[path = "language_tests.rs"]
+mod language_tests;
 #[path = "polish_tests.rs"]
 mod polish_tests;
 #[path = "safety_tests.rs"]

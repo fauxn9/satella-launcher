@@ -37,6 +37,14 @@ Use Tab and Shift+Tab, the arrow keys or the D-pad to move. Left and right adjus
 
 Settings save when changed. Typed values commit on blur, Tab, Enter, tab switch and Play. Undo reverses the last edit while the toast is visible. If `lmb.toml` changes outside the launcher, it reloads on focus or asks Reload or Keep Mine when there are unsaved edits.
 
+### Languages
+
+The launcher speaks English, French, Brazilian Portuguese, Arabic and Simplified Chinese. It starts in the first of them that Windows shows. The button with the globe, on Home and in setup, changes it. The choice is kept in `language.txt` in `%LOCALAPPDATA%\LarpLauncher`.
+
+The views are written in English. `larp_ui::locale` translates their text when it is drawn, from one file per language in `locales/`: a line holds the English text, a tab and the translation. `{}` stands for a part that changes, and `{1}`, `{2}`… say where each goes. A text without a translation stays in English. The tests check that every file has the same lines, that no part is lost and that every page fits in both window sizes.
+
+Arabic turns the whole window round: pages are laid out from left to right, then mirrored, and the pointer with them. Letters Inter lacks come from the fonts of Windows, through DirectWrite.
+
 ### Shader prewarm
 
 Launch → Shader prewarm offers Smart, Full, Essential, Fast and Off. Smart is the default. It caches the shaders you use. It warms up much faster than Full and needs a smaller cache. Rare variants can still compile during play. If your settings use Full, the launcher offers Smart once before Play and keeps your answer.

@@ -10,8 +10,6 @@ pub mod store;
 #[allow(dead_code)]
 #[path = "../../../../crates/larp-core/src/private.rs"]
 pub mod private;
-/// The French text the launcher shows.
-pub const FRENCH: &str = include_str!("../../../locales/fr.tsv");
 pub fn nonce() -> String {
     format!(
         "{}-{}",
@@ -362,6 +360,7 @@ pub mod achievements;
 pub mod art;
 mod cpu_features;
 pub mod discover;
+pub mod language;
 pub mod large_pages;
 pub mod launch;
 pub mod mfg_unlocker;

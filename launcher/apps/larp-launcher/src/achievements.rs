@@ -923,14 +923,11 @@ impl ImportResult {
 
     pub fn summary_line(&self) -> String {
         if self.total_changed() == 0 {
-            if self.sources_scanned == 0 {
-                return "No external achievement sources found".into();
-            }
-            return format!(
-                "Already up to date (checked {} source{})",
-                self.sources_scanned,
-                if self.sources_scanned == 1 { "" } else { "s" }
-            );
+            return match self.sources_scanned {
+                0 => "No external achievement sources found".into(),
+                1 => "Already up to date (checked 1 source)".into(),
+                several => format!("Already up to date (checked {several} sources)"),
+            };
         }
         let mut names: Vec<&str> = self
             .sources_matched
@@ -2166,7 +2163,7 @@ mod tests {
             enabled: false,
             path: root.join("mods/Achievements.dll"),
             display_dir: "mods\\".into(),
-            loader: "LMB Native".into(),
+            loader: "Satella".into(),
             size_bytes: 1024,
             file_count: 1,
             description: String::new(),

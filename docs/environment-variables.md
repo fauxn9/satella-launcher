@@ -19,6 +19,11 @@
 
 The bundled launchers clear unknown inherited `LARP_*` variables and keep allowlisted shell overrides. Values in `env.ini` in the install folder take precedence. When invoking `larp.exe run` directly, shell variables are inherited.
 
+### Launcher
+| Variable | Values | Default | Description |
+|---|---|---|---|
+| `LARP_LAUNCHER_LANGUAGE` | `en`, `fr`, `pt-BR`, `ar`, `zh-CN` | unset | Shows the launcher in this language, without changing the player's choice. Unset, the launcher shows the language picked on Home, then the one Windows shows, then English. |
+
 ### Input, Mouse & DualSense
 | Variable | Values | Default | Description |
 |---|---|---|---|

@@ -23,6 +23,8 @@ pub(super) struct Placement {
     pub(super) size: [u32; 2],
     pub(super) scale: f32,
     pub(super) offset: [f32; 2],
+    /// The text is on the right, so the picture is turned round.
+    pub(super) mirrored: bool,
 }
 
 pub(super) struct LiveBackdrop {
@@ -129,8 +131,10 @@ impl LiveBackdrop {
         let reach = (offset[1] + FADE[1]) * scale;
         let zoom = (w as f32 / from_w as f32).max(reach / from_h as f32);
         let left = (w as f32 - from_w as f32 * zoom) * 0.5;
+        let turned = |u: usize| if place.mirrored { w - 1 - u } else { u };
 
         let columns = (0..w)
+            .map(turned)
             .map(|u| {
                 let at = ((u as f32 + 0.5 - left) / zoom - 0.5).clamp(0., (from_w - 1) as f32);
                 let cell = (at as usize).min(from_w - 2);
@@ -138,6 +142,7 @@ impl LiveBackdrop {
             })
             .collect::<Vec<_>>();
         let strength = (0..w)
+            .map(turned)
             .flat_map(|u| {
                 let at = smoothstep(TEXT_EDGE, u as f32 / scale - offset[0]);
                 let v = TEXT_STRENGTH + (FULL_STRENGTH - TEXT_STRENGTH) * at;
@@ -210,6 +215,7 @@ mod tests {
                 (w as f32 / scale - 1280.) / 2.,
                 (h as f32 / scale - 800.) / 2.,
             ],
+            mirrored: false,
         }
     }
 

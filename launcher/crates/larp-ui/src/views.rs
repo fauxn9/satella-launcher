@@ -2,13 +2,13 @@ use bytemuck::Zeroable;
 
 use crate::blur::{DESIGN_HEIGHT, DESIGN_WIDTH, ui_scale};
 use crate::hits::Part;
-use crate::locale::tr;
+use crate::locale::{language, tr};
 use crate::motion::Spring;
 use crate::primitives::{
     FramePacket, Kind, OutputSpec, PacketError, QuadInstance, Rect, SLOT_CORNER, SLOT_MIDDLE,
     SLOT_TOP, Shape, pack_radius,
 };
-use crate::text::{TextSystem, Weight};
+use crate::text::{Icon, TextSystem, Weight, line_parts};
 use crate::theme::{Rgba, SPRING_FOCUS, SPRING_TOGGLE, TypeToken, ty, vd};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +96,7 @@ pub struct Painter<'a> {
     clip_stack: [u32; MAX_CLIP_DEPTH + 1],
     depth: usize,
     error: Option<PacketError>,
+    right_to_left: bool,
 }
 
 fn q(kind: Kind, rect: [f32; 4], color: Rgba) -> QuadInstance {
@@ -111,6 +112,8 @@ impl<'a> Painter<'a> {
     pub fn new(packet: &'a mut FramePacket, text: &'a mut TextSystem) -> Self {
         let (w, h) = (packet.width(), packet.height());
         let s = ui_scale(w, h).max(1e-3);
+        let right_to_left = language().right_to_left();
+        packet.set_mirrored(right_to_left);
         Self {
             packet,
             text,
@@ -120,6 +123,23 @@ impl<'a> Painter<'a> {
             clip_stack: [0; MAX_CLIP_DEPTH + 1],
             depth: 0,
             error: None,
+            right_to_left,
+        }
+    }
+
+    /// Whether the finished picture is turned round: what is drawn on the left ends on the right.
+    pub fn right_to_left(&self) -> bool {
+        self.right_to_left
+    }
+
+    /// Forgets what could be clicked so far, for a menu that covers the page.
+    pub fn take_clicks(&mut self) {
+        let slot = self.packet.current_slot();
+        let stamp = self.packet.stamp();
+        let hits = self.packet.hits_mut();
+        hits.reset(stamp);
+        if let Some(slot) = slot {
+            hits.set_slot(slot);
         }
     }
 
@@ -342,7 +362,12 @@ impl<'a> Painter<'a> {
     ) -> f32 {
         let px = self.text_px(token);
         let clip = self.clip();
-        let (ox, oy) = (self.tx(x).round(), self.ty(baseline).round());
+        let (mut ox, oy) = (self.tx(x).round(), self.ty(baseline).round());
+        if self.right_to_left {
+            // The packet is turned round later, but a line still reads in its own order.
+            let width = self.text.measure(s, weight(token), px, tabular);
+            ox = (self.packet.width() as f32 - ox - width).round();
+        }
         let packet = &mut *self.packet;
         let mut error = None;
         let width = self
@@ -399,9 +424,7 @@ impl<'a> Painter<'a> {
         let mut start = 0usize;
         let mut end = 0usize;
         let mut n = 0usize;
-        for (i, word) in s.split(' ').enumerate() {
-            let word_start = s[end..].find(word).map_or(end, |o| end + o);
-            let word_end = word_start + word.len();
+        for (i, (word_start, word_end)) in line_parts(&s).into_iter().enumerate() {
             if i > 0 && self.measure_raw(&s[start..word_end], token, false) > max_w {
                 line(self, &s[start..end], n);
                 n += 1;
@@ -438,18 +461,37 @@ impl<'a> Painter<'a> {
 
     pub fn check(&mut self, x: f32, y: f32, size: f32, color: Rgba) {
         let w = (size * 0.14).max(1.6);
-        self.segment(
-            [x, y + size * 0.55],
-            [x + size * 0.38, y + size * 0.9],
-            w,
-            color,
-        );
-        self.segment(
-            [x + size * 0.38, y + size * 0.9],
-            [x + size, y + size * 0.12],
-            w,
-            color,
-        );
+        // A tick looks the same in every language.
+        let turned = self.right_to_left;
+        let at = |fx: f32, fy: f32| {
+            let fx = if turned { 1.0 - fx } else { fx };
+            [x + size * fx, y + size * fy]
+        };
+        self.segment(at(0.0, 0.55), at(0.38, 0.9), w, color);
+        self.segment(at(0.38, 0.9), at(1.0, 0.12), w, color);
+    }
+
+    /// A triangle that points right in every language, for what plays.
+    pub fn play_icon(&mut self, r: Rect, color: Rgba) {
+        let shape = if self.right_to_left {
+            Shape::TriangleLeft
+        } else {
+            Shape::TriangleRight
+        };
+        self.shape(r, shape, color);
+    }
+
+    /// Draws `icon` in the square of side `size` whose corner is at `x`, `y`.
+    pub fn icon(&mut self, icon: &'static Icon, x: f32, y: f32, size: f32, color: Rgba) {
+        let side = (size * self.s).round().max(1.0);
+        let mut left = self.tx(x).round();
+        if self.right_to_left {
+            left = self.packet.width() as f32 - left - side;
+        }
+        let top = self.ty(y).round();
+        let mut quad = q(Kind::Glyph, [left, top, left + side, top + side], color);
+        quad.uv = self.text.icon(icon, side as u32);
+        self.push(quad);
     }
 
     pub fn restart_icon(&mut self, cx: f32, cy: f32, r: f32, color: Rgba) {

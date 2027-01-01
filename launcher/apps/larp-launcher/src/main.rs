@@ -574,7 +574,7 @@ fn run() -> Result<()> {
     }
 }
 fn main() -> ExitCode {
-    larp_ui::locale::install(larp_launcher::FRENCH);
+    larp_launcher::language::start();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -582,15 +582,12 @@ fn main() -> ExitCode {
             if env::args_os().nth(1).is_none_or(|s| s == "--play") {
                 let message = if env::args_os().nth(1).is_some() || e.is::<GameStart>() {
                     format!(
-                        "Impossible de lancer le jeu.\n\n{}\n\nLe détail est dans logs/play.log.err.",
-                        larp_ui::locale::tr(&format!("{e:#}"))
+                        "Could not start the game.\n\n{e:#}\n\nSee logs/play.log.err for details."
                     )
                 } else {
-                    format!(
-                        "Impossible d'ouvrir Satella Launcher.\n\n{}",
-                        larp_ui::locale::tr(&format!("{e:#}"))
-                    )
+                    format!("Could not open Satella Launcher.\n\n{e:#}")
                 };
+                let message = larp_ui::locale::tr(&message);
                 if let Ok(path) = env::current_exe()
                     && let Some(root) = path.parent()
                 {
@@ -605,7 +602,7 @@ fn main() -> ExitCode {
                     unsafe {
                         let _ = MessageBoxW(
                             None,
-                            &HSTRING::from(message),
+                            &HSTRING::from(&*message),
                             w!("Satella Launcher"),
                             MB_OK | MB_ICONERROR,
                         );

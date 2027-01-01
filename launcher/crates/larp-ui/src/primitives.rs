@@ -293,6 +293,7 @@ pub struct FramePacket {
     ranges: [SlotRange; 3],
     atlas_generation: u64,
     atlas_revision: u64,
+    mirrored: bool,
     clips: Vec<[f32; 4]>,
     quads: Vec<QuadInstance>,
     glass: Vec<GlassRegion>,
@@ -329,6 +330,7 @@ impl FramePacket {
         };
         self.slot_mask = 0;
         self.open_slot = None;
+        self.mirrored = false;
         self.ranges = [SlotRange::default(); 3];
         self.clips.clear();
         self.clips
@@ -430,6 +432,60 @@ impl FramePacket {
 
     pub fn finish(&mut self) {
         self.close_slot();
+        if self.mirrored {
+            self.mirror();
+        }
+    }
+
+    /// Turns the picture round when it is finished, for a language read from right to left. Its
+    /// hits keep their places: see [`Self::toward_hits`].
+    pub fn set_mirrored(&mut self, mirrored: bool) {
+        self.mirrored = mirrored;
+    }
+
+    pub fn mirrored(&self) -> bool {
+        self.mirrored
+    }
+
+    /// The column of the hits under the column `x` of the picture.
+    pub fn toward_hits(&self, x: f32) -> f32 {
+        if self.mirrored {
+            self.spec.width as f32 - 1.0 - x
+        } else {
+            x
+        }
+    }
+
+    /// Letters are already where they belong: each line is placed as a whole.
+    fn mirror(&mut self) {
+        let width = self.spec.width as f32;
+        for clip in &mut self.clips {
+            (clip[0], clip[2]) = (width - clip[2], width - clip[0]);
+        }
+        for quad in &mut self.quads {
+            let [x0, _, x1, _] = quad.rect;
+            match quad.kind() {
+                Kind::Glyph => continue,
+                // Its rectangle holds two ends of a line.
+                Kind::SparklineSeg => (quad.rect[0], quad.rect[2]) = (width - x0, width - x1),
+                kind => {
+                    (quad.rect[0], quad.rect[2]) = (width - x1, width - x0);
+                    quad.radii = [quad.radii[1], quad.radii[0], quad.radii[3], quad.radii[2]];
+                    if kind == Kind::Gradient {
+                        quad.param = -quad.param;
+                    }
+                    quad.shape = match quad.shape {
+                        s if s == Shape::TriangleRight as u8 => Shape::TriangleLeft as u8,
+                        s if s == Shape::TriangleLeft as u8 => Shape::TriangleRight as u8,
+                        s => s,
+                    };
+                }
+            }
+        }
+        let width = self.spec.width as i32;
+        for glass in &mut self.glass {
+            (glass.rect[0], glass.rect[2]) = (width - glass.rect[2], width - glass.rect[0]);
+        }
     }
 
     pub fn push_quad(&mut self, quad: QuadInstance) -> Result<(), PacketError> {

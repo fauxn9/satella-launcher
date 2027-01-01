@@ -3,6 +3,7 @@ use crate::gui::{Action, AppState, CloseGate, Cursor, Input};
 use anyhow::{Context, Result, ensure};
 use larp_launcher::{self as core, discover, updater::relaunch_launcher};
 use larp_ui::{
+    locale::tr,
     primitives::{OutputSpec, SLOT_MIDDLE},
     raster::Image,
     resolve::OutputMode,
@@ -771,12 +772,12 @@ impl Surface {
     }
 }
 
-fn folder(hwnd: HWND, title: windows::core::PCWSTR) -> Result<Option<PathBuf>> {
+fn folder(hwnd: HWND, title: &str) -> Result<Option<PathBuf>> {
     unsafe {
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
         dialog.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)?;
-        dialog.SetTitle(title)?;
+        dialog.SetTitle(&HSTRING::from(&*tr(title)))?;
         if let Err(e) = dialog.Show(Some(hwnd)) {
             if e.code() == ERROR_CANCELLED.to_hresult() {
                 return Ok(None);
@@ -789,12 +790,24 @@ fn folder(hwnd: HWND, title: windows::core::PCWSTR) -> Result<Option<PathBuf>> {
         Ok(Some(PathBuf::from(path?)))
     }
 }
+/// Each filter is a name and the files it shows.
 fn pick_files(
     hwnd: HWND,
-    title: windows::core::PCWSTR,
+    title: &str,
     multi: bool,
-    filters: &[COMDLG_FILTERSPEC],
+    filters: &[(&str, &str)],
 ) -> Result<Vec<PathBuf>> {
+    let filters: Vec<_> = filters
+        .iter()
+        .map(|(name, files)| [HSTRING::from(&*tr(name)), HSTRING::from(*files)])
+        .collect();
+    let filters: Vec<_> = filters
+        .iter()
+        .map(|[name, files]| COMDLG_FILTERSPEC {
+            pszName: PCWSTR(name.as_ptr()),
+            pszSpec: PCWSTR(files.as_ptr()),
+        })
+        .collect();
     unsafe {
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
@@ -803,9 +816,9 @@ fn pick_files(
             opts |= FOS_ALLOWMULTISELECT;
         }
         dialog.SetOptions(opts)?;
-        dialog.SetTitle(title)?;
+        dialog.SetTitle(&HSTRING::from(&*tr(title)))?;
         if !filters.is_empty() {
-            dialog.SetFileTypes(filters)?;
+            dialog.SetFileTypes(&filters)?;
         }
         if let Err(e) = dialog.Show(Some(hwnd)) {
             if e.code() == ERROR_CANCELLED.to_hresult() {
@@ -909,21 +922,21 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
         match effect? {
             Action::None => {}
             Action::Pick => {
-                if let Some(dir) = folder(hwnd, w!("Choisis le dossier du jeu"))
+                if let Some(dir) = folder(hwnd, "Select game folder")
                     .context("Could not open folder picker")?
                 {
                     a.choose(dir)?;
                 }
             }
             Action::PickNativeSource => {
-                if let Some(dir) = folder(hwnd, w!("Choisis le dossier source du jeu"))
+                if let Some(dir) = folder(hwnd, "Select source game folder")
                     .context("Could not open folder picker")?
                 {
                     a.choose_native_source(dir)?;
                 }
             }
             Action::PickNativeInstall => {
-                if let Some(dir) = folder(hwnd, w!("Choisis le dossier du launcher extrait"))
+                if let Some(dir) = folder(hwnd, "Select extracted Native installation")
                     .context("Could not open folder picker")?
                 {
                     return Ok(match a.choose_native_install(&dir)? {
@@ -933,14 +946,14 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                 }
             }
             Action::PickCache => {
-                if let Some(dir) = folder(hwnd, w!("Choisis le dossier du cache de shaders"))
+                if let Some(dir) = folder(hwnd, "Select shader cache folder")
                     .context("Could not open folder picker")?
                 {
                     a.choose_cache_dir(dir)?;
                 }
             }
             Action::PickSave => {
-                if let Some(dir) = folder(hwnd, w!("Choisis un dossier avec des sauvegardes"))
+                if let Some(dir) = folder(hwnd, "Select a folder with saves")
                     .context("Could not open folder picker")?
                 {
                     a.import_saves_from(dir)?;
@@ -948,20 +961,12 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
             }
             Action::PickModFiles => {
                 let filters = [
-                    COMDLG_FILTERSPEC {
-                        pszName: w!("Mods pris en charge"),
-                        pszSpec: w!(
-                            "*.zip;*.luau;*.lua;*.asi;*.dll;*.addon64;*.addon;*.ini;*.zdr;*.ztd;*.zft;*.zcd;*.zdd;*.zbn;*.zmap;*.ztyp;*.zmt;*.mrf;*.meta;*.ymt;*.pso"
-                        ),
-                    },
-                    COMDLG_FILTERSPEC {
-                        pszName: w!("Tous les fichiers"),
-                        pszSpec: w!("*.*"),
-                    },
+                    ("Supported Mods", "*.zip;*.luau;*.lua;*.asi;*.dll;*.addon64;*.addon;*.ini;*.zdr;*.ztd;*.zft;*.zcd;*.zdd;*.zbn;*.zmap;*.ztyp;*.zmt;*.mrf;*.meta;*.ymt;*.pso"),
+                    ("All Files", "*.*"),
                 ];
                 let files = pick_files(
                     hwnd,
-                    w!("Choisis des mods ou des archives .zip"),
+                    "Select mod files or .zip archives",
                     true,
                     &filters,
                 )
@@ -971,11 +976,8 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                 }
             }
             Action::PickViseZip => {
-                let filters = [COMDLG_FILTERSPEC {
-                    pszName: w!("VISE Runner Bundle (.zip)"),
-                    pszSpec: w!("*.zip"),
-                }];
-                let files = pick_files(hwnd, w!("Choisis le ZIP VISE Runner Bundle"), false, &filters)
+                let filters = [("VISE Runner Bundle (.zip)", "*.zip")];
+                let files = pick_files(hwnd, "Select VISE Runner Bundle .zip", false, &filters)
                     .context("Could not open VISE archive picker")?;
                 if let Some(zip_path) = files.into_iter().next() {
                     a.install_vise_zip(zip_path)?;
@@ -983,33 +985,21 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
             }
             Action::PickMfgUnlocker => {
                 let filters = [
-                    COMDLG_FILTERSPEC {
-                        pszName: w!("MFG Unlocker (*.dll;*.zip)"),
-                        pszSpec: w!("*.dll;*.zip"),
-                    },
-                    COMDLG_FILTERSPEC {
-                        pszName: w!("Fichiers DLL (*.dll)"),
-                        pszSpec: w!("*.dll"),
-                    },
-                    COMDLG_FILTERSPEC {
-                        pszName: w!("Archives ZIP (*.zip)"),
-                        pszSpec: w!("*.zip"),
-                    },
+                    ("MFG Unlocker (*.dll;*.zip)", "*.dll;*.zip"),
+                    ("DLL files (*.dll)", "*.dll"),
+                    ("ZIP archives (*.zip)", "*.zip"),
                 ];
-                let files = pick_files(hwnd, w!("Choisis la DLL ou le ZIP de MFG Unlocker"), false, &filters)
+                let files = pick_files(hwnd, "Select MFG Unlocker DLL or ZIP", false, &filters)
                     .context("Could not open the MFG Unlocker file picker")?;
                 if let Some(path) = files.into_iter().next() {
                     a.install_mfg_unlocker_file(path)?;
                 }
             }
             Action::PickSm86Fg => {
-                let filters = [COMDLG_FILTERSPEC {
-                    pszName: w!("Génération d'images SM86 (*.zip)"),
-                    pszSpec: w!("*.zip"),
-                }];
+                let filters = [("SM86 frame generation release (*.zip)", "*.zip")];
                 let files = pick_files(
                     hwnd,
-                    w!("Choisis le ZIP de la génération d'images SM86"),
+                    "Select the SM86 frame generation ZIP",
                     false,
                     &filters,
                 )
@@ -1020,16 +1010,10 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
             }
             Action::PickPresetImport => {
                 let filters = [
-                    COMDLG_FILTERSPEC {
-                        pszName: w!("Préréglages (.toml)"),
-                        pszSpec: w!("*.toml"),
-                    },
-                    COMDLG_FILTERSPEC {
-                        pszName: w!("Tous les fichiers"),
-                        pszSpec: w!("*.*"),
-                    },
+                    ("Satella presets (.toml)", "*.toml"),
+                    ("All Files", "*.*"),
                 ];
-                let files = pick_files(hwnd, w!("Importer un préréglage (.toml)"), false, &filters)
+                let files = pick_files(hwnd, "Import preset (.toml)", false, &filters)
                     .context("Could not open preset picker")?;
                 if let Some(preset_path) = files.into_iter().next() {
                     a.import_preset_file(preset_path)?;
