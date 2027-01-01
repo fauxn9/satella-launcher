@@ -25,7 +25,7 @@ LarpMoreBetter est notre base. Par-dessus, on a retravaillé le moteur là où i
 - **Cinématiques et foules** : les visages et les corps des personnages restent dans la mémoire de la carte graphique. Avant, elle relisait toutes leurs données dans la RAM du PC à chaque image. Cette étape va 14 à 20 fois plus vite.
 - **Gros blocages** : le chargement se réveille dès que le jeu attend une texture. Avant, tout pouvait se figer de 0,5 à 2 secondes.
 - **Sable, boue et herbe** : le jeu relit les traces au sol sans arrêter le reste. Avant, il attendait à chaque image que la carte graphique ait fini tout son travail.
-- **Lumière** : trois gros calculs réécrits à la main, qui prennent 32 à 42 % de temps en moins. Dès la 1.0.1, ils sont coupés d'office : pour les activer, mets « Remplacement de shaders » sur Auto dans la page Lancement.
+- **Lumière, nuages et mer** : vingt et un calculs du jeu réécrits à la main pour une carte graphique de PC. Les trois plus gros, ceux de la lumière, prennent 32 à 42 % de temps en moins. Dès la 1.0.1, ils sont coupés d'office : pour les activer, mets « Remplacement de shaders » sur Auto dans la page Lancement.
 - **Ray tracing** : le plan de la scène est refait quand les objets changent, au lieu d'être rafistolé. Un plan rafistolé pouvait rendre les rayons jusqu'à 10 fois plus lents.
 - **Textures et décor** : ils arrivent à côté du dessin, et la carte graphique ne s'arrête plus pour les attendre.
 - **Génération d'images FSR** : la recherche des mouvements est réécrite et prend un tiers de temps en moins. La voiture ne bave plus sur la route.

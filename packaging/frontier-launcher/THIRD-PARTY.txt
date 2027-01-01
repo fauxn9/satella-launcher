@@ -111,7 +111,7 @@ The runtime uses these components under their respective licenses:
 Satella Launcher
 ----------------
 This package is Satella Launcher, a modified version of LarpMoreBetter 0.9.1
-(modified 2026-12-28, GPL-3.0-or-later). It is not an official LarpMoreBetter
+(modified 2026-12-28 and 2027-01-01, GPL-3.0-or-later). It is not an official LarpMoreBetter
 release. Complete source of this version:
     https://github.com/fauxn9/satella-launcher
 
@@ -120,7 +120,17 @@ Code taken from, or guided by, other GPL-3.0-or-later projects:
   texture read order, lighting viewport bugs (3051 and 5123).
 - recompdev/tequila: a single card stop for all the windows.
 - InternalEXE/coroq 1.5.1: five rewritten compute programs, changed here.
-- DKSus17/Suspect 2.3.0: lighting viewport bugs.
+- DKSus17/Suspect 2.3.0: lighting viewport bugs; 3.3.0: shader corrections by
+  manupa14 (distant trees), frizzynero and clemthohere (sunlight squares),
+  Bionov (reflections) and Suspect (effects).
+- sanzaru-js/Bedrock: readbacks on the copy queue, three rewritten compute
+  programs, and decal squares (found by Yotikz).
+- recompdev/tequila, by way of 2archiver/Shiraz 4.1 and Bedrock: seven
+  rewritten compute programs.
+- 2archiver/Shiraz 4.1: guards against known crashes (crates/larp-guards), most
+  from Mandy classic, others from Bedrock, Coroq 1.6.0, Darner, Suspect, Polka
+  and qfv; names kept out of the logs.
+- lewisdoesstuff/qfv: shader loops without a limit of turns.
 - sazory28/vodka-nomesh-lowspec and cgz12345/vodka-legacy: FSR frame
   generation changes.
 - larp-more-better 0.8.0 (alfredhermesthethird, PoPoGH): NVIDIA root constant

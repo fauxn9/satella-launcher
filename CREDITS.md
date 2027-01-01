@@ -11,6 +11,16 @@ Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf
 | Densité de la foule et du trafic, fenêtres lointaines la nuit, ordre de lecture des textures | skuza-oss/vodka |
 | Un seul arrêt de la carte pour toutes les fenêtres | recompdev/tequila |
 | Cinq calculs réécrits | InternalEXE/coroq 1.5.1, adaptés |
+| Dix autres calculs réécrits (nuages, rayons, luminance, pixels découverts, lumières par tuiles) | recompdev/tequila et [sanzaru-js/Bedrock](https://github.com/sanzaru-js/Bedrock), en partie par [2archiver/Shiraz](https://github.com/2archiver/Shiraz) 4.1 : le détail est plus bas |
+| Arbres lointains qui clignotent | manupa14, par [DKSus17/Suspect](https://github.com/DKSus17/Suspect) 3.3.0 |
+| Petits carrés sous les impacts et le feu | Yotikz, par sanzaru-js/Bedrock et 2archiver/Shiraz |
+| Carrés sombres dans les ombres du soleil | frizzynero et clemthohere, par DKSus17/Suspect |
+| Grain des reflets | Bionov, par DKSus17/Suspect |
+| Liste des effets | DKSus17/Suspect |
+| Relectures par la file de copie (`copyback/buffers/aside.rs`) | sanzaru-js/Bedrock, adapté |
+| Protections contre les plantages (`crates/larp-guards`) | 2archiver/Shiraz 4.1, qui en tient la plupart de Mandy classic ; d'autres de Bedrock, Coroq 1.6.0, Darner, Suspect, Polka et qfv. Chaque fichier nomme sa source |
+| Noms enlevés des journaux (`larp-core/src/private.rs`) | 2archiver/Shiraz 4.1 |
+| Préparer les shaders depuis le launcher | l'idée est de DKSus17/Suspect 3.3, le code est écrit ici |
 | Boucles des shaders sans limite de tours (`structure/stragglers.rs`, `ir/idle_loops.rs`) | [lewisdoesstuff/qfv](https://github.com/lewisdoesstuff/qfv), adapté |
 | Un cadrage par fil d'éclairage | bugs trouvés par skuza-oss/vodka (3051 et 5123), corrigés aussi par recompdev/tequila et DKSus17/Suspect 2.3.0 |
 | Génération d'images FSR | sazory28/vodka-nomesh-lowspec et cgz12345/vodka-legacy, sur les sources d'AMD FidelityFX SDK 2.4.0 (licence MIT, en tête de chaque fichier) |

@@ -1,7 +1,7 @@
-SATELLA LAUNCHER 1.0.0
+SATELLA LAUNCHER 1.0.1
 Windows x64
 
-Version modifiée de LarpMoreBetter 0.9.1, datée du 28/12/2026.
+Version modifiée de LarpMoreBetter 0.9.1, datée du 01/01/2027.
 Ce n'est pas la version officielle.
 Source, versions et liste des changements :
 https://github.com/fauxn9/satella-launcher
@@ -46,6 +46,13 @@ télécharge, vérifie son SHA-256, l'installe et se relance. Tes réglages, tes
 sauvegardes et tes textures restent en place. Si le moteur a changé, la
 préparation convertit à nouveau le jeu, sans refaire les textures.
 Dans Outils, tu peux revenir à la version d'avant.
+
+
+PRÉPARER LES SHADERS
+Après ta première partie, Préparer les shaders (page Lancement, Cache de
+shaders) fabrique d'avance ce que le jeu ferait en jouant. Compte une bonne
+heure sur un petit PC. Tu peux l'arrêter, il reprendra où il en était. À
+refaire après un nouveau pilote, ou si tu déplaces le dossier.
 
 
 STEAM

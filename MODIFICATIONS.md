@@ -4,9 +4,23 @@ Satella Launcher est une **version modifiée de LarpMoreBetter 0.9.1**. Ce n'est
 
 Les temps donnés ici viennent d'une RTX 2060 6 Go. « Hors du jeu » veut dire mesuré avec un petit programme d'essai, pas pendant une partie.
 
-## 1.0.1 (dans le code depuis le 28 décembre 2026)
+## 1.0.1 (1er janvier 2027)
 
-Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui changeaient ce que le jeu dessine ou calcule. Tout est vérifié hors du jeu sur une RTX 2060. Rien n'a été essayé sur une carte AMD ou Intel.
+Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui changeaient ce que le jeu dessine ou calcule. Elle corrige aussi des défauts d'image, protège de plantages connus et allège le travail de la carte graphique. Tout est vérifié hors du jeu sur une RTX 2060. Rien n'a été essayé sur une carte AMD ou Intel.
+
+### Image
+
+- **Arbres, buissons et objets lointains qui apparaissent et disparaissent** : le jeu les trie par groupes de 64. Sur PC un groupe tourne en deux moitiés, et la première pouvait partir avant que l'autre ait fini son compte. Elles s'attendent maintenant, dans six calculs. C'est une autre cause que celle corrigée dans la 1.0.0.
+- **Petits carrés sous les impacts, le sang et le feu** : deux calculs qui rangent ces taches par carreaux mélangeaient les carreaux de deux moitiés de groupe.
+- **Carrés sombres de 16 points de côté** dans les ombres du soleil : deux calculs écrivaient par-dessus la moitié d'un octet de leur voisin.
+- **Reflets** : leur grain restait figé au lieu de changer à chaque image.
+- **Effets** (fumée, étincelles) : le calcul qui choisit ceux à dessiner ne lit plus au-delà de sa liste.
+
+### Plantages et sauvegardes
+
+- Dix-neuf protections à des endroits où le jeu s'arrête tout seul, lit une donnée qui n'est plus là ou reste bloqué. La plupart ne font rien tant que tout va bien. Chacune se coupe à part, et `LARP_GUARDS = "0"` les coupe toutes.
+- Une sauvegarde retenue un instant par un autre programme (antivirus, synchronisation) est retentée pendant 5 secondes.
+- Fermer la fenêtre pendant une sauvegarde la laisse finir, 4 secondes au plus.
 
 ### Objets
 
@@ -29,9 +43,26 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 - Une boucle sur « nombre moins un » ne fait aucun tour quand ce nombre est 0. Le jeu en a toujours au moins un : 0 veut dire que la donnée n'est pas encore arrivée, et la carte tournerait sans fin (33 shaders, surtout les cheveux).
 - Tous les shaders de mon installation (18 917) ont été traduits puis simulés avec des données vides. Quatre peuvent encore tourner sans fin si leur donnée manque, comme ils le feraient sur la console : un reflet d'objectif, le calcul du feu et les deux qui rangent la mémoire des effets.
 
+### Travail de la carte graphique
+
+- Ce que le jeu relit à chaque image (hauteur de l'eau, cartes de la foule) passe par la file de copie. La carte ne s'arrête plus de dessiner pour l'envoyer : 19 et 46 millionièmes de seconde au lieu de 83 et 235 hors du jeu, pour 1 et 2,75 Mo.
+- **Seize calculs du jeu de plus réécrits à la main.** Ils ne servent que si « Remplacement de shaders » est sur Auto, comme les cinq de la 1.0.0. Temps en moins hors du jeu, à résultat égal (aux derniers chiffres près pour les nuages, la grille de luminance et la mer) :
+  - cinq des nuages, environ 13 % (Tequila, par Shiraz) ;
+  - la grille de luminance, environ 50 %, les pixels découverts, 39 %, et les lumières par tuiles, 60 à 68 % (Bedrock) ;
+  - deux rangements des rayons, 72 à 88 % (Tequila, par Bedrock) ;
+  - un tri par fusion, 20 à 49 %, trois choix des morceaux d'objets à dessiner, 26 à 45 %, et les deux passes des vagues de la mer, 39 à 54 % (écrits ici).
+- Traducteur de shaders : une barrière placée avant le premier accès à une vue n'attend plus la mémoire de toute la carte.
+
+### Launcher
+
+- **Préparer les shaders**, dans la partie Cache de shaders : le launcher les fabrique avant de jouer, sans lancer le jeu. À refaire après un nouveau pilote ou si le dossier change de place. On peut l'arrêter et reprendre plus tard. Il faut avoir joué une fois : c'est le jeu qui écrit la liste.
+- Choisir LOW SPEC avec F10, en jeu, change aussi tout de suite la foule et le trafic.
+- Les journaux et les rapports de plantage ne contiennent plus le nom du compte Windows, le nom du PC ni le chemin des dossiers.
+
 ### Crédits
 
 - Les projets d'avant larp-frontier sont nommés : VIctory, XCL et larp / CNF.
+- Ce qui vient d'autres projets dans cette version est dans [CREDITS.md](CREDITS.md).
 
 ## 1.0.0 (28 décembre 2026)
 
@@ -72,8 +103,7 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 
 ### Travail de la carte graphique
 
-- Vingt et un calculs du jeu réécrits à la main : trois de la lumière (32 à 42 % de temps en moins hors du jeu) et deux tris d'objets (12 et 29 %) ; ajoutés le 01/01/2027, cinq des nuages (environ 13 %, de Tequila par Shiraz), la grille de luminance (environ 50 %), les pixels découverts (39 %) et les lumières par tuiles (60 à 68 %) de Bedrock, deux rangements des rayons (72 à 88 %, de Tequila par Bedrock) un tri par fusion (20 à 49 %), trois choix des morceaux d'objets à dessiner (26 à 45 %) et les deux passes des vagues de la mer (39 à 54 %), écrits ici.
-- Traducteur de shaders : une barrière placée avant le premier accès à une vue n'attend plus la mémoire de toute la carte (01/01/2027).
+- Cinq calculs du jeu réécrits à la main : trois de la lumière (32 à 42 % de temps en moins hors du jeu) et deux tris d'objets (12 et 29 %).
 - Petites tables de dessin rangées dans la mémoire de la carte.
 - Ray tracing : le plan des objets est refait quand leur liste s'est décalée, comme sur la console. Le retoucher rendait les rayons 1,1 à 10 fois plus lents hors du jeu.
 - Textures envoyées pendant le jeu à côté du dessin, qui ne les attend plus.
@@ -117,6 +147,9 @@ Dans `lmb.toml`, sous `[overrides]`, ajouter la ligne voulue :
 | `LARP_CARD_TABLES = "0"` | petites tables dans la carte |
 | `LARP_PTLAS_SAME_LIST = "0"` | plan du ray tracing refait |
 | `LARP_ZERO_STORES = "0"` | remises à zéro par la carte |
+| `LARP_BACKS_ASIDE = "0"` | relectures par la file de copie |
+| `LARP_GUARDS = "0"` | protections contre les plantages |
+| `LARP_SAVE_LET_END = "0"` | attente de la sauvegarde à la fermeture |
 | `LARP_REWRITTEN_SHADERS = "0"` | calculs réécrits (déjà coupés d'office depuis la 1.0.1) |
 | `LARP_DSTORAGE_BARRIER_PRIO = "0"` | ordre de lecture des textures |
 | `LARP_STALL_WATCH = "0"` | témoin de blocage |
