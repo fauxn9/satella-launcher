@@ -3,12 +3,65 @@
 //! never interact (no LDS, no barriers, no quad ops, no cross-lane wave ops other than
 //! `waveReadLaneFirst`, no memory writes, constant `setMeshOutputCounts`) into a single
 //! 32-lane host warp (`[32, 1, 1]`) executing `passes` iterations (`flat = lane + iter * 32`).
+//!
+//! Satella Launcher, 2027-01-01: a group that draws several things is folded as well. There each
+//! lane first looks up which thing it works on, which is then done again in every pass
+//! ([`Module::lanes_of_prologue`]), and the group's counts are worked out once, for lane 0
+//! (`counts_apart`). That Turing draws such groups faster as waves of 32 was seen by recompdev for
+//! Tequila, whose programs do four vertices a thread; none of that code is here.
+//!
+//! And the lists that grass goes through end when they go round ([`Module::end_lists_that_go_round`]).
 
-use crate::det::HashSet;
+use crate::det::{HashMap, HashSet};
 
 use super::{
     Attr, Bin, Module, Op, Term, Ty, V, for_each_operand, map_operands, opt, pred, successors,
 };
+
+/// A stretch of blocks that is laid out a second time, with what is wanted of it. A circle in it is
+/// left out, or the stretch cannot be.
+struct Twin {
+    /// Its blocks, each behind all that lead to it, without the last one.
+    inner: Vec<usize>,
+    /// What moves there.
+    moved: Vec<u32>,
+    /// What is there twice, since the first is out of reach.
+    again: HashSet<u32>,
+    /// The branches all this stands behind.
+    asked: Vec<usize>,
+    /// Where the ways out of a block meet again.
+    meets: HashMap<usize, usize>,
+}
+
+/// Whether a group of several things is folded too (`MESH-FOLD-SEVERAL=0` in `LARP_OPT_ACTIVE`: no).
+fn folds_several_things() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    is_on("MESH-FOLD-SEVERAL", &ON)
+}
+
+/// Whether what is the same for a whole group is worked out once, in front of its passes
+/// (`MESH-FOLD-COMMON=0` in `LARP_OPT_ACTIVE`: only the first 24 reads that every pass runs).
+pub(super) fn lifts_all_that_is_common() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    is_on("MESH-FOLD-COMMON", &ON)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The part that a test turns off.
+    pub(super) static TEST_OFF: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+}
+
+fn is_on(name: &str, known: &std::sync::OnceLock<bool>) -> bool {
+    #[cfg(test)]
+    if TEST_OFF.get() == name {
+        return false;
+    }
+    *known.get_or_init(|| {
+        let set = std::env::var("LARP_OPT_ACTIVE").unwrap_or_default();
+        crate::emit::parse_opt_active_flag_default(&set, name, true)
+    })
+}
 
 impl Module {
     /// Every reachable return goes through this block and no execution
@@ -239,6 +292,54 @@ impl Module {
             })
     }
 
+    /// Ends a walk over a list that goes round. What bends grass is told as lists of words: the number of a thing in the low half,
+    /// the place of the next word in the high half, and a number of 0xffff for the end. A word that is the same as the one in
+    /// front of it names the place it was just read from, and the walk never ends: of a list that has not come yet every word is
+    /// 0. Such a word is the last one here. No list that ends has one.
+    ///
+    /// Satella Launcher, 2027-01-01. It is done in front of the folding, for mesh programs alone as that is.
+    fn end_lists_that_go_round(&mut self) -> bool {
+        const END: i64 = 0xffff;
+        let tree = self.dominator_tree();
+        let mut walks = Vec::new();
+        for &b in &tree.order {
+            let Some(Term::CondBr(V::Inst(test), yes, no)) = self.blocks[b].term else { continue };
+            let Op::Cmp(how, x, y) = self.insts[test as usize].op else { continue };
+            let (next, out) = match how {
+                pred::EQ => (no, yes),
+                pred::NE => (yes, no),
+                _ => continue,
+            };
+            if !tree.dominates(next, b) || tree.dominates(out, b) {
+                continue;
+            }
+            // `x` of two where the other is 0xffff.
+            let beside_end = |x: V, y: V| match (self.int_value(x), self.int_value(y)) {
+                (None, Some(END)) => Some(x),
+                (Some(END), None) => Some(y),
+                _ => None,
+            };
+            let Some(V::Inst(number)) = beside_end(x, y) else { continue };
+            let Op::Bin(Bin::And, x, y, _) = self.insts[number as usize].op else { continue };
+            let Some(word) = beside_end(x, y) else { continue };
+            let in_front = self.blocks[next].phis.iter().find(|&&phi| {
+                matches!(&self.insts[phi as usize].op, Op::Phi(from) if from.contains(&(word, b)))
+            });
+            if let Some(&in_front) = in_front {
+                walks.push((b, test, how, word, in_front));
+            }
+        }
+        for &(b, test, how, word, in_front) in &walks {
+            let same = self.cmp(b, how, word, V::Inst(in_front));
+            let both = if how == pred::EQ { Bin::Or } else { Bin::And };
+            let ends = self.bin(b, both, V::Inst(test), same);
+            if let Some(Term::CondBr(on, ..)) = &mut self.blocks[b].term {
+                *on = ends;
+            }
+        }
+        !walks.is_empty()
+    }
+
     pub(crate) fn merge_mesh_guards(&mut self) -> bool {
         let tree = self.dominator_tree();
         let effects = self.effects();
@@ -322,11 +423,14 @@ impl Module {
     /// backward slice of dynamic `setMeshOutputCounts(v, p)` into `cut_blk`, and capping
     /// loop iterations to `trips = (umin(umax(v, p), passes * 32) + 31) >> 5` (0 trips on
     /// culled `(0, 0)` meshlets) whenever all mesh output indices are `tid`-indexed.
+    ///
+    /// Folded or not, the program's lists end ([`Self::end_lists_that_go_round`]).
     pub(crate) fn fold_mesh_wave32_ex(
         &mut self,
         passes: u32,
         i32t: Ty,
     ) -> Option<(usize, usize, usize)> {
+        self.checked_rewrite(|m| m.end_lists_that_go_round());
         if crate::emit::mesh_fold_dyn() {
             self.fold_mesh_wave32_dyn(passes, i32t)
         } else if self.fold_mesh_wave32_legacy(passes, i32t) {
@@ -350,7 +454,6 @@ impl Module {
 
     fn fold_mesh_wave32_dyn(&mut self, passes: u32, i32t: Ty) -> Option<(usize, usize, usize)> {
         use std::collections::VecDeque;
-use crate::det::HashMap;
 
         if !(2..=4).contains(&passes) || self.blocks.is_empty() {
             return None;
@@ -580,7 +683,7 @@ use crate::det::HashMap;
         }
 
         // Verify no reachable edge from outside U enters any block in U (single entry at 0),
-        // and no block in U \ {0, cut_blk} defines or uses any tid-tainted value or mesh write.
+        // and no block in U \ {0, cut_blk} has a mesh write.
         for b in (0..old_n).filter(|&b| reached[b]) {
             if !u_all.contains(&b) {
                 for &s in successors(self.blocks[b].term).iter() {
@@ -588,21 +691,11 @@ use crate::det::HashMap;
                         return None;
                     }
                 }
-            } else if b != 0 && b != cut_blk {
-                for &i in self.blocks[b].phis.iter().chain(&self.blocks[b].body) {
-                    if tid_tainted[i as usize] || mesh_write_insts.contains(&i) {
-                        return None;
-                    }
-                    let mut uses_tid = false;
-                    for_each_operand(&self.insts[i as usize].op, |v| {
-                        if let V::Inst(d) = v && tid_tainted[d as usize] {
-                            uses_tid = true;
-                        }
-                    });
-                    if uses_tid {
-                        return None;
-                    }
-                }
+            } else if b != 0
+                && b != cut_blk
+                && self.blocks[b].body.iter().any(|i| mesh_write_insts.contains(i))
+            {
+                return None;
             }
         }
 
@@ -610,13 +703,6 @@ use crate::det::HashMap;
         if counts_blk != cut_blk && u_all.contains(&counts_blk) {
             return None;
         }
-        // Verify no phi in cut_blk is tid-tainted.
-        for &p in &self.blocks[cut_blk].phis {
-            if tid_tainted[p as usize] {
-                return None;
-            }
-        }
-
         // 3. Collect backward data slice S of (v_arg, p_arg) and verify it is 100% uniform
         //    and every instruction in S \ U is pure, non-phi, non-wave, and hoistable to cut_blk.
         let tree = self.dominator_tree();
@@ -646,8 +732,34 @@ use crate::det::HashMap;
                 }
             }
         }
+        // Counts out of a first lane's values (which piece the first thing in the group is) are
+        // worked out for lane 0 alone, in front of the loop.
+        let tainted = |v: V| matches!(v, V::Inst(i) if tid_tainted[i as usize]);
+        let counts_apart = if tainted(v_arg) || tainted(p_arg) {
+            if !folds_several_things()
+                || !self.of_first_lanes(v_arg, &tid_tainted)
+                || !self.of_first_lanes(p_arg, &tid_tainted)
+            {
+                return None;
+            }
+            let mut region: HashSet<usize> = HashSet::default();
+            let mut ways = vec![0usize];
+            while let Some(b) = ways.pop() {
+                if b != counts_blk && region.insert(b) {
+                    ways.extend(successors(self.blocks[b].term).iter().copied());
+                }
+            }
+            let inner = self.in_order(0, &region, counts_blk);
+            let near = |d: u32| {
+                tid_insts.contains(&d)
+                    || (!tid_tainted[d as usize] && tree.dominates(owner[d as usize], cut_blk))
+            };
+            Some(self.twin_of(inner, counts_blk, Vec::new(), vec![v_arg, p_arg], &near, &effects)?)
+        } else {
+            None
+        };
         let mut slice_set: HashSet<u32> = HashSet::default();
-        let mut work: Vec<V> = vec![v_arg, p_arg];
+        let mut work: Vec<V> = if counts_apart.is_some() { Vec::new() } else { vec![v_arg, p_arg] };
         while let Some(v) = work.pop() {
             let V::Inst(i) = v else { continue };
             if !slice_set.insert(i) {
@@ -724,12 +836,36 @@ use crate::det::HashMap;
             }
         }
 
+        // What U works out for each lane is done again in every pass (`lanes_of_prologue`).
+        let of_lanes =
+            self.lanes_of_prologue(cut_blk, &u_all, &tid_tainted, &tid_insts, &owner, &tree, &effects)?;
+
         // 4. Determine whether dynamic trip-count capping is provably sound:
         //    every mesh output write index must be directly a `tid_inst`.
         let dynamic_trips = !mesh_write_indices.is_empty()
             && mesh_write_indices
                 .iter()
                 .all(|v| matches!(v, V::Inst(id) if tid_insts.contains(id)));
+
+        // The counts' own way, if they have one, and the block they are known in.
+        let mut gate = cut_blk;
+        let mut way_to_counts = None;
+        let (mut v_arg, mut p_arg) = (v_arg, p_arg);
+        if let Some(apart) = &counts_apart {
+            gate = self.new_block();
+            let zero = self.i32(0);
+            let mut name: HashMap<u32, V> = tid_insts.iter().map(|&i| (i, zero)).collect();
+            way_to_counts = Some(self.lay_out_twin(apart, counts_blk, gate, true, &mut name)[0]);
+            for v in [&mut v_arg, &mut p_arg] {
+                if let V::Inst(d) = *v && let Some(&n) = name.get(&d) {
+                    *v = n;
+                }
+            }
+            if let Op::Call(_, args) = &mut self.insts[counts_inst as usize].op {
+                (args[1], args[2]) = (v_arg, p_arg);
+            }
+            self.blocks[gate].body.push(counts_inst);
+        }
 
         // 5. Partition block 0 and cut_blk into prologue (`keep_*`) vs loop body (`move_*`).
         //    In block 0 (when cut_blk == 0) we also keep waveReadLaneFirst inside body if
@@ -758,6 +894,13 @@ use crate::det::HashMap;
                 }
             }
             self.blocks[0].body = keep_0;
+        }
+        let mut before_lanes: Vec<u32> = Vec::new();
+        if let Some(lanes) = &of_lanes {
+            before_lanes = std::mem::take(&mut move_to_body);
+            for &i in &lanes.moved {
+                is_moved[i as usize] = true;
+            }
         }
 
         let cut_old_body = std::mem::take(&mut self.blocks[cut_blk].body);
@@ -793,7 +936,10 @@ use crate::det::HashMap;
             }
         }
         keep_cut.extend(hoist_order);
-        keep_cut.push(counts_inst);
+        match way_to_counts {
+            Some(first) => self.terminate(cut_blk, Term::Br(first)),
+            None => keep_cut.push(counts_inst),
+        }
         self.blocks[cut_blk].body = keep_cut;
 
         // 6. Allocate body_entry, loop_header, loop_latch, exit_block.
@@ -818,8 +964,18 @@ use crate::det::HashMap;
         }
         self.blocks[body_entry].body = move_to_body;
         self.blocks[body_entry].term = cut_old_term;
+        let mut pass_blocks = vec![body_entry];
+        if let Some(lanes) = &of_lanes {
+            pass_blocks = self.lay_out_twin(lanes, cut_blk, body_entry, false, &mut HashMap::default());
+            self.blocks[pass_blocks[0]].body = before_lanes;
+            pass_blocks.push(body_entry);
+            for &b in u_all.iter().filter(|&&b| b != 0 && b != cut_blk) {
+                self.blocks[b].body.retain(|i| !tid_insts.contains(i));
+            }
+        }
+        let pass_entry = pass_blocks[0];
 
-        // 7. Emit `lane` and trip count in `cut_blk` (`outer_entry` preheader).
+        // 7. Emit `lane` and trip count in `gate` (the `outer_entry` preheader).
         let fty = self.func_ty(i32t, vec![i32t]);
         self.ptr(fty);
         let flat_fn = self.function(
@@ -829,7 +985,7 @@ use crate::det::HashMap;
             false,
         );
         let op96 = self.i32(96);
-        let lane = self.call(cut_blk, flat_fn, vec![op96]);
+        let lane = self.call(gate, flat_fn, vec![op96]);
 
         let (trips, preheader) = if dynamic_trips {
             let max_lanes = passes * 32;
@@ -837,31 +993,31 @@ use crate::det::HashMap;
                 let m = (vc.max(pc) as u32).min(max_lanes);
                 let t = (m + 31) >> 5;
                 if t == 0 {
-                    self.terminate(cut_blk, Term::Br(exit_block));
+                    self.terminate(gate, Term::Br(exit_block));
                 } else {
-                    self.terminate(cut_blk, Term::Br(loop_header));
+                    self.terminate(gate, Term::Br(loop_header));
                 }
-                (self.i32(t), cut_blk)
+                (self.i32(t), gate)
             } else {
                 let taken_preheader = self.new_block();
                 self.terminate(taken_preheader, Term::Br(loop_header));
-                let v_gt_p = self.cmp(cut_blk, pred::IUGT, v_arg, p_arg);
-                let max_vp = self.select(cut_blk, v_gt_p, v_arg, p_arg);
+                let v_gt_p = self.cmp(gate, pred::IUGT, v_arg, p_arg);
+                let max_vp = self.select(gate, v_gt_p, v_arg, p_arg);
                 let max_l = self.i32(max_lanes);
-                let in_cap = self.cmp(cut_blk, pred::IULT, max_vp, max_l);
-                let clamped = self.select(cut_blk, in_cap, max_vp, max_l);
+                let in_cap = self.cmp(gate, pred::IULT, max_vp, max_l);
+                let clamped = self.select(gate, in_cap, max_vp, max_l);
                 let k31 = self.i32(31);
-                let plus31 = self.bin(cut_blk, Bin::Add, clamped, k31);
+                let plus31 = self.bin(gate, Bin::Add, clamped, k31);
                 let k5 = self.i32(5);
-                let t = self.bin(cut_blk, Bin::LShr, plus31, k5);
+                let t = self.bin(gate, Bin::LShr, plus31, k5);
                 let zero = self.i32(0);
-                let has_work = self.cmp(cut_blk, pred::NE, t, zero);
-                self.terminate(cut_blk, Term::CondBr(has_work, taken_preheader, exit_block));
+                let has_work = self.cmp(gate, pred::NE, t, zero);
+                self.terminate(gate, Term::CondBr(has_work, taken_preheader, exit_block));
                 (t, taken_preheader)
             }
         } else {
-            self.terminate(cut_blk, Term::Br(loop_header));
-            (self.i32(passes), cut_blk)
+            self.terminate(gate, Term::Br(loop_header));
+            (self.i32(passes), gate)
         };
 
         // 8. Build loop_header, loop_latch, exit_block.
@@ -869,7 +1025,7 @@ use crate::det::HashMap;
         let five = self.i32(5);
         let base = self.bin(loop_header, Bin::Shl, iter, five);
         let flat = self.bin(loop_header, Bin::Add, lane, base);
-        self.terminate(loop_header, Term::Br(body_entry));
+        self.terminate(loop_header, Term::Br(pass_entry));
 
         let one = self.i32(1);
         let next_iter = self.bin(loop_latch, Bin::Add, iter, one);
@@ -894,7 +1050,7 @@ use crate::det::HashMap;
         }
         for b in (0..old_n)
             .filter(|&b| reached[b] && !u_all.contains(&b))
-            .chain(std::iter::once(body_entry))
+            .chain(pass_blocks)
         {
             if matches!(self.blocks[b].term, Some(Term::Ret)) {
                 self.blocks[b].term = Some(Term::Br(loop_latch));
@@ -925,6 +1081,403 @@ use crate::det::HashMap;
             self.well_formed().err()
         );
         Some((preheader, loop_header, loop_latch))
+    }
+
+    /// What the uniform prologue works out for each lane: a program that puts several things into
+    /// one group asks there, behind branches that are the same for all lanes, which of the things
+    /// a lane belongs to. The folded loop has that in every pass.
+    ///
+    /// `None` where it cannot stand later, `Some(None)` where there is nothing of the kind.
+    #[allow(clippy::too_many_arguments)]
+    fn lanes_of_prologue(
+        &self,
+        cut: usize,
+        prologue: &HashSet<usize>,
+        tainted: &[bool],
+        tid_insts: &HashSet<u32>,
+        owner: &[usize],
+        tree: &opt::Tree,
+        effects: &[opt::Effect],
+    ) -> Option<Option<Twin>> {
+        let own = |i: &u32| tainted[*i as usize] && !tid_insts.contains(i);
+        let inner = self.in_order(0, prologue, cut);
+        let mut moved: Vec<u32> = Vec::new();
+        for &b in inner.iter().filter(|&&b| b != 0) {
+            let block = &self.blocks[b];
+            moved.extend(block.phis.iter().chain(&block.body).copied().filter(own));
+        }
+        moved.extend(self.blocks[cut].phis.iter().copied().filter(own));
+        if moved.is_empty() {
+            // (a lane's number that nothing in there uses)
+            let named = |b: &usize| self.blocks[*b].body.iter().any(|i| tid_insts.contains(i));
+            return (!inner.iter().filter(|&&b| b != 0).any(named)).then_some(None);
+        }
+        if !folds_several_things() || !moved.iter().all(|&i| self.can_stand_again(effects, i)) {
+            return None;
+        }
+        let near = |d: u32| tainted[d as usize] || tree.dominates(owner[d as usize], cut);
+        self.twin_of(inner, cut, moved, Vec::new(), &near, effects).map(Some)
+    }
+
+    /// Nothing stores (the fold has looked), so a read gives the same a little later; and the
+    /// lanes that come to a place outside the lanes' own branches are all of them, before and after.
+    fn can_stand_again(&self, effects: &[opt::Effect], i: u32) -> bool {
+        matches!(self.insts[i as usize].op, Op::Phi(_))
+            || matches!(self.class(effects, i), opt::Effect::Pure | opt::Effect::Reads)
+            || self.dx_code(i) == Some(118)
+    }
+
+    /// Whether a value is the same in all lanes of a wave because it is made of first lanes' values.
+    fn of_first_lanes(&self, v: V, tainted: &[bool]) -> bool {
+        let mut work = vec![v];
+        let mut seen: HashSet<u32> = HashSet::default();
+        while let Some(v) = work.pop() {
+            let V::Inst(i) = v else { continue };
+            if !tainted[i as usize] || self.dx_code(i) == Some(118) || !seen.insert(i) {
+                continue;
+            }
+            match &self.insts[i as usize].op {
+                op @ (Op::Bin(..) | Op::Cast(..) | Op::Cmp(..) | Op::Select(..)) => {
+                    for_each_operand(op, |v| work.push(v));
+                }
+                _ => return false,
+            }
+        }
+        true
+    }
+
+    /// What of these blocks (`inner`, in order, in front of `last`) is needed for the instructions
+    /// that move and for the values `wanted`. `near` says what can be used from where it is.
+    fn twin_of(
+        &self,
+        inner: Vec<usize>,
+        last: usize,
+        moved: Vec<u32>,
+        wanted: Vec<V>,
+        near: &dyn Fn(u32) -> bool,
+        effects: &[opt::Effect],
+    ) -> Option<Twin> {
+        let meets = self.meeting_places(&inner, last);
+        let moves: HashSet<u32> = moved.iter().copied().collect();
+        let branches = |b: &usize| matches!(self.blocks[*b].term, Some(Term::CondBr(..)));
+        let mut unasked: Vec<(usize, Vec<usize>)> = inner
+            .iter()
+            .copied()
+            .filter(branches)
+            .map(|b| (b, self.between(b, meets[&b])))
+            .collect();
+        let circles: HashSet<usize> =
+            inner.iter().copied().filter(|&b| self.between(b, last).contains(&b)).collect();
+        let mut asked: Vec<usize> = Vec::new();
+        let mut again: HashSet<u32> = HashSet::default();
+        let mut work = wanted;
+        for &i in &moved {
+            for_each_operand(&self.insts[i as usize].op, |v| work.push(v));
+        }
+        loop {
+            while let Some(v) = work.pop() {
+                let V::Inst(d) = v else { continue };
+                if near(d) || moves.contains(&d) || !again.insert(d) {
+                    continue;
+                }
+                if !self.can_stand_again(effects, d) {
+                    return None;
+                }
+                for_each_operand(&self.insts[d as usize].op, |v| work.push(v));
+            }
+            let kept = |i: &u32| again.contains(i) || moves.contains(i);
+            let holds = |b: usize| self.blocks[b].body.iter().any(kept);
+            let chooses = |b: usize| self.blocks[b].phis.iter().any(kept);
+            // A branch is asked again where one of its ways has work, or their meeting place a choice.
+            let (matter, rest): (Vec<_>, Vec<_>) = unasked.into_iter().partition(|(b, ways)| {
+                chooses(meets[b]) || ways.iter().any(|&x| holds(x) || chooses(x))
+            });
+            unasked = rest;
+            if matter.is_empty() {
+                let circling = |&b: &usize| holds(b) || chooses(b) || asked.contains(&b);
+                return (!circles.iter().any(circling))
+                    .then(|| Twin { inner, moved, again: again.clone(), asked: asked.clone(), meets: meets.clone() });
+            }
+            for (b, _) in matter {
+                asked.push(b);
+                if let Some(Term::CondBr(c, ..)) = self.blocks[b].term {
+                    work.push(c);
+                }
+            }
+        }
+    }
+
+    /// These blocks from `first` on, each behind all that lead to it (but for a circle's way back),
+    /// without `last`.
+    fn in_order(&self, first: usize, blocks: &HashSet<usize>, last: usize) -> Vec<usize> {
+        let mut seen: HashSet<usize> = HashSet::default();
+        let mut order = Vec::with_capacity(blocks.len());
+        let mut work = vec![(first, false)];
+        while let Some((b, left)) = work.pop() {
+            if left {
+                order.push(b);
+            } else if b != last && blocks.contains(&b) && seen.insert(b) {
+                work.push((b, true));
+                work.extend(successors(self.blocks[b].term).iter().map(|&s| (s, false)));
+            }
+        }
+        order.reverse();
+        order
+    }
+
+    /// Where the ways out of each of these blocks meet again.
+    fn meeting_places(&self, order: &[usize], last: usize) -> HashMap<usize, usize> {
+        // What every way from a block to the last one comes through, the block itself too.
+        let all: HashSet<usize> = order.iter().copied().chain(std::iter::once(last)).collect();
+        let mut through: HashMap<usize, HashSet<usize>> =
+            order.iter().map(|&b| (b, all.clone())).collect();
+        through.insert(last, std::iter::once(last).collect());
+        loop {
+            let mut still = true;
+            for &b in order.iter().rev() {
+                let ways = successors(self.blocks[b].term);
+                let mut now = through[&ways[0]].clone();
+                now.retain(|x| ways.iter().all(|s| through[s].contains(x)));
+                now.insert(b);
+                if now.len() != through[&b].len() {
+                    through.insert(b, now);
+                    still = false;
+                }
+            }
+            if still {
+                break;
+            }
+        }
+        // (the nearest is the one that has the most behind it)
+        let nearest = |b: usize| through[&b].iter().copied().filter(|&x| x != b).max_by_key(|x| through[x].len());
+        order.iter().filter_map(|&b| Some((b, nearest(b)?))).collect()
+    }
+
+    /// The blocks between a folded loop's `header` and its `latch` that every group with something
+    /// to give out runs. All that may keep a lane from them is its own number, which has to be below
+    /// one of the group's counts: the first lane's is, or there would be no pass at all.
+    pub(super) fn blocks_of_every_group(&self, header: usize, latch: usize) -> Vec<usize> {
+        let mut region: HashSet<usize> = HashSet::default();
+        let mut ways = vec![header];
+        while let Some(b) = ways.pop() {
+            if b != latch && region.insert(b) {
+                ways.extend(successors(self.blocks[b].term).iter().copied());
+            }
+        }
+        if region.iter().any(|&b| successors(self.blocks[b].term).is_empty()) {
+            return Vec::new();
+        }
+        let inner = self.in_order(header, &region, latch);
+        let meets = self.meeting_places(&inner, latch);
+        let first = self.nought_for_the_first_lane(header, latch, &inner);
+        let counts = self.counts_of_the_group(&inner);
+        let mut apart: HashSet<usize> = HashSet::default();
+        for &b in &inner {
+            let Some(Term::CondBr(c, yes, no)) = self.blocks[b].term else {
+                continue;
+            };
+            let below = match c {
+                V::Inst(c) => match self.insts[c as usize].op {
+                    Op::Cmp(pred::IULT, lane, n) | Op::Cmp(pred::IUGT, n, lane) => {
+                        self.is_nought(lane, &first) && matches!(n, V::Inst(n) if counts.contains(&n))
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
+            let meet = meets[&b];
+            for (way, kept) in [(yes, below), (no, false)] {
+                if way != meet && !kept {
+                    apart.insert(way);
+                    apart.extend(self.between(way, meet));
+                }
+            }
+        }
+        inner.into_iter().filter(|&b| !apart.contains(&b) && !self.between(b, latch).contains(&b)).collect()
+    }
+
+    /// Whether `v` is 0 for the first lane in the first pass.
+    fn is_nought(&self, v: V, first: &HashSet<u32>) -> bool {
+        match v {
+            V::Inst(d) => first.contains(&d) || self.dx_code(d) == Some(96),
+            _ => self.int_value(v) == Some(0),
+        }
+    }
+
+    /// The whole numbers of `inner` that are 0 for the first lane in the first pass.
+    fn nought_for_the_first_lane(&self, header: usize, latch: usize, inner: &[usize]) -> HashSet<u32> {
+        let mut first: HashSet<u32> = HashSet::default();
+        for &p in &self.blocks[header].phis {
+            if let Op::Phi(from) = &self.insts[p as usize].op
+                && from.iter().all(|&(v, b)| b as usize == latch || self.int_value(v) == Some(0))
+            {
+                first.insert(p);
+            }
+        }
+        for &i in inner.iter().flat_map(|&b| &self.blocks[b].body) {
+            let nought = |v: V| self.is_nought(v, &first);
+            let is = match &self.insts[i as usize].op {
+                Op::Bin(Bin::Add | Bin::Sub | Bin::Or | Bin::Xor, a, b, _) => nought(*a) && nought(*b),
+                Op::Bin(Bin::And, a, b, _) => nought(*a) || nought(*b),
+                Op::Bin(Bin::Shl | Bin::LShr, a, _, _) => nought(*a),
+                // (the lesser of two, and some bits of one)
+                Op::Call(_, args) => match (self.dx_code(i), args.as_slice()) {
+                    (Some(40), &[_, a, b]) => nought(a) || nought(b),
+                    (Some(51 | 52), &[_, _, _, a]) => nought(a),
+                    _ => false,
+                },
+                _ => false,
+            };
+            if is {
+                first.insert(i);
+            }
+        }
+        first
+    }
+
+    /// What the counts of a folded group are taken from: with a count above 0, the one it is taken
+    /// from is as well. (The translator puts a count that no group can have at 1; what it was then
+    /// only tells how many lanes work for nothing.) In a group of several things it is what each
+    /// lane works out for its own, where the group's is the first lane's.
+    fn counts_of_the_group(&self, inner: &[usize]) -> HashSet<u32> {
+        let mut work: Vec<V> = Vec::new();
+        for (b, block) in self.blocks.iter().enumerate() {
+            for &i in &block.body {
+                if let Op::Call(_, args) = &self.insts[i as usize].op {
+                    match self.dx_code(i) {
+                        Some(168) => work.extend(args.iter().skip(1)),
+                        Some(118) if inner.contains(&b) => work.extend(args.iter().skip(1)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let mut counts: HashSet<u32> = HashSet::default();
+        while let Some(v) = work.pop() {
+            let V::Inst(i) = v else {
+                continue;
+            };
+            if !counts.insert(i) {
+                continue;
+            }
+            match &self.insts[i as usize].op {
+                Op::Bin(Bin::And, a, b, _) => work.extend([*a, *b]),
+                Op::Bin(Bin::LShr, a, _, _) => work.push(*a),
+                Op::Select(_, a, b) => work.extend([*a, *b]),
+                Op::Call(_, args) => match (self.dx_code(i), args.as_slice()) {
+                    (Some(40), &[_, a, b]) => work.extend([a, b]),
+                    (Some(51 | 52), &[_, _, _, a]) => work.push(a),
+                    (Some(118), &[_, a]) => work.push(a),
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        counts
+    }
+
+    /// The blocks on the ways from `b` to `meet` without that one; `b` if there is a way back to it.
+    pub(super) fn between(&self, b: usize, meet: usize) -> Vec<usize> {
+        let mut seen: Vec<usize> = Vec::new();
+        let mut work: Vec<usize> = successors(self.blocks[b].term).to_vec();
+        while let Some(x) = work.pop() {
+            if x == meet || seen.contains(&x) {
+                continue;
+            }
+            seen.push(x);
+            work.extend(successors(self.blocks[x].term).iter().copied());
+        }
+        seen
+    }
+
+    /// Lays a twin out in front of `end`, which stands for the stretch's last block `last`. `name`
+    /// has the values that stand for others there; with `first_lane`, so does a first lane's value
+    /// for the call that asks for it. Gives the blocks, the first to run first, without `end`.
+    fn lay_out_twin(
+        &mut self,
+        twin: &Twin,
+        last: usize,
+        end: usize,
+        first_lane: bool,
+        name: &mut HashMap<u32, V>,
+    ) -> Vec<usize> {
+        let moved: HashSet<u32> = twin.moved.iter().copied().collect();
+        let mut stand: HashMap<usize, usize> = HashMap::default();
+        stand.insert(last, end);
+        let mut order = Vec::new();
+        let mut reached: HashSet<usize> = HashSet::default();
+        reached.insert(0);
+        for &b in &twin.inner {
+            if !reached.contains(&b) {
+                continue;
+            }
+            order.push(b);
+            stand.insert(b, self.new_block());
+            if matches!(self.blocks[b].term, Some(Term::CondBr(..))) && !twin.asked.contains(&b) {
+                reached.insert(twin.meets[&b]);
+            } else {
+                reached.extend(successors(self.blocks[b].term).iter().copied());
+            }
+        }
+        for &b in order.iter().chain(std::iter::once(&last)) {
+            let here = stand[&b];
+            for phis in [true, false] {
+                let old = if phis { self.blocks[b].phis.clone() } else { self.blocks[b].body.clone() };
+                let mut new = Vec::new();
+                for i in old {
+                    let moves = moved.contains(&i);
+                    if !moves && !twin.again.contains(&i) {
+                        continue;
+                    }
+                    let mut op = self.insts[i as usize].op.clone();
+                    map_operands(&mut op, |v| {
+                        if let V::Inst(d) = *v && let Some(&n) = name.get(&d) {
+                            *v = n;
+                        }
+                    });
+                    if first_lane && self.dx_code(i) == Some(118) && let Op::Call(_, args) = &op {
+                        name.insert(i, args[1]);
+                        continue;
+                    }
+                    if let Op::Phi(ways) = &mut op {
+                        ways.iter_mut().for_each(|(_, from)| *from = stand[from]);
+                    }
+                    if moves {
+                        self.insts[i as usize].op = op;
+                        new.push(i);
+                    } else {
+                        let ty = self.insts[i as usize].ty;
+                        self.insts.push(super::Inst { ty, op });
+                        let n = (self.insts.len() - 1) as u32;
+                        name.insert(i, V::Inst(n));
+                        new.push(n);
+                    }
+                }
+                let block = &mut self.blocks[b];
+                let from = if phis { &mut block.phis } else { &mut block.body };
+                from.retain(|i| !moved.contains(i));
+                let block = &mut self.blocks[here];
+                let to = if phis { &mut block.phis } else { &mut block.body };
+                new.append(to);
+                *to = new;
+            }
+            if b == last {
+                break;
+            }
+            self.blocks[here].term = Some(match self.blocks[b].term {
+                Some(Term::CondBr(..)) if !twin.asked.contains(&b) => Term::Br(stand[&twin.meets[&b]]),
+                Some(Term::CondBr(c, t, f)) => {
+                    let named = match c {
+                        V::Inst(d) => name.get(&d).copied(),
+                        _ => None,
+                    };
+                    Term::CondBr(named.unwrap_or(c), stand[&t], stand[&f])
+                }
+                Some(Term::Br(t)) => Term::Br(stand[&t]),
+                _ => Term::Ret,
+            });
+        }
+        order.iter().map(|b| stand[b]).collect()
     }
 
     fn fold_mesh_wave32_legacy(&mut self, passes: u32, i32t: Ty) -> bool {
@@ -1230,6 +1783,60 @@ mod tests {
             assert_eq!(s.m.mesh_calls(&tree, "dx.op.setMeshOutputCounts")[0].0,
                 if kind == 0 { e } else { late });
             assert!(s.m.mesh_calls(&tree, "dx.op.waveReadLaneFirst.i32").iter().all(|v| v.0 == e));
+        }
+    }
+
+    /// A walk over a list of words, as the title's grass does it: `how` is the test at its end, `end` the number that ends it,
+    /// and `carried` whether the word goes round to the next turn. The module, the block that ends a turn and its test.
+    fn walk(how: u8, end: u32, carried: bool) -> (Shader, usize, crate::emit::bitcode::V) {
+        use crate::emit::bitcode::{Bin, V, pred};
+        let mut s = Shader::new(false);
+        let e = s.entry;
+        let (head, turn, out) = (s.m.new_block(), s.m.new_block(), s.m.new_block());
+        let first = s.op(e, "flattenedThreadIdInGroup.i32", Attr::ReadNone, s.t.i32, 96, &[]);
+        s.m.terminate(e, Term::Br(head));
+        let word = s.m.phi(head, s.t.i32);
+        let sixteen = s.m.i32(16);
+        let place = s.m.bin(head, Bin::LShr, word, sixteen);
+        s.m.terminate(head, Term::Br(turn));
+        let next = s.op(turn, "waveReadLaneFirst.i32", Attr::NoUnwind, s.t.i32, 118, &[place]);
+        let (low, last) = (s.m.i32(0xffff), s.m.i32(end));
+        let number = s.m.bin(turn, Bin::And, next, low);
+        let test = s.m.cmp(turn, how, number, last);
+        let (yes, no) = if how == pred::EQ { (out, head) } else { (head, out) };
+        s.m.terminate(turn, Term::CondBr(test, yes, no));
+        let goes_round = if carried { next } else { number };
+        s.m.set_phi(word, vec![(first, e), (goes_round, turn)]);
+        s.m.terminate(out, Term::Ret);
+        assert!(matches!(test, V::Inst(_)));
+        (s, turn, test)
+    }
+
+    #[test]
+    fn a_list_that_goes_round_ends() {
+        use super::{Bin, Op, V, pred};
+        for how in [pred::EQ, pred::NE] {
+            let (mut s, turn, test) = walk(how, 0xffff, true);
+            assert!(s.m.checked_rewrite(|m| m.end_lists_that_go_round()));
+            let Some(Term::CondBr(V::Inst(on), ..)) = s.m.blocks[turn].term else { panic!("no branch") };
+            // The title's test, and the word beside the one in front of it, asked the same way.
+            let Op::Bin(both, V::Inst(own), V::Inst(same), _) = s.m.insts[on as usize].op else { panic!("one test") };
+            assert!(both == if how == pred::EQ { Bin::Or } else { Bin::And });
+            assert!(V::Inst(own) == test);
+            let Op::Cmp(asked, V::Inst(word), V::Inst(in_front)) = s.m.insts[same as usize].op else { panic!("no compare") };
+            assert_eq!(asked, how);
+            assert!(matches!(&s.m.insts[in_front as usize].op, Op::Phi(from) if from.contains(&(V::Inst(word), turn))));
+        }
+    }
+
+    #[test]
+    fn a_walk_of_another_kind_is_left_alone() {
+        use super::pred;
+        // Another number ends it; what goes round is not the word; the test is no test for the end.
+        for (how, end, carried) in [(pred::EQ, 7, true), (pred::EQ, 0xffff, false), (pred::ULT, 0xffff, true)] {
+            let (mut s, turn, test) = walk(how, end, carried);
+            assert!(!s.m.checked_rewrite(|m| m.end_lists_that_go_round()));
+            assert!(matches!(s.m.blocks[turn].term, Some(Term::CondBr(on, ..)) if on == test));
         }
     }
 

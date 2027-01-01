@@ -2502,5 +2502,97 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
         every_host: true,
         words: &[0xBF05_8011], // s_cmp_le_i32 s17, 0 (s_cmp_eq_u32 s17, 0)
     },
+    // CS_CalculateFireVolumes (e99d19aac5b0bcb4), which for a point of a fire goes through the things near it: a list of words, each
+    // the number of a thing (the low half) and the place of the next word (the high half), up to a number of 0xffff. A word that is
+    // the same as the one in front of it names the place it came from, so that the list never ends: of a list that has not come yet
+    // every word is 0. Here such a word is the last. No list that ends has one, and what the title works out is the largest of all
+    // things, which one and the same thing leaves as it is. Four walks. The room for it comes from the waits for the reads, which the
+    // translation does not have, and from a shift with an add in one; s66 is used nowhere else in the program.
+    Code {
+        len: 3520,
+        fnv: 0x0063_b65f_cf98_b1b0,
+        from: 0x534,
+        to: 0x58c,
+        every_host: true,
+        words: &[
+            0xBEC2_0334, // s_mov_b32 s66, s52
+            0x9017_9034, // s_lshr_b32 s23, s52, 16 (s_bfe_u32, two words)
+            0x561C_2110, 0x0E1E_230F, 0xCC20_6010, 0x8055_E509,
+            0x9795_1B17, // s_lshl2_add_u32 s21, s23, s27 (s_lshl_b32 and s_add_i32)
+            0xF420_0D10, 0x2A00_0000, 0x561C_1F0F, 0xCC20_080F, 0x0A00_6416, 0x7E1C_670E,
+            0x7E22_2614, 0x061C_1D10, 0x0E20_22FF, 0x3B80_8081, 0x8714_0334,
+            0xBF06_4234, // s_cmp_eq_u32 s52, s66
+            0x8514_1403, // s_cselect_b32 s20, s3, s20
+            0x0E26_1D0F, 0xBF06_0314,
+        ],
+    },
+    Code {
+        len: 3520,
+        fnv: 0x0063_b65f_cf98_b1b0,
+        from: 0x6bc,
+        to: 0x70c,
+        every_host: true,
+        words: &[
+            0xBEC2_0334, // s_mov_b32 s66, s52
+            0x9017_9034, // s_lshr_b32 s23, s52, 16
+            0x561C_2110, 0x0E1E_230F, 0xCC20_6010, 0x8055_E509,
+            0x9795_4E17, // s_lshl2_add_u32 s21, s23, s78
+            0xF420_0D10, 0x2A00_0000, 0x561C_1F0F, 0x7E1C_670E, 0x7E22_2614, 0x061E_1D10,
+            0x0E20_22FF, 0x3B80_8081, 0x8715_3034,
+            0xBF06_4234, // s_cmp_eq_u32 s52, s66
+            0x8515_1530, // s_cselect_b32 s21, s48, s21
+            0x0E26_1F12, 0xBF06_3015,
+        ],
+    },
+    Code {
+        len: 3520,
+        fnv: 0x0063_b65f_cf98_b1b0,
+        from: 0xae4,
+        to: 0xb0c,
+        every_host: true,
+        words: &[
+            0xBEC2_0312, // s_mov_b32 s66, s18
+            0x9001_9012, // s_lshr_b32 s1, s18, 16
+            0x97AE_0001, // s_lshl2_add_u32 s46, s1, s0
+            0xF420_0490, 0x5C00_0000, 0x8701_0E12,
+            0xBF06_4212, // s_cmp_eq_u32 s18, s66
+            0x8501_010E, // s_cselect_b32 s1, s14, s1
+            0xBF06_0E01,
+        ],
+    },
+    Code {
+        len: 3520,
+        fnv: 0x0063_b65f_cf98_b1b0,
+        from: 0xc4c,
+        to: 0xc70,
+        every_host: true,
+        words: &[
+            0xBEC2_0312, // s_mov_b32 s66, s18
+            0x9000_9012, // s_lshr_b32 s0, s18, 16
+            0x97AE_0E00, // s_lshl2_add_u32 s46, s0, s14
+            0xF420_0490, 0x5C00_0000, 0x872C_0F12,
+            0xBF06_4212, // s_cmp_eq_u32 s18, s66
+            0x852C_2C0F, // s_cselect_b32 s44, s15, s44
+            0xBF06_0F2C,
+        ],
+    },
+    // VS_FlareMaskMultiStar (64df8c0ffc4ab29d), which looks up which star of a flare a corner is of: it takes the number of corners of
+    // each star from the corner's own, star after star, until what is left is less than the next star has. Behind the end of the
+    // constants every star has none, and the search never ends for a corner that is of no star: of constants that have not come yet,
+    // each. Here a star's number of 2,048 is the last one; that is at 4,177 rows, and the constants have 4,096 at the most.
+    Code {
+        len: 1088,
+        fnv: 0xcf39_fc2e_0259_d4eb,
+        from: 0x170,
+        to: 0x19c,
+        every_host: true,
+        words: &[
+            0x9887_8C06, // s_lshl4_add_u32 s7, s6, 12 (s_lshl_b32 and s_or_b32)
+            0x7E14_0206, 0xF420_01C6, 0x0E00_0000, 0xBE91_0F07,
+            0xBF0D_8B10, // s_bitcmp1_b32 s16, 11
+            0x8511_11C1, // s_cselect_b32 s17, -1, s17
+            0xBE86_047E, 0x7E18_0211, 0x7DA8_0211, 0x8A84_7E04,
+        ],
+    },
 ]
 }

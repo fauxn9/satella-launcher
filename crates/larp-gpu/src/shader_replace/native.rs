@@ -3,21 +3,24 @@
 //! - [`STEADY`], the steady resolve of indirect light, where it is asked for (`LARP_GI_STEADY`).
 //! - [`REWRITTEN`] (off by default, on where `LARP_SHADER_REPLACE` asks for replacements or `LARP_REWRITTEN_SHADERS=1`
 //!   for these alone; `LARP_SHADER_REPLACE=0` runs every shader as translated and `LARP_SHADER_REPLACE_SKIP` leaves out
-//!   those it names): twenty-one of the title's own computes written again by hand, which find the same with less work
+//!   those it names): twenty-six of the title's own computes written again by hand, which find the same with less work
 //!   of the card. The translation of a program written for the console's card keeps
 //!   that card's way of doing: textures read one texel at a time where one read brings four, products checked for a
 //!   zero that must win over an infinity where neither can be, bytes put together from words, a wave of 64 lanes played
 //!   by two of 32. The bodies are those of the Coroq contributors (the light, the sorts of pieces), of recompdev
-//!   (Tequila; the marches through the air by way of Shiraz, the ray bins by way of Bedrock) and of sanzaru-js (Bedrock;
+//!   (Tequila; the cells of fog and of lights, the lights of a tile, the spread of the near blur and the brightest of
+//!   each block; the marches through the air by way of Shiraz, the ray bins by way of Bedrock) and of sanzaru-js (Bedrock;
 //!   the luminance grid, the uncovered pixels, the lighting tiles), all GPL-3.0-or-later, fitted to our root signature,
 //!   then to our translations wherever the two did not agree; the merge sort, the culling
 //!   of pieces and the waves of the sea are our own. Outside the game, on an RTX 2060, with the same inputs: the light
 //!   gathers take 36 and 43 % less time, its resolve 34 %, the sorts of pieces 13 and 28 %, the marches through clouds
 //!   about 13 %, the luminance grid about half, the uncovered pixels 39 %, the ray bins 72 to 88 %, the lighting tiles
 //!   60 to 68 %, the merge sort 21 to 49 % from 4,096 elements on, the culling of pieces 26 to 45 % from 200 pieces on,
-//!   the waves 39 to 54 %. The sorts, the culling, the bins, the uncovered pixels and the lighting tiles give the same
-//!   values; the light, the clouds, the grid and the waves differ by the rounding of their last digits. (Local addition,
-//!   not of LarpMoreBetter's releases.)
+//!   the waves 39 to 54 %, the cells of fog 37 to 93 %, those of lights 2 to 42 %, the lights of a tile 17 to 89 %, the
+//!   near blur 29 %, the brightest of each block 23 to 29 %. The sorts, the culling, the bins, the uncovered pixels, the
+//!   lighting tiles, both kinds of cells, the lights of a tile, the near blur and the blocks give the same values; the
+//!   light, the clouds, the grid and the waves differ by the rounding of their last digits. (Local addition, not of
+//!   LarpMoreBetter's releases.)
 //!
 //! A program takes the place of a translation only where it reads what the translation reads, in the same places: each
 //! entry below says where that is, and [`NativeReplacement::check_interface`] holds it against the linked pass.
@@ -510,8 +513,74 @@ const SEA_COLUMNS: NativeReplacement = NativeReplacement {
     ..LUMINANCE_GRID
 };
 
+/// The volumes of fog that touch each cell of the grid round the eye.
+const FOG_CELLS: NativeReplacement = NativeReplacement {
+    file: "7ddd1b511732d145.pc.dxil",
+    dxil: rewritten!("7ddd1b511732d145"),
+    banks: &[(PcCbvBank::PromoB7, (0, 100))],
+    picked: &[
+        from(read((0, 100), inline(0)), inline(1)),
+        from(read((1, 0), inline(3)), inline(4)),
+        store((1, 1), inline(6)),
+    ],
+    ..LUMINANCE_GRID
+};
+
+/// The lights that reach each cell of the same grid.
+const LIGHT_CELLS: NativeReplacement = NativeReplacement {
+    file: "d3e5b737ea7cc150.pc.dxil",
+    dxil: rewritten!("d3e5b737ea7cc150"),
+    banks: &[(PcCbvBank::PromoB7, (1, 3))],
+    picked: &[
+        read((0, 3), inline(0)),
+        from(read((0, 22), inline(1)), inline(2)),
+        from(read((1, 0), inline(4)), inline(5)),
+        read((1, 1), inline(7)),
+        store((1, 2), pass(0)),
+        from(read((1, 3), pass(1)), pass(3)),
+    ],
+    ..LUMINANCE_GRID
+};
+
+/// The spread of what is out of focus near the eye.
+const NEAR_BLUR: NativeReplacement = NativeReplacement {
+    file: "3811b0734e389cd6.pc.dxil",
+    dxil: rewritten!("3811b0734e389cd6"),
+    banks: &[(PcCbvBank::ViewB1, (1, 3)), (PcCbvBank::DrawMaterialB3, (1, 2))],
+    pass_words: &[title_word(2, 0)],
+    picked: &[read((1, 0), inline(0)), store((1, 1), inline(1))],
+    ..LUMINANCE_GRID
+};
+
+/// The lights that reach each tile of the picture.
+const TILE_LIGHTS: NativeReplacement = NativeReplacement {
+    file: "11eeb27c2d15980d.pc.dxil",
+    dxil: rewritten!("11eeb27c2d15980d"),
+    banks: &[(PcCbvBank::FrameB0, (0, 178))],
+    picked: &[
+        from(read((0, 24), inline(0)), inline(1)),
+        from(read((0, 27), inline(3)), inline(4)),
+        read((0, 35), inline(6)),
+        read((1, 0), inline(7)),
+        read((1, 1), pass(0)),
+        read((1, 2), pass(1)),
+        read((1, 3), pass(2)),
+        store((1, 4), pass(3)),
+    ],
+    ..LUMINANCE_GRID
+};
+
+/// The brightest of each block of a picture.
+const BLOCK_MAXIMUM: NativeReplacement = NativeReplacement {
+    file: "5c6224a6bc3a4066.pc.dxil",
+    dxil: rewritten!("5c6224a6bc3a4066"),
+    banks: &[],
+    picked: &[read((1, 0), inline(0)), store((1, 1), inline(1))],
+    ..LUMINANCE_GRID
+};
+
 /// The computes written again by hand, by the title's hash.
-pub(crate) static REWRITTEN: [(&str, NativeReplacement); 21] = [
+pub(crate) static REWRITTEN: [(&str, NativeReplacement); 26] = [
     ("940c2635dc1312f4", THIN_GATHER),
     ("2dc364df5d3278b8", GATHER),
     ("34fb51b8a0312e82", LIGHT_RESOLVE),
@@ -533,6 +602,11 @@ pub(crate) static REWRITTEN: [(&str, NativeReplacement); 21] = [
     ("0452fc2d2e2fc4c3", LATE_PIECE_CULLING),
     ("ddff4833d895caf0", SEA_ROWS),
     ("811d22a5c9d794db", SEA_COLUMNS),
+    ("7ddd1b511732d145", FOG_CELLS),
+    ("d3e5b737ea7cc150", LIGHT_CELLS),
+    ("3811b0734e389cd6", NEAR_BLUR),
+    ("11eeb27c2d15980d", TILE_LIGHTS),
+    ("5c6224a6bc3a4066", BLOCK_MAXIMUM),
 ];
 
 impl NativeReplacement {

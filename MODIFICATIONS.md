@@ -4,7 +4,7 @@ Satella Launcher est une **version modifiée de LarpMoreBetter 0.9.1**. Ce n'est
 
 Les temps donnés ici viennent d'une RTX 2060 6 Go. « Hors du jeu » veut dire mesuré avec un petit programme d'essai, pas pendant une partie.
 
-## 1.0.1 (1er janvier 2027)
+## 1.1.0 (1er janvier 2027)
 
 Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui changeaient ce que le jeu dessine ou calcule. Elle corrige aussi des défauts d'image, protège de plantages connus et allège le travail de la carte graphique. Tout est vérifié hors du jeu sur une RTX 2060. Rien n'a été essayé sur une carte AMD ou Intel.
 
@@ -16,12 +16,20 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 - **Carrés sombres de 16 points de côté** dans les ombres du soleil : deux calculs écrivaient par-dessus la moitié d'un octet de leur voisin.
 - **Reflets** : leur grain restait figé au lieu de changer à chaque image.
 - **Effets** (fumée, étincelles) : le calcul qui choisit ceux à dessiner ne lit plus au-delà de sa liste.
+- **Lumière des pièces** qui monte et descend toute seule, petites choses brillantes qui clignotent : les rayons de la lumière qui rebondit sur les murs étaient tirés avec les mêmes nombres toutes les 32 images. Le compte va maintenant jusqu'à 65 536.
+- **Étagères des magasins** : la lumière clignotait autour des casquettes et des sacs, que le jeu croyait en mouvement.
+- **Bords des feuilles, cheveux, fondus** : le motif de points qui les dessine se répétait toutes les 8 images, et il en restait des traces avec DLSS. Il va jusqu'à 64.
+- **Arbres** : le passage du modèle 3D à l'image plate se fait sur 10 m au lieu de 5, et deux fois plus doucement au loin.
+- **Câbles électriques** : ils gardent leur largeur au loin.
+- **Vagues au bord de l'eau** : elles avancent à la vraie vitesse, quel que soit le temps que prend une image.
+- **Pluie** (correction de la pluie) : elle attend que le temps ait vraiment changé, puis monte et baisse en douceur.
 
 ### Plantages et sauvegardes
 
 - **Carte qui se fige et jeu qui se ferme** (erreur `0x887A0006`), surtout avec des explosions ou du feu. Quand le jeu envoie un lot de calculs, LarpMoreBetter ne passait à la carte que les constantes des pages déjà rendues, pas celles des pages que le lot lit encore. Les particules pouvaient alors lire un ancien compte et tourner des secondes, jusqu'à ce que Windows relance la carte. Ces pages partent maintenant avec le lot, comme celles du dessin. Le défaut est aussi dans la 1.0.0, où la limite de tours le cachait le plus souvent. La cause et la correction viennent de Suspect.
 - En plus, deux comptes des particules sont bornés à 64 dans 19 calculs : les couches d'une particule (le jeu n'a que 12 cases pour elles) et les groupes d'émetteurs (8 au plus dans le jeu). Aucun vrai compte ne change.
-- Dix-neuf protections à des endroits où le jeu s'arrête tout seul, lit une donnée qui n'est plus là ou reste bloqué. La plupart ne font rien tant que tout va bien. Chacune se coupe à part, et `LARP_GUARDS = "0"` les coupe toutes.
+- **Calcul qui tourne sans fin** : deux calculs qui rendent des places de mémoire s'arrêtaient à zéro tout rond, en comptant à l'envers. Quand le compte était déjà sous zéro, la carte se figeait. Ils s'arrêtent maintenant à zéro ou en dessous.
+- Trente-trois protections à des endroits où le jeu s'arrête tout seul, lit une donnée qui n'est plus là ou reste bloqué : scripts de mission, carrefours, roues, pièces d'objets, menus, sauvegardes, chargements sur un disque lent, listes pleines… La plupart ne font rien tant que tout va bien. Chacune se coupe à part, et `LARP_GUARDS = "0"` les coupe toutes.
 - Une sauvegarde retenue un instant par un autre programme (antivirus, synchronisation) est retentée pendant 5 secondes.
 - Fermer la fenêtre pendant une sauvegarde la laisse finir, 4 secondes au plus.
 
@@ -41,18 +49,27 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 
 ### Boucles des shaders
 
-- **Plus aucune limite de tours.** Avant, une boucle s'arrêtait à 128, 256 ou 4 096 tours selon le type de shader. Ici, elle finit quand le jeu le dit. Seuls deux comptes des particules ont une borne, au-dessus de tout ce que le jeu demande (voir « Plantages »). `LARP_SHADER_LOOP_LIMIT` ne marche plus que dans les versions de diagnostic.
+- **Plus aucune limite de tours.** Avant, une boucle s'arrêtait à 128, 256 ou 4 096 tours selon le type de shader. Ici, elle finit quand le jeu le dit. Seuls trois comptes ont une borne, au-dessus de tout ce que le jeu demande : deux pour les particules (voir « Plantages ») et un pour un reflet d'objectif (plus bas). `LARP_SHADER_LOOP_LIMIT` ne marche plus que dans les versions de diagnostic.
 - La limite cachait un défaut : sur PC, un groupe de pixels ou de calculs qui n'a plus rien à faire pouvait tourner sans fin dans une boucle que la console lui fait sauter. Il en sort maintenant tout seul, ou n'y entre pas. La méthode vient de [qfv](https://github.com/lewisdoesstuff/qfv), adaptée.
 - Une boucle sur « nombre moins un » ne fait aucun tour quand ce nombre est 0. Le jeu en a toujours au moins un : 0 veut dire que la donnée n'est pas encore arrivée, et la carte tournerait sans fin (33 shaders, surtout les cheveux).
-- Tous les shaders de mon installation (18 917) ont été traduits puis simulés avec des données vides. Quatre peuvent encore tourner sans fin si leur donnée manque, comme ils le feraient sur la console : un reflet d'objectif, le calcul du feu et les deux qui rangent la mémoire des effets.
+- Tous les shaders de mon installation (18 921) ont été traduits puis simulés avec des données vides. Il en restait 27 qui tournaient sans fin quand leur donnée manque, comme ils le feraient sur la console. Plus aucun depuis la 1.1.0 :
+  - Le calcul du feu et 23 shaders de végétation suivent une liste, où chaque élément dit où est le suivant. Vide, le premier élément se désigne lui-même et la liste tourne en rond. Elle s'arrête maintenant quand un élément se suit lui-même. Une vraie liste n'en a jamais, et ce n'est pas une limite de tours : une liste peut être aussi longue que le jeu veut.
+  - Un reflet d'objectif cherche à quelle étoile appartient un point, étoile après étoile. La recherche s'arrête à la 2 048ᵉ : les constantes du jeu ont la place d'en décrire moins que ça.
+  - Les deux calculs qui rangent la mémoire des effets : voir « Calcul qui tourne sans fin », plus haut.
+  - Trois autres dépassent la patience du simulateur sans tourner sans fin : deux comptent longtemps puis s'arrêtent, et un attend un autre fil de calcul, ce qu'un simulateur d'un seul fil ne peut pas jouer.
 
 ### Travail de la carte graphique
 
+- **Objets dessinés** : sur une carte qui travaille par 32, un groupe de 128 fils coûte presque deux fois plus que 32 fils qui passent quatre fois. LarpMoreBetter regroupait déjà ainsi 1 164 des 1 389 programmes d'objets relevés ici. 207 autres le sont maintenant, ceux qui dessinent plusieurs pièces à la fois, dont les plus courants : 25 à 31 % de temps en moins hors du jeu, sur quatre mesurés.
+- **Ce qui est le même pour tout un groupe n'est fait qu'une fois** au lieu de quatre, dans presque tous ces programmes : 6 % de temps en moins en moyenne sur 78 mesurés hors du jeu, 23 % pour le meilleur, 8 % de plus pour le pire.
+- Ces deux changements ont été comparés sur la carte, programme par programme, avec des données au hasard : aucune position ne change. Sur 1 389 programmes, 1 216 donnent exactement la même chose, et 160 une couleur ou une autre valeur qui diffère au dernier chiffre. Treize, dont le nombre de tours dépend des données, n'ont pas pu être comparés ainsi.
+- **Voitures rechargées sans arrêt** : un script du jeu redemande un endroit toutes les 0,4 seconde. Treize à dix-huit voitures y étaient lues puis jetées à chaque fois, 45 à 60 Mo. Elles restent en place.
 - Ce que le jeu relit à chaque image (hauteur de l'eau, cartes de la foule) passe par la file de copie. La carte ne s'arrête plus de dessiner pour l'envoyer : 19 et 46 millionièmes de seconde au lieu de 83 et 235 hors du jeu, pour 1 et 2,75 Mo.
-- **Seize calculs du jeu de plus réécrits à la main.** Ils ne servent que si « Remplacement de shaders » est sur Auto, comme les cinq de la 1.0.0. Temps en moins hors du jeu, à résultat égal (aux derniers chiffres près pour les nuages, la grille de luminance et la mer) :
+- **Vingt et un calculs du jeu de plus réécrits à la main.** Ils ne servent que si « Remplacement de shaders » est sur Auto, comme les cinq de la 1.0.0. Temps en moins hors du jeu, à résultat égal (aux derniers chiffres près pour les nuages, la grille de luminance et la mer) :
   - cinq des nuages, environ 13 % (Tequila, par Shiraz) ;
   - la grille de luminance, environ 50 %, les pixels découverts, 39 %, et les lumières par tuiles, 60 à 68 % (Bedrock) ;
   - deux rangements des rayons, 72 à 88 % (Tequila, par Bedrock) ;
+  - les cases de brouillard, 37 à 93 %, et de lumières, 2 à 42 %, les lumières d'un carreau, 17 à 89 %, le flou proche, 29 %, et le maximum d'un bloc, 23 à 29 % (Tequila) ;
   - un tri par fusion, 20 à 49 %, trois choix des morceaux d'objets à dessiner, 26 à 45 %, et les deux passes des vagues de la mer, 39 à 54 % (écrits ici).
 - Traducteur de shaders : une barrière placée avant le premier accès à une vue n'attend plus la mémoire de toute la carte.
 
@@ -152,10 +169,17 @@ Dans `lmb.toml`, sous `[overrides]`, ajouter la ligne voulue :
 | `LARP_ZERO_STORES = "0"` | remises à zéro par la carte |
 | `LARP_BACKS_ASIDE = "0"` | relectures par la file de copie |
 | `LARP_FAR_CORNERS = "0"` | coins de la zone détaillée en double précision |
+| `LARP_LONG_RAYS = "0"` | rayons de lumière tirés à nouveau à chaque image |
+| `LARP_OWN_PLACE = "0"` | lumière autour des étagères |
+| `LARP_LONG_NOISE = "0"` | motif de points sur 64 images |
+| `LARP_TREE_FADE = "0"`, `LARP_TREE_FAR_FADE = "0"` | passage plus doux des arbres, de près et au loin |
+| `LARP_WATER_STEP = "0"` | vagues à la vraie vitesse |
+| `LARP_STEADY_PLACES = "0"` | endroits gardés entre deux demandes d'un script |
+| `LARP_OPT_ACTIVE = "MESH-FOLD-SEVERAL=0,MESH-FOLD-COMMON=0"` | objets regroupés par 32, et ce qui n'est fait qu'une fois (tous les shaders sont alors à refaire) |
 | `LARP_GUARDS = "0"` | protections contre les plantages |
 | `LARP_COMPUTE_PAGES = "0"` | constantes envoyées avec les lots de calcul |
 | `LARP_SAVE_LET_END = "0"` | attente de la sauvegarde à la fermeture |
-| `LARP_REWRITTEN_SHADERS = "0"` | calculs réécrits (déjà coupés d'office depuis la 1.0.1) |
+| `LARP_REWRITTEN_SHADERS = "0"` | calculs réécrits (déjà coupés d'office depuis la 1.1.0) |
 | `LARP_DSTORAGE_BARRIER_PRIO = "0"` | ordre de lecture des textures |
 | `LARP_STALL_WATCH = "0"` | témoin de blocage |
 | `LARP_MINUTE_REPORT = "0"` | bilan chaque minute |

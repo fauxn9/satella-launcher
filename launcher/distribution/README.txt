@@ -1,4 +1,4 @@
-SATELLA LAUNCHER 1.0.1
+SATELLA LAUNCHER 1.1.0
 Windows x64
 
 Version modifiée de LarpMoreBetter 0.9.1, datée du 01/01/2027.

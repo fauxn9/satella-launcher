@@ -106,7 +106,7 @@ fn car_shaders() {
 
 /// The title's program (its hash), the file of `src/shaders/rewritten` that is it written again, and the define that
 /// makes this one of those the file holds.
-const REWRITTEN: [(&str, &str, Option<&str>); 21] = [
+const REWRITTEN: [(&str, &str, Option<&str>); 26] = [
     ("940c2635dc1312f4", "diffuse_gather.hlsl", Some("-DTHIN_LIGHT=1")),
     ("2dc364df5d3278b8", "diffuse_gather.hlsl", Some("-DTHIN_LIGHT=0")),
     ("34fb51b8a0312e82", "light_resolve.hlsl", None),
@@ -128,6 +128,11 @@ const REWRITTEN: [(&str, &str, Option<&str>); 21] = [
     ("0452fc2d2e2fc4c3", "piece_culling.hlsl", Some("-DLAST_FRAME=1")),
     ("ddff4833d895caf0", "sea_waves.hlsl", None),
     ("811d22a5c9d794db", "sea_waves.hlsl", Some("-DCOLUMNS=1")),
+    ("7ddd1b511732d145", "fog_cells.hlsl", None),
+    ("d3e5b737ea7cc150", "light_cells.hlsl", None),
+    ("3811b0734e389cd6", "near_blur.hlsl", None),
+    ("11eeb27c2d15980d", "tile_lights.hlsl", None),
+    ("5c6224a6bc3a4066", "block_maximum.hlsl", None),
 ];
 
 /// Compiles [`REWRITTEN`] into `OUT_DIR` as `<hash>.pc.dxil`, for `src/shader_replace/native.rs`.

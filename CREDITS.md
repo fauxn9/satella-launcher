@@ -13,6 +13,15 @@ Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf
 | Cinq calculs réécrits | InternalEXE/coroq 1.5.1, adaptés |
 | Dix autres calculs réécrits (nuages, rayons, luminance, pixels découverts, lumières par tuiles) | recompdev/tequila et [sanzaru-js/Bedrock](https://github.com/sanzaru-js/Bedrock), en partie par [2archiver/Shiraz](https://github.com/2archiver/Shiraz) 4.1 : le détail est plus bas |
 | Arbres lointains qui clignotent | manupa14, par [DKSus17/Suspect](https://github.com/DKSus17/Suspect) 3.3.0 |
+| Objets dessinés par groupes de 32 (`emit/bitcode/mesh_fold.rs`, `opt/mesh_fold_v2.rs`) | la méthode est de LarpMoreBetter ; l'idée de l'étendre vient de recompdev/tequila 1.1.0, le code est écrit ici |
+| Cinq calculs réécrits de plus (cases de brouillard et de lumières, lumières d'un carreau, flou proche, maximum d'un bloc) | recompdev/tequila 1.1.0, adaptés : le détail est plus bas |
+| Lumière autour des étagères (`larp-guards/src/own_place.rs`) | r3d, par recompdev/tequila 1.1.0 |
+| Rayons de la lumière qui rebondit (`larp-guards/src/long_rays.rs`) | le constat est dans les notes de cnf (roystonfernz21), le code est écrit ici |
+| Motif de points sur 64 images (`apps/larp/src/long_noise.rs`), vagues à la vraie vitesse (`larp-guards/src/water_step.rs`) | freshdyn0 (LarpSandwich), par recompdev/tequila 1.1.0 |
+| Passage plus doux des arbres (`larp-guards/src/tree_fade.rs`) | Marc Mas et recompdev/tequila 1.1.0, après brunofgmag (larp-more-better, proposition 1128) et 0xcreate0 (VODKA) |
+| Pluie qui monte et baisse en douceur (`apps/larp/src/rain.rs`) | Marc Mas, par recompdev/tequila 1.1.0 |
+| Largeur des câbles électriques | PengVIn, par recompdev/tequila 1.1.0 |
+| Calcul qui tourne sans fin | trustno1-coder (Darner), par recompdev/tequila 1.1.0 |
 | Coins lointains de la zone détaillée (`larp-guards/src/far_corners.rs`) | trouvé par PengVIn, repris par 808squigg (Fidelity), puis par DKSus17/Suspect 3.3.0 |
 | Petits carrés sous les impacts et le feu | Yotikz, par sanzaru-js/Bedrock et 2archiver/Shiraz |
 | Carrés sombres dans les ombres du soleil | frizzynero et clemthohere, par DKSus17/Suspect |
@@ -20,7 +29,7 @@ Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf
 | Liste des effets | DKSus17/Suspect |
 | Carte figée par les particules (constantes des lots de calcul, comptes bornés) | DKSus17/Suspect |
 | Relectures par la file de copie (`copyback/buffers/aside.rs`) | sanzaru-js/Bedrock, adapté |
-| Protections contre les plantages (`crates/larp-guards`) | 2archiver/Shiraz 4.1, qui en tient la plupart de Mandy classic ; d'autres de Bedrock, Coroq 1.6.0, Darner, Suspect, Polka et qfv. Chaque fichier nomme sa source |
+| Protections contre les plantages (`crates/larp-guards`) | 2archiver/Shiraz 4.1, qui en tient la plupart de Mandy classic ; d'autres de Bedrock, Coroq 1.6.0, Darner, Suspect, Polka et qfv ; quatorze de recompdev/tequila 1.1.0, qui en tient une partie de Darner (trustno1-coder), Rum et Coroq, LarpSandwich (MochaMishu), VK (grosterr), sanleesam, Elinchi, PengVIn et VODKA (skuza). Chaque fichier nomme sa source |
 | Noms enlevés des journaux (`larp-core/src/private.rs`) | 2archiver/Shiraz 4.1 |
 | Préparer les shaders depuis le launcher | l'idée est de DKSus17/Suspect 3.3, le code est écrit ici |
 | Boucles des shaders sans limite de tours (`structure/stragglers.rs`, `ir/idle_loops.rs`) | [lewisdoesstuff/qfv](https://github.com/lewisdoesstuff/qfv), adapté |
@@ -98,6 +107,8 @@ Four more in the same folder, added on 2027-01-01 with the views, constants and 
 
 - `luminance_grid.hlsl`, `uncovered_pixels.hlsl` and `lighting_tiles.hlsl` are by sanzaru-js, from Bedrock (`420813b`, `GPL-3.0-or-later`).
 - `ray_bins.hlsl` is by recompdev, from Tequila (`89c9817`, `GPL-3.0-or-later`), taken from Bedrock.
+
+`fog_cells.hlsl`, `light_cells.hlsl`, `tile_lights.hlsl`, `near_blur.hlsl` and `block_maximum.hlsl` in the same folder are by recompdev, from Tequila 1.1.0 (`156812b`, `GPL-3.0-or-later`). Changed on 2027-01-01: the views and constants are those of our translations.
 
 ## Third-party notices
 

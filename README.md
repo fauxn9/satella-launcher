@@ -3,7 +3,7 @@
 <h1 align="center">Satella Launcher</h1>
 
 <p align="center">
-  Basé sur <a href="https://github.com/larp-more-better/larp-more-better">LarpMoreBetter</a> 0.9.1, avec plus de vingt optimisations et corrections dans le moteur.<br>
+  Basé sur <a href="https://github.com/larp-more-better/larp-more-better">LarpMoreBetter</a> 0.9.1, avec plus de quarante optimisations et corrections dans le moteur.<br>
   En français, déjà réglé, et mis à jour depuis le launcher.
 </p>
 
@@ -25,7 +25,8 @@ LarpMoreBetter est notre base. Par-dessus, on a retravaillé le moteur là où i
 - **Cinématiques et foules** : les visages et les corps des personnages restent dans la mémoire de la carte graphique. Avant, elle relisait toutes leurs données dans la RAM du PC à chaque image. Cette étape va 14 à 20 fois plus vite.
 - **Gros blocages** : le chargement se réveille dès que le jeu attend une texture. Avant, tout pouvait se figer de 0,5 à 2 secondes.
 - **Sable, boue et herbe** : le jeu relit les traces au sol sans arrêter le reste. Avant, il attendait à chaque image que la carte graphique ait fini tout son travail.
-- **Lumière, nuages et mer** : vingt et un calculs du jeu réécrits à la main pour une carte graphique de PC. Les trois plus gros, ceux de la lumière, prennent 32 à 42 % de temps en moins. Dès la 1.0.1, ils sont coupés d'office : pour les activer, mets « Remplacement de shaders » sur Auto dans la page Lancement.
+- **Objets du décor** : les programmes qui dessinent les objets travaillent par petits groupes, comme ta carte graphique, et ne font qu'une fois ce qui est pareil pour tout un objet. Les plus courants prennent un quart de temps en moins, avec la même image.
+- **Lumière, brouillard, nuages et mer** : vingt-six calculs du jeu réécrits à la main pour une carte graphique de PC. Les trois plus gros, ceux de la lumière, prennent 32 à 42 % de temps en moins. Dès la 1.1.0, ils sont coupés d'office : pour les activer, mets « Remplacement de shaders » sur Auto dans la page Lancement.
 - **Ray tracing** : le plan de la scène est refait quand les objets changent, au lieu d'être rafistolé. Un plan rafistolé pouvait rendre les rayons jusqu'à 10 fois plus lents.
 - **Textures et décor** : ils arrivent à côté du dessin, et la carte graphique ne s'arrête plus pour les attendre.
 - **Génération d'images FSR** : la recherche des mouvements est réécrite et prend un tiers de temps en moins. La voiture ne bave plus sur la route.
@@ -36,7 +37,9 @@ LarpMoreBetter est notre base. Par-dessus, on a retravaillé le moteur là où i
 - **Textures floues** : la réserve de textures grandit tant que ton PC a de la place, et les textures redeviennent nettes plus tôt.
 - **Objets lointains qui clignotent sur NVIDIA** : le pilote peut mélanger les données de deux objets, on l'en empêche. Cette correction est toute neuve : dis-nous si tu en vois encore.
 - **Ta voiture** garde des textures nettes, stickers compris.
-- **Rien n'est sauté** (dès la 1.0.1) : un objet n'est plus laissé de côté pendant que son shader se compile, les calculs du jeu vont jusqu'au bout, et le ray tracing prend toute la scène.
+- **Lumière des pièces et des magasins** : elle ne monte et ne descend plus toute seule, et ne clignote plus autour des étagères.
+- **Arbres** : le passage du modèle 3D à l'image plate est deux fois plus doux.
+- **Rien n'est sauté** (dès la 1.1.0) : un objet n'est plus laissé de côté pendant que son shader se compile, les calculs du jeu vont jusqu'au bout, et le ray tracing prend toute la scène.
 
 ### Le launcher
 
