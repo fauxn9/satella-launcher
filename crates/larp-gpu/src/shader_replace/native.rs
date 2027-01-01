@@ -3,20 +3,21 @@
 //! - [`STEADY`], the steady resolve of indirect light, where it is asked for (`LARP_GI_STEADY`).
 //! - [`REWRITTEN`] (off by default, on where `LARP_SHADER_REPLACE` asks for replacements or `LARP_REWRITTEN_SHADERS=1`
 //!   for these alone; `LARP_SHADER_REPLACE=0` runs every shader as translated and `LARP_SHADER_REPLACE_SKIP` leaves out
-//!   those it names): nineteen of the title's own computes written again by hand,
-//!   which find the same with less work of the card. The translation of a program written for the console's card keeps
+//!   those it names): twenty-one of the title's own computes written again by hand, which find the same with less work
+//!   of the card. The translation of a program written for the console's card keeps
 //!   that card's way of doing: textures read one texel at a time where one read brings four, products checked for a
 //!   zero that must win over an infinity where neither can be, bytes put together from words, a wave of 64 lanes played
 //!   by two of 32. The bodies are those of the Coroq contributors (the light, the sorts of pieces), of recompdev
 //!   (Tequila; the marches through the air by way of Shiraz, the ray bins by way of Bedrock) and of sanzaru-js (Bedrock;
 //!   the luminance grid, the uncovered pixels, the lighting tiles), all GPL-3.0-or-later, fitted to our root signature,
-//!   then to our translations wherever the two did not agree; the merge sort and
-//!   the culling of pieces are our own. Outside the game, on an
-//!   RTX 2060, with the same inputs: the light gathers take 36 and 43 % less time, its resolve 34 %, the sorts of pieces
-//!   13 and 28 %, the marches through clouds about 13 %, the luminance grid about half, the uncovered pixels 39 %, the
-//!   ray bins 72 to 88 %, the lighting tiles 60 to 68 %, the merge sort 21 to 49 % from 4,096 elements on,
-//!   the culling of pieces 26 to 45 % from 200 pieces on. The sorts, the culling, the bins, the uncovered pixels and the lighting tiles give the same values; the light, the clouds and the grid
-//!   differ by the rounding of their last digits. (Local addition, not of LarpMoreBetter's releases.)
+//!   then to our translations wherever the two did not agree; the merge sort, the culling
+//!   of pieces and the waves of the sea are our own. Outside the game, on an RTX 2060, with the same inputs: the light
+//!   gathers take 36 and 43 % less time, its resolve 34 %, the sorts of pieces 13 and 28 %, the marches through clouds
+//!   about 13 %, the luminance grid about half, the uncovered pixels 39 %, the ray bins 72 to 88 %, the lighting tiles
+//!   60 to 68 %, the merge sort 21 to 49 % from 4,096 elements on, the culling of pieces 26 to 45 % from 200 pieces on,
+//!   the waves 39 to 54 %. The sorts, the culling, the bins, the uncovered pixels and the lighting tiles give the same
+//!   values; the light, the clouds, the grid and the waves differ by the rounding of their last digits. (Local addition,
+//!   not of LarpMoreBetter's releases.)
 //!
 //! A program takes the place of a translation only where it reads what the translation reads, in the same places: each
 //! entry below says where that is, and [`NativeReplacement::check_interface`] holds it against the linked pass.
@@ -486,8 +487,31 @@ const MERGE_SORT: NativeReplacement = NativeReplacement {
     ..LUMINANCE_GRID
 };
 
+/// The waves of the sea, row by row.
+const SEA_ROWS: NativeReplacement = NativeReplacement {
+    file: "ddff4833d895caf0.pc.dxil",
+    dxil: rewritten!("ddff4833d895caf0"),
+    banks: &[(PcCbvBank::FrameB0, (0, 3))],
+    picked: &[read((0, 0), inline(0)), store((0, 1), inline(1)), store((0, 2), inline(2))],
+    ..LUMINANCE_GRID
+};
+
+/// The same, column by column: the surface.
+const SEA_COLUMNS: NativeReplacement = NativeReplacement {
+    file: "811d22a5c9d794db.pc.dxil",
+    dxil: rewritten!("811d22a5c9d794db"),
+    banks: &[],
+    picked: &[
+        read((0, 0), inline(0)),
+        read((0, 1), inline(1)),
+        store((0, 2), inline(2)),
+        store((0, 3), inline(3)),
+    ],
+    ..LUMINANCE_GRID
+};
+
 /// The computes written again by hand, by the title's hash.
-pub(crate) static REWRITTEN: [(&str, NativeReplacement); 19] = [
+pub(crate) static REWRITTEN: [(&str, NativeReplacement); 21] = [
     ("940c2635dc1312f4", THIN_GATHER),
     ("2dc364df5d3278b8", GATHER),
     ("34fb51b8a0312e82", LIGHT_RESOLVE),
@@ -507,6 +531,8 @@ pub(crate) static REWRITTEN: [(&str, NativeReplacement); 19] = [
     ("9f017d9011377efa", PIECE_CULLING),
     ("87bf9e3f2bf2f052", WALLED_PIECE_CULLING),
     ("0452fc2d2e2fc4c3", LATE_PIECE_CULLING),
+    ("ddff4833d895caf0", SEA_ROWS),
+    ("811d22a5c9d794db", SEA_COLUMNS),
 ];
 
 impl NativeReplacement {
