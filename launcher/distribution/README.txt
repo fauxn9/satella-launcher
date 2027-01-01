@@ -49,10 +49,10 @@ Dans Outils, tu peux revenir à la version d'avant.
 
 
 PRÉPARER LES SHADERS
-Après ta première partie, Préparer les shaders (page Lancement, Cache de
-shaders) fabrique d'avance ce que le jeu ferait en jouant. Compte une bonne
-heure sur un petit PC. Tu peux l'arrêter, il reprendra où il en était. À
-refaire après un nouveau pilote, ou si tu déplaces le dossier.
+Après ta première partie, Outils > Cache de shaders > Préparer les shaders
+fabrique d'avance ce que le jeu ferait en jouant. Compte une bonne heure sur un
+petit PC. Tu peux l'arrêter, il reprendra où il en était. À refaire après un
+nouveau pilote, ou si tu déplaces le dossier.
 
 
 STEAM

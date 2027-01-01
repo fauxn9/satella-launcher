@@ -55,7 +55,7 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 
 ### Launcher
 
-- **Préparer les shaders**, dans la partie Cache de shaders : le launcher les fabrique avant de jouer, sans lancer le jeu. À refaire après un nouveau pilote ou si le dossier change de place. On peut l'arrêter et reprendre plus tard. Il faut avoir joué une fois : c'est le jeu qui écrit la liste.
+- **Préparer les shaders**, dans Outils > Cache de shaders : le launcher les fabrique avant de jouer, sans lancer le jeu. À refaire après un nouveau pilote ou si le dossier change de place. On peut l'arrêter et reprendre plus tard. Il faut avoir joué une fois : c'est le jeu qui écrit la liste.
 - Choisir LOW SPEC avec F10, en jeu, change aussi tout de suite la foule et le trafic.
 - Les journaux et les rapports de plantage ne contiennent plus le nom du compte Windows, le nom du PC ni le chemin des dossiers.
 
