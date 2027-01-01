@@ -3,15 +3,19 @@
 //! - [`STEADY`], the steady resolve of indirect light, where it is asked for (`LARP_GI_STEADY`).
 //! - [`REWRITTEN`] (off by default, on where `LARP_SHADER_REPLACE` asks for replacements or `LARP_REWRITTEN_SHADERS=1`
 //!   for these alone; `LARP_SHADER_REPLACE=0` runs every shader as translated and `LARP_SHADER_REPLACE_SKIP` leaves out
-//!   those it names): ten of the title's own computes written again by hand,
+//!   those it names): sixteen of the title's own computes written again by hand,
 //!   which find the same with less work of the card. The translation of a program written for the console's card keeps
 //!   that card's way of doing: textures read one texel at a time where one read brings four, products checked for a
-//!   zero that must win over an infinity where neither can be, bytes put together from words. The bodies are those of
-//!   the Coroq contributors and, for the marches through the air, of recompdev (Tequila, by way of Shiraz;
-//!   GPL-3.0-or-later), fitted to our root signature, then to our translations wherever the two did not agree. Outside
-//!   the game, on an RTX 2060, with the same inputs: the light gathers take 36 and 43 % less time, its resolve 34 %, the
-//!   sorts of pieces 13 and 28 %, the marches through clouds about 13 %. The sorts list the same pieces; the light and
-//!   the clouds differ by the rounding of their last digits. (Local addition, not of LarpMoreBetter's releases.)
+//!   zero that must win over an infinity where neither can be, bytes put together from words, a wave of 64 lanes played
+//!   by two of 32. The bodies are those of the Coroq contributors (the light, the sorts of pieces), of recompdev
+//!   (Tequila; the marches through the air by way of Shiraz, the ray bins by way of Bedrock) and of sanzaru-js (Bedrock;
+//!   the luminance grid, the uncovered pixels, the lighting tiles), all GPL-3.0-or-later, fitted to our root signature,
+//!   then to our translations wherever the two did not agree; the merge sort is our own. Outside the game, on an
+//!   RTX 2060, with the same inputs: the light gathers take 36 and 43 % less time, its resolve 34 %, the sorts of pieces
+//!   13 and 28 %, the marches through clouds about 13 %, the luminance grid about half, the uncovered pixels 39 %, the
+//!   ray bins 72 to 88 %, the lighting tiles 60 to 68 %, the merge sort 21 to 49 % from 4,096 elements on. The sorts,
+//!   the bins, the uncovered pixels and the lighting tiles give the same values; the light, the clouds and the grid
+//!   differ by the rounding of their last digits. (Local addition, not of LarpMoreBetter's releases.)
 //!
 //! A program takes the place of a translation only where it reads what the translation reads, in the same places: each
 //! entry below says where that is, and [`NativeReplacement::check_interface`] holds it against the linked pass.
@@ -226,8 +230,8 @@ const GATHER: NativeReplacement = NativeReplacement {
 const LIGHT_RESOLVE: NativeReplacement =
     NativeReplacement { file: "34fb51b8a0312e82.pc.dxil", dxil: rewritten!("34fb51b8a0312e82"), ..STEADY };
 
-const fn title_word(dword: u32) -> PcPassCbvWordDesc {
-    PcPassCbvWordDesc { index: dword, stage: PcStage::Cs, slot: 1, root_kind: PcPassCbvWordKind::Constants, dword }
+const fn title_word(slot: u8, dword: u32) -> PcPassCbvWordDesc {
+    PcPassCbvWordDesc { index: dword, stage: PcStage::Cs, slot, root_kind: PcPassCbvWordKind::Constants, dword }
 }
 
 /// The sort of the pieces of objects by what is seen of them.
@@ -238,7 +242,7 @@ const PIECE_SORT: NativeReplacement = NativeReplacement {
     banks: &[],
     srvs: &[],
     uavs: &[],
-    pass_words: &[title_word(0), title_word(1)],
+    pass_words: &[title_word(1, 0), title_word(1, 1)],
     picked: &[
         Picked { entry: (0, 0), access: PcResourceAccess::ReadOnly, at: inline(0), bias: Some(inline(1)) },
         Picked { entry: (0, 1), access: PcResourceAccess::ReadOnly, at: inline(3), bias: Some(inline(4)) },
@@ -326,8 +330,142 @@ macro_rules! march {
     };
 }
 
+/// A view to read, named by word `at`.
+const fn read(entry: TableEntry, at: PcBindingLocation) -> Picked {
+    Picked { entry, access: PcResourceAccess::ReadOnly, at, bias: None }
+}
+
+/// A view to store in, named by word `at`.
+const fn store(entry: TableEntry, at: PcBindingLocation) -> Picked {
+    Picked { entry, access: PcResourceAccess::ReadWrite, at, bias: None }
+}
+
+/// A view of bytes, which begin in it where word `bias` says.
+const fn from(view: Picked, bias: PcBindingLocation) -> Picked {
+    Picked { bias: Some(bias), ..view }
+}
+
+/// The grid of the picture's luminances.
+const LUMINANCE_GRID: NativeReplacement = NativeReplacement {
+    file: "fd46520032208bed.pc.dxil",
+    dxil: rewritten!("fd46520032208bed"),
+    root_blob_sha256: ROOT_BLOB_SHA256,
+    banks: &[(PcCbvBank::DrawMaterialB3, (1, 4))],
+    srvs: &[],
+    uavs: &[],
+    pass_words: &[],
+    picked: &[
+        from(read((0, 4), inline(0)), inline(1)),
+        read((1, 0), inline(3)),
+        read((1, 1), inline(4)),
+        read((1, 2), inline(5)),
+        store((1, 3), inline(6)),
+    ],
+};
+
+/// The pixels the last picture did not show.
+const UNCOVERED_PIXELS: NativeReplacement = NativeReplacement {
+    file: "488b12f581b37bfc.pc.dxil",
+    dxil: rewritten!("488b12f581b37bfc"),
+    banks: &[(PcCbvBank::DrawMaterialB3, (1, 8))],
+    picked: &[
+        from(read((1, 0), inline(0)), inline(1)),
+        read((1, 1), inline(3)),
+        read((1, 2), inline(4)),
+        read((1, 3), inline(5)),
+        read((1, 4), inline(6)),
+        read((1, 5), inline(7)),
+        store((1, 6), pass(0)),
+        store((1, 7), pass(1)),
+    ],
+    ..LUMINANCE_GRID
+};
+
+/// The chunks of a pass's rays, by tile and class.
+const RAY_BINS: NativeReplacement = NativeReplacement {
+    file: "2809db6c31de483d.pc.dxil",
+    dxil: rewritten!("2809db6c31de483d"),
+    banks: &[(PcCbvBank::DrawMaterialB3, (1, 4))],
+    picked: &[
+        read((1, 0), inline(0)),
+        store((1, 1), inline(1)),
+        from(store((1, 2), inline(2)), inline(3)),
+        store((1, 3), inline(4)),
+    ],
+    ..LUMINANCE_GRID
+};
+
+/// The chunks of the rays left of a pass.
+const LEFT_RAY_BINS: NativeReplacement = NativeReplacement {
+    file: "9d1d228b02e56a96.pc.dxil",
+    dxil: rewritten!("9d1d228b02e56a96"),
+    banks: &[(PcCbvBank::PromoB7, (0, 129))],
+    pass_words: &[title_word(2, 0)],
+    picked: &[
+        from(read((0, 129), inline(0)), inline(1)),
+        read((1, 0), inline(3)),
+        from(store((1, 1), inline(4)), inline(5)),
+        store((1, 2), inline(6)),
+        store((1, 3), inline(7)),
+    ],
+    ..LUMINANCE_GRID
+};
+
+/// The first pass of the lighting by tiles.
+const LIGHTING_TILES: NativeReplacement = NativeReplacement {
+    file: "bad01f53f53248e5.pc.dxil",
+    dxil: rewritten!("bad01f53f53248e5"),
+    banks: &[
+        (PcCbvBank::FrameB0, (0, 177)),
+        (PcCbvBank::ViewB1, (0, 178)),
+        (PcCbvBank::DrawMaterialB3, (1, 12)),
+        (PcCbvBank::PromoB10, (1, 11)),
+        (PcCbvBank::PromoB11, (1, 13)),
+    ],
+    picked: &[
+        read((0, 4), inline(0)),
+        read((0, 12), inline(1)),
+        from(read((0, 22), inline(2)), inline(3)),
+        from(read((0, 24), inline(5)), inline(6)),
+        read((0, 52), pass(0)),
+        read((0, 61), pass(1)),
+        read((0, 73), pass(2)),
+        read((0, 94), pass(3)),
+        read((0, 96), pass(4)),
+        read((0, 109), pass(5)),
+        read((0, 124), pass(6)),
+        from(read((0, 181), pass(8)), pass(11)),
+        from(read((1, 0), pass(12)), pass(14)),
+        from(read((1, 1), pass(16)), pass(18)),
+        read((1, 2), pass(19)),
+        from(store((1, 3), pass(20)), pass(21)),
+        store((1, 4), pass(22)),
+        store((1, 5), pass(23)),
+        store((1, 6), pass(24)),
+        store((1, 7), pass(25)),
+        store((1, 8), pass(26)),
+        store((1, 9), pass(27)),
+        store((1, 10), pass(28)),
+    ],
+    ..LUMINANCE_GRID
+};
+
+/// One pass of a merge sort.
+const MERGE_SORT: NativeReplacement = NativeReplacement {
+    file: "f1eff11f31566a6e.pc.dxil",
+    dxil: rewritten!("f1eff11f31566a6e"),
+    banks: &[],
+    pass_words: &[title_word(1, 0)],
+    picked: &[
+        from(read((0, 0), inline(0)), inline(1)),
+        from(read((0, 1), inline(3)), inline(4)),
+        from(store((0, 2), inline(6)), inline(7)),
+    ],
+    ..LUMINANCE_GRID
+};
+
 /// The computes written again by hand, by the title's hash.
-pub(crate) static REWRITTEN: [(&str, NativeReplacement); 10] = [
+pub(crate) static REWRITTEN: [(&str, NativeReplacement); 16] = [
     ("940c2635dc1312f4", THIN_GATHER),
     ("2dc364df5d3278b8", GATHER),
     ("34fb51b8a0312e82", LIGHT_RESOLVE),
@@ -338,6 +476,12 @@ pub(crate) static REWRITTEN: [(&str, NativeReplacement); 10] = [
     ("df3aef23e6df0b24", march!("df3aef23e6df0b24", &marched(AIR_WITH_SHEET))),
     ("b3077d23eaff71b8", march!("b3077d23eaff71b8", &marched(AIR_WITH_SHEET))),
     ("ede59e0c382bd4d9", march!("ede59e0c382bd4d9", &marched(AIR_WITH_SHEET))),
+    ("fd46520032208bed", LUMINANCE_GRID),
+    ("488b12f581b37bfc", UNCOVERED_PIXELS),
+    ("2809db6c31de483d", RAY_BINS),
+    ("9d1d228b02e56a96", LEFT_RAY_BINS),
+    ("bad01f53f53248e5", LIGHTING_TILES),
+    ("f1eff11f31566a6e", MERGE_SORT),
 ];
 
 impl NativeReplacement {

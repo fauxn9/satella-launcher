@@ -971,7 +971,7 @@ pub fn guardrails_for_pipeline(
             id: "shader_replace.missing".into(),
             severity: GuardrailSeverity::Warning,
             title: "Shader Replace is On but bin/shader-replace is empty or missing".into(),
-            detail: "No .dxil files were found in bin/shader-replace. Auto runs the ten compute programs written again by hand and translates the rest; Off translates every shader (the default).".into(),
+            detail: "No .dxil files were found in bin/shader-replace. Auto runs the compute programs written again by hand and translates the rest; Off translates every shader (the default).".into(),
             fixes: vec![GuardrailFix {
                 label: "Set Shader Replace to Auto".into(),
                 action: GuardrailFixAction::SetShaderReplace("auto".into()),

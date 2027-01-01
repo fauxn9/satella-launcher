@@ -721,10 +721,14 @@ mod tests {
                 native::View::Image(entry) => (entry, false),
                 native::View::Raw(entry, _) => (entry, true),
             };
-            (Some(slot), entry, raw, u32::from(slot) >= PC_STATIC_VIEW_SRVS)
+            (Some(slot), entry, raw, false, u32::from(slot) >= PC_STATIC_VIEW_SRVS)
         });
-        let picked = made.picked.iter().map(|view| (None, view.entry, view.bias.is_some(), view.access == PcResourceAccess::ReadWrite));
-        for (slot, (table_slot, entry_idx), raw, writes) in laid.chain(picked) {
+        let picked = made.picked.iter().map(|view| {
+            // A buffer of records has its stride between its length and where its bytes begin.
+            let records = matches!((view.at, view.bias), (PcBindingLocation::PassIdBlock(at), Some(PcBindingLocation::PassIdBlock(bias))) if bias.index == at.index + 3);
+            (None, view.entry, view.bias.is_some(), records, view.access == PcResourceAccess::ReadWrite)
+        });
+        for (slot, (table_slot, entry_idx), raw, stride, writes) in laid.chain(picked) {
             let semantic_id = (1 << 24) | (u32::from(table_slot) << 15) | u32::from(entry_idx);
             sources.push((semantic_id, PcBindingSourceDesc::TableEntry { table_slot, entry_idx, is_sampler: false }));
             views.extend(slot.map(|slot| PcStaticView { slot, raw, semantic_id }));
@@ -739,7 +743,7 @@ mod tests {
                 stride: 0,
                 comparison: false,
                 statically_addressed: true,
-                metadata: PcBindingMetadataNeeds { byte_length: raw && !writes, raw_bias: raw, ..PcBindingMetadataNeeds::NONE },
+                metadata: PcBindingMetadataNeeds { byte_length: raw && !writes, stride, raw_bias: raw, ..PcBindingMetadataNeeds::NONE },
             });
         }
         let mut banks = empty_cbv_banks();
@@ -747,7 +751,11 @@ mod tests {
             let reach = if bank == PcCbvBank::PromoB8 { 576 } else { 480 };
             let promotion = larp_shader_abi::pc::PcPromotion { table_slot, entry_idx, reach, stages: 1 << PcStage::Cs as u8 };
             banks[bank as usize] = match bank {
-                PcCbvBank::PromoB8 | PcCbvBank::PromoB9 | PcCbvBank::PromoB10 => {
+                PcCbvBank::PromoB7
+                | PcCbvBank::PromoB8
+                | PcCbvBank::PromoB9
+                | PcCbvBank::PromoB10
+                | PcCbvBank::PromoB11 => {
                     PcCbvBankSpan { promotion: Some(promotion), bank, byte_offset: 0, byte_len: reach.next_multiple_of(256) }
                 }
                 _ => PcCbvBankSpan::new(bank, 0, 3584).unwrap(),

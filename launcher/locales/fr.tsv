@@ -150,7 +150,7 @@ Ultra RT GI may exceed GPU VRAM	L'éclairage indirect RT Ultra peut dépasser la
 Detected {} MiB VRAM. Ultra RT GI can add significant VRAM use.	{1} Mio de VRAM détectés. L'éclairage indirect RT Ultra peut en utiliser beaucoup plus.
 Turn off Ultra RT GI	Désactiver l'éclairage RT Ultra
 Shader Replace is On but bin/shader-replace is empty or missing	Le remplacement de shaders est activé, mais bin/shader-replace est vide ou absent
-No .dxil files were found in bin/shader-replace. Auto runs the ten compute programs written again by hand and translates the rest; Off translates every shader (the default).	Aucun fichier .dxil dans bin/shader-replace. Sur Auto, les dix calculs réécrits à la main servent et le reste est traduit ; sur Désactivé, tous les shaders sont traduits (réglage par défaut).
+No .dxil files were found in bin/shader-replace. Auto runs the compute programs written again by hand and translates the rest; Off translates every shader (the default).	Aucun fichier .dxil dans bin/shader-replace. Sur Auto, les calculs réécrits à la main servent et le reste est traduit ; sur Désactivé, tous les shaders sont traduits (réglage par défaut).
 Set Shader Replace to Auto	Mettre le remplacement de shaders sur Auto
 Stale {} found while MFG Unlocker is Off	Ancien fichier {1} trouvé alors que MFG Unlocker est désactivé
 {} is still present in the install folder and can still load even though mfg_unlocker = off. Remove or disable it if you extracted over an older release.	{1} est toujours dans le dossier d'installation et peut encore se charger même avec mfg_unlocker = off. Retire-le ou désactive-le si tu as extrait par-dessus une ancienne version.

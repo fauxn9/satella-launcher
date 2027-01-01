@@ -82,6 +82,11 @@ The programs of `crates/larp-gpu/src/shaders/rewritten/` (two gathers of diffuse
 
 `air_gather.hlsl` in the same folder (the march through the air of the screen tiles with clouds) is by recompdev, from Tequila (`337da2c`, `GPL-3.0-or-later`), taken from Shiraz 4.1 (2archiver, `GPL-3.0-or-later`). Changed on 2027-01-01: the views, constants and samplers are those of our translations, and the forms for tiles with local lights are left out.
 
+Four more in the same folder, added on 2027-01-01 with the views, constants and samplers of our translations:
+
+- `luminance_grid.hlsl`, `uncovered_pixels.hlsl` and `lighting_tiles.hlsl` are by sanzaru-js, from Bedrock (`420813b`, `GPL-3.0-or-later`).
+- `ray_bins.hlsl` is by recompdev, from Tequila (`89c9817`, `GPL-3.0-or-later`), taken from Bedrock.
+
 ## Third-party notices
 
 See [`LICENSE`](LICENSE) for the `GPL-3.0-or-later` license text and [`packaging/frontier-launcher/THIRD-PARTY.txt`](packaging/frontier-launcher/THIRD-PARTY.txt) for unmodified redistributable runtime libraries, statically linked open-source libraries (`libdeflate` 1.27 under `MIT`, `libopus` 1.5.2 under `BSD-3-Clause`) and `RenoDX` (`MIT`, Carlos Lopez / `clshortfuse` and contributors).
