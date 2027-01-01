@@ -744,10 +744,13 @@ mod tests {
         }
         let mut banks = empty_cbv_banks();
         for &(bank, (table_slot, entry_idx)) in made.banks {
-            let promotion = larp_shader_abi::pc::PcPromotion { table_slot, entry_idx, reach: 480, stages: 1 << PcStage::Cs as u8 };
+            let reach = if bank == PcCbvBank::PromoB8 { 576 } else { 480 };
+            let promotion = larp_shader_abi::pc::PcPromotion { table_slot, entry_idx, reach, stages: 1 << PcStage::Cs as u8 };
             banks[bank as usize] = match bank {
-                PcCbvBank::PromoB9 => PcCbvBankSpan { promotion: Some(promotion), bank, byte_offset: 0, byte_len: 512 },
-                _ => PcCbvBankSpan::new(bank, 0, 3072).unwrap(),
+                PcCbvBank::PromoB8 | PcCbvBank::PromoB9 | PcCbvBank::PromoB10 => {
+                    PcCbvBankSpan { promotion: Some(promotion), bank, byte_offset: 0, byte_len: reach.next_multiple_of(256) }
+                }
+                _ => PcCbvBankSpan::new(bank, 0, 3584).unwrap(),
             };
         }
         if !made.pass_words.is_empty() {
@@ -827,7 +830,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs LARP_RECORDS_DIR, with records of the five computes taken out of a shader cache"]
+    #[ignore = "needs LARP_RECORDS_DIR, with records of the computes written again, taken out of a shader cache"]
     fn the_programs_written_again_fit_the_records_of_a_cache() {
         crate::shader_replace::open().unwrap();
         let mut fitted = std::collections::BTreeSet::new();
@@ -837,7 +840,8 @@ mod tests {
             assert_eq!(check_replacement(&hash, "compute", &title, made), Ok(()), "{hash}");
             let picks = super::super::dxil_ops::may_access_textures;
             assert_eq!(picks(&title.dxil), picks(made.dxil), "{hash}: what it may pick from the heap");
-            assert!(admit_replacement(&hash, "compute", &mut title, native::candidate(&hash, "compute")));
+            let asked = crate::perf_flags::with_forced(REWRITTEN_SHADERS, true, || native::candidate(&hash, "compute"));
+            assert!(admit_replacement(&hash, "compute", &mut title, asked));
             assert_eq!(title.dxil, made.dxil);
             println!("{hash}: {} takes the place of the translation", made.file);
             fitted.insert(hash);

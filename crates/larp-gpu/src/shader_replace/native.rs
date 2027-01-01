@@ -3,14 +3,15 @@
 //! - [`STEADY`], the steady resolve of indirect light, where it is asked for (`LARP_GI_STEADY`).
 //! - [`REWRITTEN`] (off by default, on where `LARP_SHADER_REPLACE` asks for replacements or `LARP_REWRITTEN_SHADERS=1`
 //!   for these alone; `LARP_SHADER_REPLACE=0` runs every shader as translated and `LARP_SHADER_REPLACE_SKIP` leaves out
-//!   those it names): five of the title's own computes written again by hand,
+//!   those it names): ten of the title's own computes written again by hand,
 //!   which find the same with less work of the card. The translation of a program written for the console's card keeps
 //!   that card's way of doing: textures read one texel at a time where one read brings four, products checked for a
 //!   zero that must win over an infinity where neither can be, bytes put together from words. The bodies are those of
-//!   the Coroq contributors (GPL-3.0-or-later), fitted to our root signature, then to our translations wherever the
-//!   two did not agree. Outside the game, on an RTX 2060, with the same inputs: the light gathers take 36 and 43 % less
-//!   time, its resolve 34 %, the sorts of pieces 13 and 28 %. The sorts list the same pieces; the light differs by the
-//!   rounding of its last digit. (Local addition, not of LarpMoreBetter's releases.)
+//!   the Coroq contributors and, for the marches through the air, of recompdev (Tequila, by way of Shiraz;
+//!   GPL-3.0-or-later), fitted to our root signature, then to our translations wherever the two did not agree. Outside
+//!   the game, on an RTX 2060, with the same inputs: the light gathers take 36 and 43 % less time, its resolve 34 %, the
+//!   sorts of pieces 13 and 28 %, the marches through clouds about 13 %. The sorts list the same pieces; the light and
+//!   the clouds differ by the rounding of their last digits. (Local addition, not of LarpMoreBetter's releases.)
 //!
 //! A program takes the place of a translation only where it reads what the translation reads, in the same places: each
 //! entry below says where that is, and [`NativeReplacement::check_interface`] holds it against the linked pass.
@@ -251,13 +252,92 @@ const PIECE_SORT: NativeReplacement = NativeReplacement {
 const WALLED_PIECE_SORT: NativeReplacement =
     NativeReplacement { file: "764ca63daec9c616.pc.dxil", dxil: rewritten!("764ca63daec9c616"), ..PIECE_SORT };
 
+/// The constants of a march through the air.
+const AIR_BANKS: &[(PcCbvBank, TableEntry)] = &[
+    (PcCbvBank::FrameB0, (0, 101)),
+    (PcCbvBank::ViewB1, (0, 99)),
+    (PcCbvBank::DrawMaterialB3, (0, 100)),
+    (PcCbvBank::PromoB8, (1, 19)),
+    (PcCbvBank::PromoB10, (1, 20)),
+];
+
+/// What a march through clouds picks from the view heap.
+const AIR: [TableEntry; 47] = [
+    (0, 6), (0, 8), (0, 9), (0, 11), (0, 19), (0, 20), (0, 24), (0, 25), (0, 26), (0, 31), (0, 34), (0, 35),
+    (0, 36), (0, 40), (0, 42), (0, 43), (0, 50), (0, 53), (0, 64), (0, 66), (0, 67), (0, 71), (0, 75), (0, 79),
+    (0, 80), (0, 83), (0, 87), (0, 89), (0, 92), (0, 97), (1, 0), (1, 1), (1, 2), (1, 4), (1, 5), (1, 6), (1, 8),
+    (1, 9), (1, 10), (1, 11), (1, 12), (1, 13), (1, 14), (1, 15), (1, 16), (1, 17), (1, 18),
+];
+
+/// The same where the clouds have a sheet, which table 0 shows in 32 and 90.
+const AIR_WITH_SHEET: [TableEntry; 49] = [
+    (0, 6), (0, 8), (0, 9), (0, 11), (0, 19), (0, 20), (0, 24), (0, 25), (0, 26), (0, 31), (0, 32), (0, 34),
+    (0, 35), (0, 36), (0, 40), (0, 42), (0, 43), (0, 50), (0, 53), (0, 64), (0, 66), (0, 67), (0, 71), (0, 75),
+    (0, 79), (0, 80), (0, 83), (0, 87), (0, 89), (0, 90), (0, 92), (0, 97), (1, 0), (1, 1), (1, 2), (1, 4), (1, 5),
+    (1, 6), (1, 8), (1, 9), (1, 10), (1, 11), (1, 12), (1, 13), (1, 14), (1, 15), (1, 16), (1, 17), (1, 18),
+];
+
+/// These entries where the link lays them: four in `b4`, the others in `b5`, in the order of the tables. A picture takes
+/// a word; a buffer three of one row, its view, its length and where its bytes begin (in `b4` the last two change places).
+const fn marched<const N: usize>(entries: [TableEntry; N]) -> [Picked; N] {
+    let mut views = [Picked { entry: (0, 0), access: PcResourceAccess::ReadOnly, at: inline(0), bias: None }; N];
+    let (mut in_b4, mut in_b5, mut view) = (0, 0, 0);
+    while view < N {
+        let entry = entries[view];
+        let bytes = matches!(entry, (0, 6 | 8 | 9 | 11) | (1, 0 | 2));
+        views[view].entry = entry;
+        if matches!(entry, (1, 9..=18)) {
+            views[view].access = PcResourceAccess::ReadWrite;
+        }
+        if matches!(entry, (0, 6 | 8 | 19 | 20)) {
+            views[view].at = inline(in_b4);
+            if bytes {
+                views[view].bias = Some(inline(in_b4 + 1));
+                in_b4 += 2;
+            }
+            in_b4 += 1;
+        } else {
+            if bytes {
+                if in_b5 % 4 > 1 {
+                    in_b5 += 4 - in_b5 % 4;
+                }
+                views[view].bias = Some(pass(in_b5 + 2));
+            }
+            views[view].at = pass(in_b5);
+            in_b5 += if bytes { 3 } else { 1 };
+        }
+        view += 1;
+    }
+    views
+}
+
+macro_rules! march {
+    ($hash:literal, $views:expr) => {
+        NativeReplacement {
+            file: concat!($hash, ".pc.dxil"),
+            dxil: rewritten!($hash),
+            root_blob_sha256: ROOT_BLOB_SHA256,
+            banks: AIR_BANKS,
+            srvs: &[],
+            uavs: &[],
+            pass_words: &[],
+            picked: $views,
+        }
+    };
+}
+
 /// The computes written again by hand, by the title's hash.
-pub(crate) static REWRITTEN: [(&str, NativeReplacement); 5] = [
+pub(crate) static REWRITTEN: [(&str, NativeReplacement); 10] = [
     ("940c2635dc1312f4", THIN_GATHER),
     ("2dc364df5d3278b8", GATHER),
     ("34fb51b8a0312e82", LIGHT_RESOLVE),
     ("3b471c122be79b3e", PIECE_SORT),
     ("764ca63daec9c616", WALLED_PIECE_SORT),
+    ("8bbcbda6008eaa37", march!("8bbcbda6008eaa37", &marched(AIR))),
+    ("776d835da5ffa646", march!("776d835da5ffa646", &marched(AIR))),
+    ("df3aef23e6df0b24", march!("df3aef23e6df0b24", &marched(AIR_WITH_SHEET))),
+    ("b3077d23eaff71b8", march!("b3077d23eaff71b8", &marched(AIR_WITH_SHEET))),
+    ("ede59e0c382bd4d9", march!("ede59e0c382bd4d9", &marched(AIR_WITH_SHEET))),
 ];
 
 impl NativeReplacement {

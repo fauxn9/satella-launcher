@@ -632,7 +632,7 @@ pub(crate) fn chargraph_near() -> bool {
     env_bool_default_on(&ON, CHARGRAPH_NEAR, "weights of the character network kept in the card's memory")
 }
 
-/// Five of the title's computes run as we wrote them again, not as they are translated
+/// Ten of the title's computes run as we wrote them again, not as they are translated
 /// ([`crate::shader_replace::native`]; `LARP_REWRITTEN_SHADERS`): off by default, and where it is unset on with the other
 /// replacements (`LARP_SHADER_REPLACE`).
 pub(crate) fn rewritten_shaders() -> bool {
@@ -646,7 +646,7 @@ pub(crate) fn rewritten_shaders() -> bool {
         let on = flag_on_with_default(own.as_deref(), crate::shader_replace::asked_for());
         tracing::info!(
             on,
-            "perf: light and sort programs written again for the PC's card ({REWRITTEN_SHADERS}, by default as LARP_SHADER_REPLACE, which is off)"
+            "perf: light, cloud and sort programs written again for the PC's card ({REWRITTEN_SHADERS}, by default as LARP_SHADER_REPLACE, which is off)"
         );
         on
     })
