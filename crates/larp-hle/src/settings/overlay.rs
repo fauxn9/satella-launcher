@@ -1005,6 +1005,9 @@ fn preset_row(s: &State, id: SettingId, preset: &Template, left_out: &BTreeMap<S
     if id == SettingId::Upscaler {
         return preset_upscaler(s, preset).map(|v| PresetEdit::Row(id, v));
     }
+    if id.canon().is_none() {
+        return preset_game_row(s, id, preset, left_out);
+    }
     let (canon, value) = preset_value(id, preset)?;
     let Some(value) = value else {
         return Some(match link(id) {
@@ -1022,6 +1025,22 @@ fn preset_row(s: &State, id: SettingId, preset: &Template, left_out: &BTreeMap<S
         Ok((_, Field::Setting(def))) => Some(PresetEdit::Text(def, value.scalar_text()?)),
         _ => None,
     }
+}
+
+/// A row of the title's own settings that the registry does not know (`[graphics.game]`): how many people and vehicles there are.
+/// A preset that names them moved them at the next start alone.
+fn preset_game_row(s: &State, id: SettingId, preset: &Template, left_out: &BTreeMap<String, String>) -> Option<PresetEdit> {
+    const SECTION: &str = "graphics.game";
+    let Link::Opt { key, picks } = link(id) else { return None };
+    if !preset.decides(SECTION, key) {
+        return None;
+    }
+    let Some(text) = preset.settings.get(SECTION, key).and_then(core::LmbValue::scalar_text) else {
+        let o = opt(s, key).ok()?;
+        return Some(PresetEdit::Release(id, o, left_out.get(key).and_then(|text| super::parse(s.opts[o].def, text)).flatten()));
+    };
+    let v = picks.iter().position(|pick| pick.eq_ignore_ascii_case(text.trim()))?;
+    Some(PresetEdit::Row(id, u16::try_from(v).ok()?))
 }
 
 fn saved_text(doc: &LmbDoc, def: &SettingDef) -> String {
