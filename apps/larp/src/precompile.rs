@@ -503,27 +503,28 @@ fn worker(args: &Args, manifest: &Path, pipelines: &Path) -> Result<()> {
         threads: args.threads.unwrap_or(1) as usize,
         disable_disk_cache: args.disable_dxcache == 1,
     };
+    // (As they are: who started this uses the folder it is told, and `println!` of this crate leaves names out.)
     let report = |event: precompile::Event<'_>| match event {
         precompile::Event::Scope { scope, .. } => {
-            println!("{LINE_PREFIX}scope {}", scope.display())
+            ::std::println!("{LINE_PREFIX}scope {}", scope.display())
         }
         precompile::Event::DiskCache(Ok(status)) => {
-            println!("{LINE_PREFIX}dxcache status {status}")
+            ::std::println!("{LINE_PREFIX}dxcache status {status}")
         }
-        precompile::Event::DiskCache(Err(e)) => println!("{LINE_PREFIX}dxcache unavailable: {e}"),
-        precompile::Event::Start(ordinal) => println!("{LINE_PREFIX}start {ordinal}"),
+        precompile::Event::DiskCache(Err(e)) => ::std::println!("{LINE_PREFIX}dxcache unavailable: {e}"),
+        precompile::Event::Start(ordinal) => ::std::println!("{LINE_PREFIX}start {ordinal}"),
         precompile::Event::Done(ordinal, made) => {
-            println!("{LINE_PREFIX}done {ordinal} {}", u8::from(made))
+            ::std::println!("{LINE_PREFIX}done {ordinal} {}", u8::from(made))
         }
         precompile::Event::Shaders { found, translated } => {
-            println!("{LINE_PREFIX}shaders {found} {translated}")
+            ::std::println!("{LINE_PREFIX}shaders {found} {translated}")
         }
     };
     let summary = precompile::work(&setup, &ordinals, &report).map_err(anyhow::Error::msg)?;
     // The supervisor takes this copy's new translations once the worker is gone.
     larp_gpu::shader_cache::flush();
     eprintln!("precompile worker: {summary:?}");
-    println!("{LINE_PREFIX}end ok");
+    ::std::println!("{LINE_PREFIX}end ok");
     Ok(())
 }
 
@@ -2108,5 +2109,15 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn what_a_worker_tells_its_parent_keeps_its_paths() {
+        let marks = [concat!("{LINE", "_PREFIX}"), concat!("print", "ln!(")];
+        let told: Vec<_> = include_str!("precompile.rs").lines().filter(|line| marks.iter().all(|mark| line.contains(mark))).collect();
+        assert!(told.len() >= 7, "{told:?}");
+        for line in told {
+            assert!(line.contains(concat!("::std::", "println!(")), "a name would be left out of it: {line}");
+        }
     }
 }
