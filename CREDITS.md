@@ -13,6 +13,7 @@ Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf
 | Cinq calculs réécrits | InternalEXE/coroq 1.5.1, adaptés |
 | Dix autres calculs réécrits (nuages, rayons, luminance, pixels découverts, lumières par tuiles) | recompdev/tequila et [sanzaru-js/Bedrock](https://github.com/sanzaru-js/Bedrock), en partie par [2archiver/Shiraz](https://github.com/2archiver/Shiraz) 4.1 : le détail est plus bas |
 | Arbres lointains qui clignotent | manupa14, par [DKSus17/Suspect](https://github.com/DKSus17/Suspect) 3.3.0 |
+| Coins lointains de la zone détaillée (`larp-guards/src/far_corners.rs`) | trouvé par PengVIn, repris par 808squigg (Fidelity), puis par DKSus17/Suspect 3.3.0 |
 | Petits carrés sous les impacts et le feu | Yotikz, par sanzaru-js/Bedrock et 2archiver/Shiraz |
 | Carrés sombres dans les ombres du soleil | frizzynero et clemthohere, par DKSus17/Suspect |
 | Grain des reflets | Bionov, par DKSus17/Suspect |

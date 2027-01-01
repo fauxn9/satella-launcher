@@ -6,6 +6,8 @@
 //! does anything as long as the title is well, but for the order of two steps ([`world_clear`]), the moment of a mark ([`late_mark`]) and the room of one
 //! pool ([`texture_room`]).
 //!
+//! [`far_corners`] is no guard: it mends what the title draws, and is placed the same way.
+//!
 //! From Shiraz 4.1 (2archiver, `crates/shiraz-fixes`, GPL-3.0-or-later), which has most of them from Mandy classic, and some from Bedrock 0.9.1
 //! (sanzaru-js), Coroq 1.6.0, Darner, Suspect, Polka and QFV, all GPL-3.0-or-later; each file says whose its find is. Changed 2027-01-01 for Satella:
 //! a crate of their own, the switches' names, only the guards against an end or a standstill, and [`list_search`] also where the function's entry is hooked.
@@ -14,6 +16,7 @@
 mod broken_halves;
 mod code;
 mod detail_points;
+mod far_corners;
 mod guard;
 mod in_place;
 mod known_faults;
@@ -63,13 +66,14 @@ const GUARDS: [Guard; 19] = [
     ("notices", tell_now_and_then),
 ];
 
-/// Puts the guards in the program mapped at `base`, whose original has the BLAKE3 `blake3_hex`; none in another build, and none with `LARP_GUARDS=0`. After all
-/// else that changes the program, before any of its code runs.
+/// Puts the guards, and [`far_corners`], in the program mapped at `base`, whose original has the BLAKE3 `blake3_hex`; none in another build, and no guard with
+/// `LARP_GUARDS=0`. After all else that changes the program, before any of its code runs.
 pub fn install(blake3_hex: &str, base: usize) {
     if blake3_hex != BUILD {
         tracing::warn!("guards: their places are those of build 1.0.2.1; none is placed in this one");
         return;
     }
+    far_corners::install(blake3_hex, base);
     if !switch::on_by_default("LARP_GUARDS") {
         tracing::info!("guards: off (LARP_GUARDS=0)");
         return;

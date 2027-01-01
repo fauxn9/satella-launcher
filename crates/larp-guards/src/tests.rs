@@ -33,7 +33,8 @@ fn each_guard_finds_its_places_in_the_program() {
     let now = || unsafe { std::slice::from_raw_parts(base as *const u8, size) };
     // The pages of code alone: what the guards change is there.
     let mut before = now()[..0x6A0_0000].to_vec();
-    for (name, install) in super::GUARDS.into_iter().filter(|(name, _)| *name != "notices") {
+    let mended: super::Guard = ("far_corners", super::far_corners::install);
+    for (name, install) in std::iter::once(mended).chain(super::GUARDS).filter(|(name, _)| *name != "notices") {
         install(super::BUILD, base);
         let mut changed: Vec<(usize, usize)> = Vec::new();
         for (page, (was, is)) in before.chunks(4096).zip(now()[..before.len()].chunks(4096)).enumerate() {

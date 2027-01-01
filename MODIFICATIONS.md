@@ -11,6 +11,7 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 ### Image
 
 - **Arbres, buissons et objets lointains qui apparaissent et disparaissent** : le jeu les trie par groupes de 64. Sur PC un groupe tourne en deux moitiés, et la première pouvait partir avant que l'autre ait fini son compte. Elles s'attendent maintenant, dans six calculs. C'est une autre cause que celle corrigée dans la 1.0.0.
+- **Plantes et petits objets qui disparaissent pendant une image**, au bord de la zone que le jeu dessine en détail. Il calcule les coins lointains de cette zone en simple précision : ils sautaient de centaines d'unités d'une image à l'autre, même sans bouger. Ils sont recalculés en double précision, à huit endroits de son code.
 - **Petits carrés sous les impacts, le sang et le feu** : deux calculs qui rangent ces taches par carreaux mélangeaient les carreaux de deux moitiés de groupe.
 - **Carrés sombres de 16 points de côté** dans les ombres du soleil : deux calculs écrivaient par-dessus la moitié d'un octet de leur voisin.
 - **Reflets** : leur grain restait figé au lieu de changer à chaque image.
@@ -150,6 +151,7 @@ Dans `lmb.toml`, sous `[overrides]`, ajouter la ligne voulue :
 | `LARP_PTLAS_SAME_LIST = "0"` | plan du ray tracing refait |
 | `LARP_ZERO_STORES = "0"` | remises à zéro par la carte |
 | `LARP_BACKS_ASIDE = "0"` | relectures par la file de copie |
+| `LARP_FAR_CORNERS = "0"` | coins de la zone détaillée en double précision |
 | `LARP_GUARDS = "0"` | protections contre les plantages |
 | `LARP_COMPUTE_PAGES = "0"` | constantes envoyées avec les lots de calcul |
 | `LARP_SAVE_LET_END = "0"` | attente de la sauvegarde à la fermeture |
