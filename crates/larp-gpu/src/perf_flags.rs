@@ -154,6 +154,7 @@ pub(crate) const CHARGRAPH_NEAR: &str = "LARP_CHARGRAPH_NEAR";
 pub(crate) const MINUTE_REPORT: &str = "LARP_MINUTE_REPORT";
 pub(crate) const PLANE_MAIN_HEAP: &str = "LARP_PLANE_MAIN_HEAP";
 pub(crate) const ZERO_STORES: &str = "LARP_ZERO_STORES";
+pub(crate) const BACKS_ASIDE: &str = "LARP_BACKS_ASIDE";
 pub(crate) const CARD_TABLES: &str = "LARP_CARD_TABLES";
 pub(crate) const PTLAS_SAME_LIST: &str = "LARP_PTLAS_SAME_LIST";
 pub(crate) const BIND_PLAN: &str = "LARP_BIND_PLAN";

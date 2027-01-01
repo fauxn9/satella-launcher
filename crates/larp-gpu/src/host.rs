@@ -8719,6 +8719,9 @@ struct Sent {
     layers: Vec<crate::cardzones::Layer>,
     /// How its lists were sent (`crate::cardzones::sent_at`).
     sent_at: crate::cardzones::Sending,
+    /// Bytes of textures read back that come down behind it on a queue of
+    /// their own (`crate::copyback::buffers::aside`): it lands behind them.
+    aside: Option<Box<crate::copyback::buffers::aside::Down>>,
 }
 
 /// A submission on the card that has not been waited for ([`late`]): its
@@ -8749,6 +8752,8 @@ struct Flight {
     layers: Vec<crate::cardzones::Layer>,
     /// As [`Sent`]'s.
     sent_at: crate::cardzones::Sending,
+    /// As [`Sent`]'s, held until it has landed.
+    aside: Option<Box<crate::copyback::buffers::aside::Down>>,
 }
 
 impl Flight {
@@ -11167,6 +11172,15 @@ impl RelayScratch {
 /// [`late_helper`].
 #[inline(never)]
 fn relay_worker() {
+    /// What the front of the line waits for.
+    enum Awaits {
+        /// A value of a host queue's fence.
+        Queue(usize, u64),
+        /// A value of the structure builds' queue's.
+        T4(u64),
+        /// A value of the copy queue's that takes copies back down.
+        Down(u64),
+    }
     frame_thread();
     let Some(host) = host() else {
         return;
@@ -11176,6 +11190,8 @@ fn relay_worker() {
     // Its merges spread over threads are counted apart from the submitting
     // thread's refreshes and snapshots.
     crate::shadow::wide_behind();
+    // Ahead of the first copies back: this thread has the time.
+    crate::copyback::buffers::aside::prewarm(host);
     // SAFETY: a plain event of our own.
     let Ok(event) = (unsafe { CreateEventW(None, false, false, None) }) else {
         fail(format_args!("no event for the thread that lands submissions sent ahead"));
@@ -11216,15 +11232,25 @@ fn relay_worker() {
                     if let Some(Late::Run(flight)) = line.line.first() {
                         let gfx_wait = flight.direct_pre_fence.max(flight.direct_bracket_fence);
                         if gfx_wait > completed[crate::queues::GRAPHICS] {
-                            break Err((Some(crate::queues::GRAPHICS), gfx_wait));
+                            break Err(Awaits::Queue(crate::queues::GRAPHICS, gfx_wait));
                         }
                     }
                     // The first thing is a flight whose queue fence or cross-submit T4 fence has not completed.
                     let (q, target, t4_target) = scratch.fences[0].unwrap_or((crate::queues::GRAPHICS, 0, 0));
                     if target > completed[q] {
-                        break Err((Some(q), target));
+                        break Err(Awaits::Queue(q, target));
                     }
-                    break Err((None, t4_target));
+                    break Err(Awaits::T4(t4_target));
+                }
+                // A flight lands only once the bytes set aside behind it are down too.
+                let (n, down) = crate::copyback::buffers::aside::landable(n, || {
+                    line.line.iter().map(|l| match l {
+                        Late::Run(flight) => flight.aside.as_ref().map(|down| down.value),
+                        _ => None,
+                    })
+                });
+                if let Some(value) = down {
+                    break Err(Awaits::Down(value));
                 }
                 line.take_for_landing_into(n, &mut scratch.items);
                 break Ok(());
@@ -11232,7 +11258,18 @@ fn relay_worker() {
         };
         match next {
             Ok(()) => host.relay_land(&mut scratch, &mut fetch),
-            Err((Some(queue), target)) => {
+            Err(Awaits::Down(value)) => {
+                let waiting = std::time::Instant::now();
+                let waited = crate::copyback::buffers::aside::event_at(value, event)
+                    .map(|()| wait_card(event, "the relay, for copies back set aside"));
+                if waited.is_err() {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                let us = waiting.elapsed().as_micros() as u64;
+                crate::copyback::buffers::aside::landing_waited(us);
+                RELAY_STATS[2].fetch_add(us, Ordering::Relaxed);
+            }
+            Err(Awaits::Queue(queue, target)) => {
                 let waiting = std::time::Instant::now();
                 // SAFETY: the flight's queue's fence and this thread's event.
                 let waited = unsafe {
@@ -11245,7 +11282,7 @@ fn relay_worker() {
                 }
                 RELAY_STATS[2].fetch_add(waiting.elapsed().as_micros() as u64, Ordering::Relaxed);
             }
-            Err((None, t4_target)) => {
+            Err(Awaits::T4(t4_target)) => {
                 let waiting = std::time::Instant::now();
                 let waited = host.t4_queue.get().and_then(Option::as_ref).map_or(Ok(()), |q| unsafe {
                     q.fence.SetEventOnCompletion(t4_target, event).map(|()| {
@@ -15886,6 +15923,50 @@ impl Host {
             }
             self.device.GetDeviceRemovedReason().expect("T4 test device stayed live");
         }
+        if let Some(down) = &sent.aside {
+            crate::copyback::buffers::aside::wait_down_for_test(down.value);
+        }
+    }
+
+    /// Sends `runs` ahead to the graphics queue as the title's are (`late`), or waits for them: the
+    /// submission's number, landed by the relay.
+    #[cfg(test)]
+    pub(crate) fn fly_for_test(&self, runs: &[&HostList], late: bool) -> u64 {
+        if !late {
+            assert!(self.submit(runs, false, false, crate::queues::GRAPHICS, [0; 2]).is_none());
+            return finished();
+        }
+        late_threads();
+        let (submitted, sent) =
+            self.submit(runs, true, false, crate::queues::GRAPHICS, [0; 2]).expect("test submission");
+        let number = sent.number;
+        let mut line = line();
+        line.line.push(Late::Run(Box::new(Flight {
+            number,
+            queue: sent.queue,
+            fence: sent.fence,
+            t4_fence: sent.t4_fence,
+            direct_pre_fence: sent.direct_pre_fence,
+            direct_pre_small: sent.direct_pre_small,
+            direct_bracket_fence: sent.direct_bracket_fence,
+            direct_bracket_smalls: sent.direct_bracket_smalls,
+            direct_bracket_planes: sent.direct_bracket_planes,
+            lists: Vec::new(),
+            order: Vec::new(),
+            card: sent.card,
+            back: sent.back,
+            closed: sent.closed,
+            backs: sent.backs,
+            touch: sent.touch,
+            layers: sent.layers,
+            sent_at: sent.sent_at,
+            aside: sent.aside,
+        })));
+        line.line.extend(sent.writes.into_iter().map(|(at, what, bytes, mark)| Late::Write(at, what, bytes, mark, None)));
+        drop(line);
+        RELAY_MOVED.notify_one();
+        drop(submitted);
+        number
     }
 
     #[cfg(test)]
@@ -16537,6 +16618,7 @@ impl Host {
                 touch: sent.touch,
                 layers: sent.layers,
                 sent_at: sent.sent_at,
+                aside: sent.aside,
             })));
             items.extend(sent.writes.into_iter().map(|(at, what, bytes, mark)| Late::Write(at, what, bytes, mark, None)));
             *flying >= LATE_MOST
@@ -16655,6 +16737,7 @@ impl Host {
                 touch: sent.touch,
                 layers: sent.layers,
                 sent_at: sent.sent_at,
+                aside: sent.aside,
             })));
             items.extend(sent.writes.into_iter().map(|(at, what, bytes, mark)| Late::Write(at, what, bytes, mark, None)));
         }
@@ -16882,14 +16965,16 @@ impl Host {
         // (`crate::copyback`), behind the lists that wrote them; every
         // host texture's layouts are as the lists leave them.
         let mut direct_bracket = None;
+        let (mut aside, mut after_aside) = (None, 0);
         if !own {
             let behind = slow_submit::measure(slow_submit::Detail::Copyback, || {
-                crate::copyback::behind(self, runs, this_submission, is_real_compute, &mut noted.moves, &mut signalled_work, &mut m6_copy)
+                crate::copyback::behind(self, runs, this_submission, is_real_compute, late, &mut noted.moves, &mut signalled_work, &mut m6_copy)
             });
             if let Some(behind) = behind.list {
                 lists.push(Some(behind));
             }
             direct_bracket = behind.direct_bracket;
+            (aside, after_aside) = (behind.set, behind.after_aside);
         }
         if crate::perf_flags::m6_de_uma() {
             let other = crate::queues::other(queue);
@@ -16985,6 +17070,13 @@ impl Host {
         if crate::uber_guard::enabled() {
             self.evaluate_uber(runs, &uber_card_writes);
         }
+        if after_aside > 0 {
+            // Copies straight into a buffer whose last bytes may still be on their way down.
+            self.with_queue(queue, |q| crate::copyback::buffers::aside::gate(q, after_aside));
+            if direct_bracket.is_some() {
+                self.with_queue(crate::queues::GRAPHICS, |q| crate::copyback::buffers::aside::gate(q, after_aside));
+            }
+        }
         if late {
             stages.to(crate::submitzones::Place::Execute);
             let (direct_pre_fence, direct_pre_small) = if !direct_pre_brackets.is_empty() {
@@ -17032,6 +17124,8 @@ impl Host {
                 }
                 Err(e) => fail(format_args!("a submission sent ahead could not be followed by a signal ({e})")),
             };
+            // Under the submission lock: the values it promises rise with the submissions.
+            let aside = aside.map(|set| set.send(&self.fences[queue], fence));
             let mut post_cmds: Vec<Option<ID3D12CommandList>> = Vec::new();
             let mut direct_bracket_smalls: Vec<Small> = Vec::new();
             let mut direct_bracket_planes: Vec<PlaneViews> = Vec::new();
@@ -17114,6 +17208,7 @@ impl Host {
                 touch,
                 layers: crate::cardzones::layers_sent(runs.len(), queue),
                 sent_at: crate::cardzones::sent_at(),
+                aside,
             };
             working(was_working);
             return Some((own_lock, sent));

@@ -174,7 +174,8 @@ fn run() {
                 tracing::info!("{line}");
             }
             let title_reads = crate::m6_host::retail::line(sum.frames);
-            for line in [crate::texcarry::line(sum.frames), crate::copyback::line(sum.frames), title_reads].into_iter().flatten() {
+            let aside = crate::copyback::buffers::aside::line(sum.frames);
+            for line in [crate::texcarry::line(sum.frames), crate::copyback::line(sum.frames), aside, title_reads].into_iter().flatten() {
                 tracing::info!("{line}");
             }
             if minutes % LISTS_EVERY == 1 {

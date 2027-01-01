@@ -74,6 +74,8 @@ use windows::Win32::Graphics::Direct3D12::*;
 use crate::host::HostList;
 use crate::resource::HostTexture;
 
+pub(crate) mod aside;
+
 macro_rules! once {
     ($($arg:tt)*) => {{
         static ONCE: std::sync::Once = std::sync::Once::new();
@@ -189,6 +191,11 @@ pub(crate) struct Kept {
     rows: u32,
     /// The host texture's subresource 0 in the buffer, at offset 0.
     footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+    /// Its rows fill their pitch: a copy of bytes writes what one of texels does.
+    whole: bool,
+    /// The value of the copy queue's fence its last bytes came down behind, 0 before any went
+    /// that way ([`aside`]).
+    aside: AtomicU64,
     /// The frames the copies in the air were sent in, oldest first.
     in_air: Mutex<VecDeque<u64>>,
     /// The frame the last copy that has run was sent in, plus one (0:
@@ -342,6 +349,7 @@ fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
     }
     let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
     let mut rows = 0u32;
+    let mut row_bytes = 0u64;
     let mut total = 0u64;
     // SAFETY: outputs for one subresource.
     unsafe {
@@ -352,7 +360,7 @@ fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
             0,
             Some(&raw mut footprint),
             Some(&raw mut rows),
-            None,
+            Some(&raw mut row_bytes),
             Some(&raw mut total),
         )
     };
@@ -361,9 +369,10 @@ fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
     }
     // Every row whole, the last's padding included: a reader may read the
     // last row at the row pitch.
-    let total = total.max(
-        u64::from(footprint.Footprint.RowPitch) * u64::from(rows) * u64::from(footprint.Footprint.Depth.max(1)),
-    );
+    let all_rows =
+        u64::from(footprint.Footprint.RowPitch) * u64::from(rows) * u64::from(footprint.Footprint.Depth.max(1));
+    let total = total.max(all_rows);
+    let whole = row_bytes == u64::from(footprint.Footprint.RowPitch) && total == all_rows;
     // The readers find texels in the console's plain layout, rows at its
     // pitch of level 0: the buffer's rows must be at the same.
     let console = crate::resource::texture_layout(&desc).and_then(|texture| {
@@ -406,6 +415,8 @@ fn make_kept(resource: usize, case: Case) -> Result<usize, &'static str> {
         size: block.size,
         rows,
         footprint,
+        whole,
+        aside: AtomicU64::new(0),
         in_air: Mutex::default(),
         ran_sent: AtomicU64::new(0),
         #[cfg(feature = "diagnostics")]
@@ -496,16 +507,21 @@ pub(super) fn record(
     list: &ID3D12GraphicsCommandList,
     work: &[(Arc<Kept>, Arc<HostTexture>)],
     retail: &mut Vec<crate::m6_host::retail::Recorded>,
+    set: Option<&aside::Set>,
 ) {
-    for (k, copy) in work {
+    for (i, (k, copy)) in work.iter().enumerate() {
+        // Where `set` sets it aside, or straight into its buffer.
+        let (into, at) = set.and_then(|s| s.place(i)).unwrap_or((&k.buffer, 0));
+        let mut footprint = k.footprint;
+        footprint.Offset += at;
         // SAFETY: an open list; the buffer and the texture are live (the
         // map and the work hold them; a released buffer is retired past
         // this submission).
         unsafe {
             let dst = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: std::mem::transmute_copy(&k.buffer),
+                pResource: std::mem::transmute_copy(into),
                 Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: k.footprint },
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: footprint },
             };
             let src = D3D12_TEXTURE_COPY_LOCATION {
                 pResource: std::mem::transmute_copy(&copy.texture),

@@ -234,6 +234,10 @@ pub(crate) struct DirectBracket {
 pub(crate) struct BehindLists {
     pub(crate) list: Option<ID3D12CommandList>,
     pub(crate) direct_bracket: Option<DirectBracket>,
+    /// The textures whose bytes come down beside the card's work, to be sent down behind the submission.
+    pub(crate) set: Option<Box<buffers::aside::Set>>,
+    /// The value of that copy queue's fence the submission must come behind (0: none).
+    pub(crate) after_aside: u64,
 }
 
 pub(crate) fn behind(
@@ -241,12 +245,13 @@ pub(crate) fn behind(
     runs: &[&HostList],
     number: u64,
     is_compute: bool,
+    late: bool,
     moved: &mut Vec<usize>,
     signalled: &mut Vec<crate::host::AfterSignal>,
     m6_copy: &mut bool,
 ) -> BehindLists {
     let started = crate::shadow::census::uma_timer();
-    let lists = behind_recorded(host, runs, number, is_compute, moved, signalled, m6_copy, started.is_some());
+    let lists = behind_recorded(host, runs, number, is_compute, late, moved, signalled, m6_copy, started.is_some());
     UMA_BACK.timed(UMA_BEHIND_LIST, 0, started);
     lists
 }
@@ -256,12 +261,13 @@ fn behind_recorded(
     runs: &[&HostList],
     number: u64,
     is_compute: bool,
+    late: bool,
     moved: &mut Vec<usize>,
     signalled: &mut Vec<crate::host::AfterSignal>,
     m6_copy: &mut bool,
     census: bool,
 ) -> BehindLists {
-    let empty = BehindLists { list: None, direct_bracket: None };
+    let empty = BehindLists { list: None, direct_bracket: None, set: None, after_aside: 0 };
     let Some(last) = runs.last() else {
         return empty;
     };
@@ -294,6 +300,9 @@ fn behind_recorded(
     let mut main_list = None;
     let mut recorded_main_kept = Vec::new();
     let mut direct_bracket = None;
+    // (Of a compute queue's submission all are copied straight, behind whatever still comes down.)
+    let mut set = if is_compute { None } else { buffers::aside::set(host, &main_kept, late) };
+    let after_aside = buffers::aside::after(&main_kept, set.as_deref()).max(buffers::aside::after(&direct_kept, None));
     if !main_kept.is_empty() || !buffer_copies.is_empty() || !sizes.is_empty() {
         let mut sources: Vec<&Arc<HostTexture>> = Vec::new();
         for (_, copy) in &main_kept {
@@ -322,12 +331,12 @@ fn behind_recorded(
                 let buf_before = readbacks::before_barriers(&buffer_copies);
                 let buf_after = readbacks::after_barriers(&buffer_copies);
                 crate::barriers::record_buffers_and_textures_q(&list7, &buf_before, &to, is_compute);
-                buffers::record(list, &main_kept, &mut retail);
+                buffers::record(list, &main_kept, &mut retail, set.as_deref());
                 readbacks::record_copies_only(list, &buffer_copies);
                 crate::barriers::record_buffers_and_textures_q(&list7, &buf_after, &from, is_compute);
             } else {
                 crate::barriers::record_textures_q(list, &to, is_compute);
-                buffers::record(list, &main_kept, &mut retail);
+                buffers::record(list, &main_kept, &mut retail, set.as_deref());
                 crate::barriers::record_textures_q(list, &from, is_compute);
                 readbacks::record(list, &buffer_copies, is_compute);
             }
@@ -348,6 +357,7 @@ fn behind_recorded(
             recorded_main_kept = main_kept;
             main_list = Some(list);
         } else {
+            set = None;
             buffers::not_recorded(&main_kept);
             readbacks::not_recorded(&buffer_copies);
         }
@@ -376,7 +386,7 @@ fn behind_recorded(
             let recorded = unsafe {
                 crate::cardzones::layer(list, false, "layer: graphics-layout texture copy-back behind compute");
                 crate::barriers::record_textures(list, &to);
-                buffers::record(list, &direct_kept, &mut retail);
+                buffers::record(list, &direct_kept, &mut retail, None);
                 crate::barriers::record_textures(list, &from);
                 crate::cardzones::layer_close(list);
                 list.Close()
@@ -405,7 +415,7 @@ fn behind_recorded(
     if !recorded_main_kept.is_empty() {
         last.defer_texture_backs(recorded_main_kept.into_iter().map(|(k, _)| Back(k, frame)).collect());
     }
-    BehindLists { list: main_list, direct_bracket }
+    BehindLists { list: main_list, direct_bracket, set, after_aside }
 }
 
 /// What a copy back is of, for [`line`].
