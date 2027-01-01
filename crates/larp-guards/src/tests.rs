@@ -27,14 +27,15 @@ fn mapped(file: &[u8]) -> (usize, usize) {
 #[ignore = "needs the program: LARP_GUARDS_IMAGE"]
 fn each_guard_finds_its_places_in_the_program() {
     let Some(path) = std::env::var_os("LARP_GUARDS_IMAGE") else { return };
+    // (What the guards keep is one for all tests: those that use it have such an image, and one test has one at a time.)
+    let _alone = super::guard::testing::Image::new();
     let file = std::fs::read(path).unwrap();
     let (base, size) = mapped(&file);
     // SAFETY: the image above.
     let now = || unsafe { std::slice::from_raw_parts(base as *const u8, size) };
     // The pages of code alone: what the guards change is there.
     let mut before = now()[..0x6A0_0000].to_vec();
-    let mended: super::Guard = ("far_corners", super::far_corners::install);
-    for (name, install) in std::iter::once(mended).chain(super::GUARDS).filter(|(name, _)| *name != "notices") {
+    for (name, install) in super::MENDS.into_iter().chain(super::GUARDS).filter(|(name, _)| *name != "notices") {
         install(super::BUILD, base);
         let mut changed: Vec<(usize, usize)> = Vec::new();
         for (page, (was, is)) in before.chunks(4096).zip(now()[..before.len()].chunks(4096)).enumerate() {
@@ -52,6 +53,7 @@ fn each_guard_finds_its_places_in_the_program() {
         let code = before.len();
         before.copy_from_slice(&now()[..code]);
         println!("{name}: {}", changed.iter().map(|(from, to)| format!("{from:#x}+{}", to - from)).collect::<Vec<_>>().join(", "));
-        assert!(!changed.is_empty() || name == "known_faults", "{name} found no place");
+        // (These two change nothing before a fault.)
+        assert!(!changed.is_empty() || matches!(name, "known_faults" | "script_fields"), "{name} found no place");
     }
 }

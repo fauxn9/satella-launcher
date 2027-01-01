@@ -3576,6 +3576,8 @@ extern "system" fn tex_unlocking(lock: *mut u8) -> u64 {
         unsafe { std::mem::transmute(TEX_UNLOCK.load(Ordering::Acquire)) };
     // SAFETY: the lock the title passed, alive for this call.
     let l = unsafe { lock_at(lock) };
+    // SAFETY: the same lock, open still.
+    unsafe { crate::long_noise::at_unlock(lock, &l) };
     larp_hle::wcheap::unlocking(l);
     larp_hle::texevents::unlocking(Some(l.mode));
     let result = original(lock);

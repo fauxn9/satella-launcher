@@ -26,6 +26,7 @@ mod hud_virtual;
 mod inspect;
 mod jobpool;
 mod letterbox;
+mod long_noise;
 mod mips;
 mod mods;
 #[cfg(windows)]

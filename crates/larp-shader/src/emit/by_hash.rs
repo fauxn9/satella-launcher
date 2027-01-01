@@ -2532,3 +2532,61 @@ mod wide_tiles_tests;
 #[cfg(test)]
 #[path = "by_hash/hsm_cull_tests.rs"]
 mod hsm_cull_tests;
+
+#[cfg(test)]
+mod cable_tests {
+    use super::{CODE, Code};
+
+    /// A power cable keeps its own width in this frame and in the last, and its coverage counts twice: one word each, on
+    /// every host, and nothing else of these programs is touched.
+    #[test]
+    fn cables_keep_their_width_and_most_of_their_pixels() {
+        const S_WAITCNT_LGKMCNT: u32 = 0xbf8c_c07f;
+        // The length and the key of the code; where the word stands, the title's, and ours.
+        const PROGRAMS: [(usize, u64, &[(usize, u32, u32)]); 4] = [
+            (2240, 0x9843_5f7c_a605_b139, &[(0x50, S_WAITCNT_LGKMCNT, 0x060e_0f07)]),
+            (2240, 0x3391_05b6_bb65_7ffe, &[(0x50, S_WAITCNT_LGKMCNT, 0x060e_0f07)]),
+            (2880, 0x1ad5_558d_f03f_1eee, &[(0x538, 0x563e_2cf0, 0x563e_2c80), (0x724, 0x5624_3ef0, 0x5624_3e80)]),
+            (4096, 0xa3b5_3569_7c89_38e3, &[(0x530, 0x5640_26f0, 0x5640_2680), (0x768, 0x5668_34f0, 0x5668_3480)]),
+        ];
+        for (len, fnv, words) in PROGRAMS {
+            let rules: Vec<&Code> = CODE.iter().filter(|r| r.len == len && r.fnv == fnv).collect();
+            assert_eq!(rules.len(), words.len(), "{fnv:#018x}");
+            for (rule, &(at, title, ours)) in rules.iter().zip(words) {
+                assert_eq!((rule.from, rule.to, rule.words, rule.every_host), (at, at + 4, &[ours][..], true), "{fnv:#018x}");
+                if title == S_WAITCNT_LGKMCNT {
+                    // v_add_f32 of one register (the coverage) to itself, right behind where it is interpolated.
+                    let register = ours >> 17 & 0xff;
+                    assert_eq!((ours >> 25, ours & 0x1ff, ours >> 9 & 0xff), (3, 0x100 | register, register), "{fnv:#018x}");
+                } else {
+                    // v_fmac_f32: 0 in the place of 0.5; what it adds to stays as it is.
+                    assert_eq!((title >> 9, title & 0x1ff, ours & 0x1ff), (ours >> 9, 0xf0, 0x80), "{fnv:#018x}");
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod no_lists_tests {
+    use super::{CODE, Code};
+
+    /// Both builds of the visibility heap's clean-up go past their rounds for no lists, and for every other number of them go as
+    /// many as before: the test in front of the rounds is the title's but for what it compares.
+    #[test]
+    fn no_lists_are_no_rounds() {
+        // `s_cmp_eq_u32 s17, 0` and `s_cmp_le_i32 s17, 0`: the operation is in bits 16 to 22 (6 and 5), the rest is alike.
+        const TITLE: u32 = 0xbf06_8011;
+        for fnv in [0x2c8c_56cc_bb22_6d55, 0x3b56_8927_6bf5_5094] {
+            let rules: Vec<&Code> = CODE.iter().filter(|r| r.len == 1856 && r.fnv == fnv).collect();
+            let [rule] = rules[..] else { panic!("{fnv:#x}: {}", rules.len()) };
+            assert_eq!((rule.from, rule.to, rule.every_host), (0x388, 0x38c, true));
+            let [ours] = rule.words[..] else { panic!("{fnv:#x}") };
+            assert_eq!((ours ^ TITLE, ours >> 16 & 0x7f), (3 << 16, 5));
+        }
+        for lists in 0..=u32::from(u16::MAX) {
+            let rounds = if lists == 0 { -1 } else { lists.trailing_zeros() as i32 };
+            assert_eq!(rounds <= 0, rounds == 0 || lists == 0);
+        }
+    }
+}

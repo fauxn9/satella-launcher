@@ -51,8 +51,16 @@ fn r12(ctx: &mut CONTEXT) -> &mut u64 {
     &mut ctx.R12
 }
 
+fn r14(ctx: &mut CONTEXT) -> &mut u64 {
+    &mut ctx.R14
+}
+
+fn rbp(ctx: &mut CONTEXT) -> &mut u64 {
+    &mut ctx.Rbp
+}
+
 /// `N` bytes of the title's at `at`, if they can be read.
-fn number<const N: usize>(at: u64) -> Option<[u8; N]> {
+pub(super) fn number<const N: usize>(at: u64) -> Option<[u8; N]> {
     let mut bytes = [0; N];
     diagnostic_read(at as usize, &mut bytes).then_some(bytes)
 }
@@ -74,6 +82,8 @@ enum Fault {
     NoTable,
     /// A stop of the title's own (`int3`).
     Stop,
+    /// The same, only where this is so.
+    StopWhere(fn(&CONTEXT) -> bool),
     /// The same, where the head of a list of free contexts (`eax`) says there is none. (`rsi` tells the way there from
     /// another to the same stop.)
     NoneFree,
@@ -97,8 +107,9 @@ enum Answer {
     Instead(&'static Bytes),
     /// At this place, once the caller of the search for a name in a full set has been told that the name is not new.
     NameLeftOut(usize),
-    /// At this place once this is so, which is asked for [`WAIT`] at the most; if it does not come, not at all.
-    Wait { until: fn(&CONTEXT) -> bool, then: usize },
+    /// At this place once this is so in the title at the address given, which is asked for [`WAIT`] at the most; if it does not come, not at all. The
+    /// register named then holds what stands beside it.
+    Wait { until: fn(&CONTEXT, usize) -> bool, set: Option<(Register, u64)>, then: usize },
 }
 
 struct Place {
@@ -160,13 +171,36 @@ const NONE_FREE: u64 = 0x1_fffe;
 const WAIT: Duration = Duration::from_secs(5);
 
 /// Whether the list of contexts of the pool in `rcx` has a free one now.
-fn context_free(ctx: &CONTEXT) -> bool {
+fn context_free(ctx: &CONTEXT, _: usize) -> bool {
     let mut head = [0; 8];
     diagnostic_read((ctx.Rcx as usize).wrapping_add(0x20), &mut head)
         && u64::from_le_bytes(head) & 0xffff_ffff != NONE_FREE
 }
 
-static PLACES: [Place; 29] = [
+/// The states of the title's six pools for one frame: where the two ends of each are, and 0 until it is set up.
+const POOLS: usize = 0x77a_e340;
+
+/// Whether a pool was asked that had no state yet.
+fn no_pool_yet(ctx: &CONTEXT) -> bool {
+    ctx.R14 == 0 && ctx.R12 < 6
+}
+
+/// Whether it has one now.
+fn pool_is_there(ctx: &CONTEXT, base: usize) -> bool {
+    number((base + POOLS) as u64 + ctx.R12 * 8).is_some_and(|state| u64::from_le_bytes(state) != 0)
+}
+
+/// Whether the list a script asks is none: its address, 0, is where the answer goes, two places below the top of the script's own stack.
+fn a_script_s_list(ctx: &CONTEXT) -> bool {
+    number(ctx.R13).map(u64::from_le_bytes) == Some(ctx.Rcx.wrapping_add(16)) && number(ctx.Rcx) == Some([0; 8])
+}
+
+/// Whether the search for an entity is before its first look: it holds nothing yet.
+fn search_begins(ctx: &CONTEXT) -> bool {
+    (ctx.R15, ctx.Rbx, ctx.Rbp) == (0x40, 0, 0)
+}
+
+static PLACES: [Place; 33] = [
     // The kind of a streamed object: three tables are asked for its number, and only the first two answers are tested.
     // Met at the end of the loading, on some PCs at every start. The caller asks a table with the kind; 255 is the one
     // number that table answers "none" for, and the caller then leaves by its own way out.
@@ -361,7 +395,7 @@ static PLACES: [Place; 29] = [
         name: "batch",
         at: 0x8f_67e7,
         fault: Fault::NoneFree,
-        answer: Answer::Wait { until: context_free, then: 0x8f_660e },
+        answer: Answer::Wait { until: context_free, set: None, then: 0x8f_660e },
         code: &[(0x8f_660e, Code::new(15, 0xf888_3876_4eeb_7d64)), (0x8f_67e7, Code::new(1, 0xaf64_814c_8603_04eb))],
         what: "the contexts of the frame's jobs were all taken: waited for one",
     },
@@ -417,6 +451,50 @@ static PLACES: [Place; 29] = [
         ],
         what: "a thread came to help with moving bodies when that work was over and gone: it leaves again",
     },
+    // A script of the title's asks a list for one of its entries, and the list is not there. What it gets is already in its place: 0.
+    Place {
+        name: "list",
+        at: 0x3de_39f1,
+        fault: Fault::ReadsWhere { register: rax, field: 8, so: a_script_s_list },
+        answer: Answer::At(0x3de_82f7, None),
+        code: &[
+            (0x3de_39e2, Code::new(18, 0x6870_7975_5cd4_8af1)),
+            (0x3de_82f7, Code::new(10, 0xef7d_0e03_dce4_f2e2)),
+        ],
+        what: "a script asked a list that is not there for an entry: 0",
+    },
+    // An entity is looked for by its model, which is not there (any more): the search leaves by its own way out with no match.
+    Place {
+        name: "model",
+        at: 0x4aa_d563,
+        fault: Fault::ReadsWhere { register: r14, field: 8, so: search_begins },
+        answer: Answer::At(0x4aa_d5e9, None),
+        code: &[
+            (0x4aa_d563, Code::new(9, 0x3bd4_e621_8ee8_7866)),
+            (0x4aa_d5e9, Code::new(21, 0x8a61_714a_b8c6_6b6f)),
+        ],
+        what: "an entity was looked for by a model that is not there: no match",
+    },
+    // The title's pools for one frame are asked, as it starts, before another thread has set them up: with no state yet there is no room either, and the
+    // title stops. The wait is here. It stands with a lock of its own taken, which it lets go of right behind the stop, and then compares again, and so it
+    // does: what it holds of the old state is made to pass there and to be another than the state now, for which it has a way: it takes that one and looks
+    // anew. (The first takes from the top of a pool, the second from its bottom.)
+    Place {
+        name: "pool",
+        at: 0x3_1f50,
+        fault: Fault::StopWhere(no_pool_yet),
+        answer: Answer::Wait { until: pool_is_there, set: Some((r14, 0x8000_0000)), then: 0x3_1f51 },
+        code: &[(0x3_1f50, Code::new(11, 0xdbd8_bfcc_4ec8_8b47)), (0x3_1fa7, Code::new(46, 0x6596_cf7e_958e_49e7))],
+        what: "a pool for one frame was asked before it was set up: waited for it",
+    },
+    Place {
+        name: "pool",
+        at: 0x3_202c,
+        fault: Fault::StopWhere(no_pool_yet),
+        answer: Answer::Wait { until: pool_is_there, set: Some((rbp, 0x7fff_ffff)), then: 0x3_202d },
+        code: &[(0x3_202c, Code::new(15, 0x9e04_8b0e_23a7_3567)), (0x3_208f, Code::new(53, 0xcd7c_bb60_fc7b_aa0f))],
+        what: "a pool for one frame was asked before it was set up: waited for it",
+    },
 ];
 
 /// Where the known image is, 0 without it or with the guard off.
@@ -450,14 +528,19 @@ pub(super) fn install(blake3_hex: &str, base: usize) {
         tracing::warn!("fault guard: LARP_FAULT_GUARD_SKIP names none of its places: {}", unknown.join(", "));
     }
     SKIPPED.store(bits, Relaxed);
-    BASE.store(base, Relaxed);
-    // SAFETY: a handler that lives as long as the program; it is asked before those that write a crash down.
-    if unsafe { AddVectoredExceptionHandler(1, Some(handler)) }.is_null() {
-        BASE.store(0, Relaxed);
+    if !listen() {
         tracing::warn!("fault guard: Windows takes no handler; known faults of the game end it as they would");
         return;
     }
+    BASE.store(base, Relaxed);
     tracing::info!("fault guard: the game goes on at {} places where it is known to read through nothing or to stop itself (LARP_FAULT_GUARD)", PLACES.len());
+}
+
+/// Has Windows ask [`handler`], for this and for [`super::script_fields`]: once, whoever comes first.
+pub(super) fn listen() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // SAFETY: a handler that lives as long as the program; it is asked before those that write a crash down.
+    *ASKED.get_or_init(|| !unsafe { AddVectoredExceptionHandler(1, Some(handler)) }.is_null())
 }
 
 /// Windows asks it at every fault of the program, on the thread that has it.
@@ -465,7 +548,10 @@ unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
     // SAFETY: Windows' own, there for the call.
     let went_on = unsafe {
         let info = &*info;
-        !info.ExceptionRecord.is_null() && !info.ContextRecord.is_null() && recover(&*info.ExceptionRecord, &mut *info.ContextRecord)
+        !info.ExceptionRecord.is_null() && !info.ContextRecord.is_null() && {
+            let (fault, ctx) = (&*info.ExceptionRecord, &mut *info.ContextRecord);
+            recover(fault, ctx) || super::script_fields::recover(fault, ctx)
+        }
     };
     if went_on { EXCEPTION_CONTINUE_EXECUTION } else { EXCEPTION_CONTINUE_SEARCH }
 }
@@ -482,7 +568,7 @@ fn diagnostic_read(address: usize, bytes: &mut [u8]) -> bool {
 }
 
 /// Whether `code` is at `at` now. No use of the heap.
-fn stands(at: usize, code: &Code) -> bool {
+pub(super) fn stands(at: usize, code: &Code) -> bool {
     let mut found = [0u8; 64];
     found.get_mut(..code.length()).is_some_and(|found| diagnostic_read(at, found) && code.is(found))
 }
@@ -540,6 +626,7 @@ fn is_the_fault(kind: &Fault, base: usize, fault: &EXCEPTION_RECORD, ctx: &mut C
                 && (ctx.Rax as usize).wrapping_sub(base) >= IMAGE
         }
         Fault::Stop => fault.ExceptionCode == EXCEPTION_BREAKPOINT,
+        Fault::StopWhere(so) => fault.ExceptionCode == EXCEPTION_BREAKPOINT && so(ctx),
         Fault::NoneFree => {
             fault.ExceptionCode == EXCEPTION_BREAKPOINT
                 && ctx.Rax & 0xffff_ffff == NONE_FREE
@@ -592,13 +679,16 @@ fn answer(
             unsafe { std::ptr::copy_nonoverlapping(said.as_ptr(), ctx.Rax as *mut u8, SAID) };
             ctx.Rip = (base + then) as u64;
         }
-        Answer::Wait { until, then } => {
+        Answer::Wait { until, set, then } => {
             let since = Instant::now();
-            while !until(ctx) {
+            while !until(ctx, base) {
                 if since.elapsed() >= WAIT {
                     return false;
                 }
                 std::thread::sleep(Duration::from_millis(1));
+            }
+            if let Some((register, value)) = set {
+                *register(ctx) = value;
             }
             ctx.Rip = (base + then) as u64;
         }
@@ -697,7 +787,7 @@ mod tests {
             }
             Fault::ReadsFrom(register) => *register(&mut ctx) = 0,
             Fault::NoTable => (ctx.Rax, fault.ExceptionInformation[1]) = (0, 8),
-            Fault::Stop => (fault.ExceptionCode, fault.NumberParameters) = (EXCEPTION_BREAKPOINT, 1),
+            Fault::Stop | Fault::StopWhere(_) => (fault.ExceptionCode, fault.NumberParameters) = (EXCEPTION_BREAKPOINT, 1),
             Fault::NoneFree => {
                 (fault.ExceptionCode, fault.NumberParameters) = (EXCEPTION_BREAKPOINT, 1);
                 (ctx.Rax, ctx.Rsi) = (7 << 32 | NONE_FREE, 0xffff_ffff_0000_0000);
@@ -883,6 +973,61 @@ mod tests {
         }
     }
 
+    /// The script's stack: the list it asks, 0, the number of the entry, and the top behind both.
+    #[test]
+    fn a_list_that_is_not_there_has_0_for_an_entry() {
+        let place = place(0x3de_39f1);
+        for (list, top, answers) in [(0_u64, 2, true), (0x1_0000, 2, false), (0, 1, false)] {
+            let stack = [list, 5, 0];
+            let top = &raw const stack[top] as u64;
+            let (fault, mut ctx) = faulting(place);
+            (ctx.Rcx, ctx.R13, ctx.Rdx) = (stack.as_ptr() as u64, &raw const top as u64, 5);
+            assert_eq!(answer(place, BASE_AT, &fault, &mut ctx, there), answers);
+            assert_eq!(ctx.Rip as usize - BASE_AT, if answers { 0x3de_82f7 } else { 0x3de_39f1 });
+        }
+    }
+
+    #[test]
+    fn a_search_without_a_model_finds_nothing() {
+        let place = place(0x4aa_d563);
+        for (rbx, answers) in [(0, true), (1, false)] {
+            let (fault, mut ctx) = faulting(place);
+            (ctx.R15, ctx.Rbx) = (0x40, rbx);
+            assert_eq!(answer(place, BASE_AT, &fault, &mut ctx, there), answers);
+            assert_eq!(ctx.Rip as usize - BASE_AT, if answers { 0x4aa_d5e9 } else { 0x4aa_d563 });
+        }
+    }
+
+    /// A pool without a state is waited for until another thread has set it up; then the title lets go of its lock and looks again, with what it holds of
+    /// the state such that it goes on there and sees that the state is another.
+    #[test]
+    fn a_pool_that_is_not_set_up_yet_is_waited_for() {
+        let states: [AtomicU64; 6] = std::array::from_fn(|_| AtomicU64::new(0));
+        let base = (states.as_ptr() as usize).wrapping_sub(POOLS);
+        for at in [0x3_1f50, 0x3_202c] {
+            states[2].store(0, Relaxed);
+            let place = place(at);
+            std::thread::scope(|threads| {
+                threads.spawn(|| {
+                    std::thread::sleep(Duration::from_millis(30));
+                    states[2].store(0x40_0000 << 32, Relaxed);
+                });
+                let (fault, mut ctx) = faulting(place);
+                (ctx.R12, ctx.Rbp) = (2, 0);
+                assert!(answer(place, base, &fault, &mut ctx, there));
+                assert_eq!(ctx.Rip as usize, base.wrapping_add(at + 1));
+                let passes = if at == 0x3_1f50 { ctx.R14 as i32 == i32::MIN } else { ctx.Rbp as i32 == i32::MAX };
+                assert!(passes && ctx.R14 != states[2].load(Relaxed));
+            });
+            // One that is full, and a seventh, are none of this.
+            for (r12, r14) in [(2, 1), (6, 0)] {
+                let (fault, mut ctx) = faulting(place);
+                (ctx.R12, ctx.R14) = (r12, r14);
+                assert!(!answer(place, base, &fault, &mut ctx, there));
+            }
+        }
+    }
+
     /// The caller hears that the name is there already, at the end of the set; a place for that which is not there is a crash.
     #[test]
     fn a_name_too_many_is_left_out() {
@@ -904,7 +1049,7 @@ mod tests {
     #[test]
     fn any_other_fault_stays_a_crash() {
         // (Those that look at more of the title than registers have tests of their own.)
-        let alone = |place: &&Place| !matches!(place.fault, Fault::ReadsWhere { .. }) && place.name != "names";
+        let alone = |place: &&Place| !matches!(place.fault, Fault::ReadsWhere { .. } | Fault::StopWhere(_)) && place.name != "names";
         for place in PLACES.iter().filter(alone) {
             let (fault, ctx) = faulting(place);
             assert!(answer(place, BASE_AT, &fault, &mut { ctx }, there), "{:#x}", place.at);
@@ -934,7 +1079,7 @@ mod tests {
                 Fault::ReadsWhere { .. } => {}
                 Fault::ReadsFrom(register) => refused(&|_, ctx| *register(ctx) += 0x1000),
                 Fault::NoTable => refused(&|fault, _| fault.ExceptionInformation[1] += 8),
-                Fault::Stop => {}
+                Fault::Stop | Fault::StopWhere(_) => {}
                 Fault::NoneFree => refused(&|_, ctx| ctx.Rax += 1),
             }
         }

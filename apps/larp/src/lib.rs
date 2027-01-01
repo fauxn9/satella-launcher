@@ -42,6 +42,7 @@ mod jobpool;
 mod letterbox;
 #[path = "native/loading_guard.rs"]
 mod loading_guard;
+mod long_noise;
 #[path = "native/mesh_producer.rs"]
 mod mesh_producer;
 #[path = "native/mips.rs"]

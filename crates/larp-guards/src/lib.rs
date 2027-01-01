@@ -3,39 +3,54 @@
 //!
 //! Each names the code it changes by length and sum ([`code::Code`]) or by its bytes, compares it first, and leaves the title alone where it is other code:
 //! another build, or a place something else in this program changed before. Each has a switch in the environment (`LARP_...=0`) and none is a setting. None
-//! does anything as long as the title is well, but for the order of two steps ([`world_clear`]), the moment of a mark ([`late_mark`]) and the room of one
-//! pool ([`texture_room`]).
+//! does anything as long as the title is well, but for the order of two steps ([`world_clear`]), the moment of a mark ([`late_mark`]), the room of some pools
+//! and lists ([`texture_room`], [`more_room`]) and a place that stays named ([`steady_places`]).
 //!
-//! [`far_corners`] is no guard: it mends what the title draws, and is placed the same way.
+//! [`far_corners`], [`long_rays`], [`own_place`], [`tree_fade`] and [`water_step`] are no guards: they mend what the title draws, and are placed the same way.
 //!
 //! From Shiraz 4.1 (2archiver, `crates/shiraz-fixes`, GPL-3.0-or-later), which has most of them from Mandy classic, and some from Bedrock 0.9.1
 //! (sanzaru-js), Coroq 1.6.0, Darner, Suspect, Polka and QFV, all GPL-3.0-or-later; each file says whose its find is. Changed 2027-01-01 for Satella:
 //! a crate of their own, the switches' names, only the guards against an end or a standstill, and [`list_search`] also where the function's entry is hooked.
+//!
+//! [`gone`], [`menu_pages`], [`more_room`], [`own_place`], [`script_fields`], [`steady_places`], [`step_lock`], [`vehicle_contacts`], [`visible`],
+//! [`water_step`] and four places of [`known_faults`] are from Tequila 1.1.0 (recompdev, GPL-3.0-or-later); each file says whose its find is. Added 2027-01-01.
 #![cfg(windows)]
 
 mod broken_halves;
 mod code;
 mod detail_points;
 mod far_corners;
+mod gone;
 mod guard;
 mod in_place;
 mod known_faults;
 mod late_mark;
 mod late_unsubscribe;
 mod list_search;
+mod long_rays;
 mod many_doors;
+mod menu_pages;
 mod missing_part;
+mod more_room;
 mod nearest_vehicle;
 mod no_model;
 mod no_type;
+mod own_place;
 mod place;
 mod reset_pass;
 pub mod saving;
 mod script_end;
+mod script_fields;
 mod slot_pools;
+mod steady_places;
+mod step_lock;
 mod switch;
 mod tables;
 mod texture_room;
+mod tree_fade;
+mod vehicle_contacts;
+mod visible;
+mod water_step;
 mod world_clear;
 
 /// The BLAKE3 of the one program the places are known in (1.0.2.1).
@@ -44,8 +59,9 @@ pub const BUILD: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716
 /// A guard: its name, and what puts it in the program of the BLAKE3 given, mapped at the address given.
 type Guard = (&'static str, fn(&str, usize));
 
-const GUARDS: [Guard; 19] = [
+const GUARDS: [Guard; 27] = [
     ("known_faults", known_faults::install),
+    ("script_fields", script_fields::install),
     ("in_place", in_place::install),
     ("late_unsubscribe", late_unsubscribe::install),
     ("slot_pools", slot_pools::install),
@@ -63,17 +79,35 @@ const GUARDS: [Guard; 19] = [
     ("no_model", no_model::install),
     ("no_type", no_type::install),
     ("saving", saving::install),
+    ("gone", gone::install),
+    ("vehicle_contacts", vehicle_contacts::install),
+    ("more_room", more_room::install),
+    ("visible", visible::install),
+    ("menu_pages", menu_pages::install),
+    ("steady_places", steady_places::install),
+    ("step_lock", step_lock::install),
     ("notices", tell_now_and_then),
 ];
 
-/// Puts the guards, and [`far_corners`], in the program mapped at `base`, whose original has the BLAKE3 `blake3_hex`; none in another build, and no guard with
+/// What mends the picture and is no guard.
+const MENDS: [Guard; 5] = [
+    ("far_corners", far_corners::install),
+    ("long_rays", long_rays::install),
+    ("own_place", own_place::install),
+    ("tree_fade", tree_fade::install),
+    ("water_step", water_step::install),
+];
+
+/// Puts the [`MENDS`] and the guards in the program mapped at `base`, whose original has the BLAKE3 `blake3_hex`; none in another build, and no guard with
 /// `LARP_GUARDS=0`. After all else that changes the program, before any of its code runs.
 pub fn install(blake3_hex: &str, base: usize) {
     if blake3_hex != BUILD {
         tracing::warn!("guards: their places are those of build 1.0.2.1; none is placed in this one");
         return;
     }
-    far_corners::install(blake3_hex, base);
+    for (_, install) in MENDS {
+        install(blake3_hex, base);
+    }
     if !switch::on_by_default("LARP_GUARDS") {
         tracing::info!("guards: off (LARP_GUARDS=0)");
         return;
@@ -94,7 +128,7 @@ fn tell_now_and_then(_: &str, _: usize) {
 fn tell() {
     loop {
         std::thread::sleep(std::time::Duration::from_secs(5));
-        for line in [list_search::notice(), detail_points::notice(), known_faults::notice()].into_iter().flatten() {
+        for line in [list_search::notice(), detail_points::notice(), known_faults::notice(), script_fields::notice()].into_iter().flatten() {
             tracing::warn!("{line}");
         }
     }

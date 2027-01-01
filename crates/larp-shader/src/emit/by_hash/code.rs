@@ -2420,5 +2420,87 @@ const POPS_NOTHING_TO_WAIT_FOR: &[u32] = &[
         every_host: false,
         words: &[0xBE84_0380], // s_mov_b32 s4, 0 (s_cselect_b32 s4, 1, 0 in the title's code)
     },
+    // Power cables, drawn as a strip of triangles along the wire. The mesh programs make a thin one up to
+    // half a pixel wider than it is (`w += 0.5 * saturate(w)`, for this frame and for the last one), and the
+    // pixel programs take pixels back out of it by a noise that changes with every frame, against its
+    // coverage. The console's own TAA smooths that; DLSS, FSR and XeSS get loose pixels for a wire and make
+    // a frayed, crawling rope of them. Here a cable keeps its own width, and its coverage counts twice: from
+    // a half on no pixel goes, and what is thinner still, far away, fades as the title has it. The mirror's,
+    // the forward pass's (which blends by the coverage) and the shadows' programs stay as they are.
+    // After PengVIn c9d6c639 (crates/pengvin-gpu/src/d3d12x/cables.rs), GPL-3.0-or-later, which patches the
+    // pipelines' own copies of these programs and keeps every pixel (far away that is a dark band, of cables
+    // thinner than a pixel); the places were found anew in these. By way of Tequila 1.1.0 (recompdev, 497c2db5, GPL-3.0-or-later).
+    // PS_Cable_Deferred (d42a2d8a9d2c954a, and ff25dd14b2e3c94b for the tessellated ones).
+    Code {
+        len: 2240,
+        fnv: 0x9843_5f7c_a605_b139,
+        from: 0x50,
+        to: 0x54,
+        every_host: true,
+        words: &[0x060E_0F07], // v_add_f32 v7, v7, v7: twice the coverage (s_waitcnt, which does nothing here)
+    },
+    Code {
+        len: 2240,
+        fnv: 0x3391_05b6_bb65_7ffe,
+        from: 0x50,
+        to: 0x54,
+        every_host: true,
+        words: &[0x060E_0F07], // v_add_f32 v7, v7, v7
+    },
+    // MSNC_VS_Cable (38ad582f523fd7cf) and MSTS_VS_PNTri, the tessellated one (124a1580cd80cde1).
+    Code {
+        len: 2880,
+        fnv: 0x1ad5_558d_f03f_1eee,
+        from: 0x538,
+        to: 0x53c,
+        every_host: true,
+        words: &[0x563E_2C80], // v_fmac_f32 v31, 0, v22 (0.5: this frame's width)
+    },
+    Code {
+        len: 2880,
+        fnv: 0x1ad5_558d_f03f_1eee,
+        from: 0x724,
+        to: 0x728,
+        every_host: true,
+        words: &[0x5624_3E80], // v_fmac_f32 v18, 0, v31 (0.5: the last frame's)
+    },
+    Code {
+        len: 4096,
+        fnv: 0xa3b5_3569_7c89_38e3,
+        from: 0x530,
+        to: 0x534,
+        every_host: true,
+        words: &[0x5640_2680], // v_fmac_f32 v32, 0, v19
+    },
+    Code {
+        len: 4096,
+        fnv: 0xa3b5_3569_7c89_38e3,
+        from: 0x768,
+        to: 0x76c,
+        every_host: true,
+        words: &[0x5668_3480], // v_fmac_f32 v52, 0, v26
+    },
+    // CS_DefragHeap_ProcessFreeRequests (8bb272e763f76148 and 91caf91cfd11d512), which puts freed places of the visibility heap
+    // together. It goes as many rounds as the number of its lists has bits, each with a wait of the whole group, and stops when what
+    // is left is 0. The number comes from the frame's constants and nobody looks at it: of 0 the lowest set bit is -1, and from there
+    // it is 4,294,967,295 rounds to 0. No card gets to their end: the driver stops it and the game is over. Here none and fewer than
+    // none go past the rounds together. That the number can be 0 is Darner's find (trustno1-coder, 210767a8), by way of Tequila 1.1.0
+    // (fb02cd7b), both GPL-3.0-or-later; they have it in the translator, here it is one word of these programs.
+    Code {
+        len: 1856,
+        fnv: 0x2c8c_56cc_bb22_6d55,
+        from: 0x388,
+        to: 0x38c,
+        every_host: true,
+        words: &[0xBF05_8011], // s_cmp_le_i32 s17, 0 (s_cmp_eq_u32 s17, 0)
+    },
+    Code {
+        len: 1856,
+        fnv: 0x3b56_8927_6bf5_5094,
+        from: 0x388,
+        to: 0x38c,
+        every_host: true,
+        words: &[0xBF05_8011], // s_cmp_le_i32 s17, 0 (s_cmp_eq_u32 s17, 0)
+    },
 ]
 }
