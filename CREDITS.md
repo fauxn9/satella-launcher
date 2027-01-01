@@ -22,6 +22,7 @@ Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf
 | Pluie qui monte et baisse en douceur (`apps/larp/src/rain.rs`) | Marc Mas, par recompdev/tequila 1.1.0 |
 | Largeur des câbles électriques | PengVIn, par recompdev/tequila 1.1.0 |
 | Calcul qui tourne sans fin | trustno1-coder (Darner), par recompdev/tequila 1.1.0 |
+| Ombres des lampes, ombres des objets qui viennent d'apparaître, luminosité, photos du téléphone, vitres et eau, comptes à rebours, grille de lumière (`larp-guards/src/` : `lamp_maps.rs`, `first_move.rs`, `exposure.rs`, `photo_flash.rs`, `few_bytes.rs`) | [SavageCore/EngineHook](https://git.gtahub.st/SavageCore/EngineHook), qui en tient une partie de Shiraz, Mandy, Darner, et de Coroq et Victory Fidelity par Visix |
 | Coins lointains de la zone détaillée (`larp-guards/src/far_corners.rs`) | trouvé par PengVIn, repris par 808squigg (Fidelity), puis par DKSus17/Suspect 3.3.0 |
 | Petits carrés sous les impacts et le feu | Yotikz, par sanzaru-js/Bedrock et 2archiver/Shiraz |
 | Carrés sombres dans les ombres du soleil | frizzynero et clemthohere, par DKSus17/Suspect |
@@ -29,7 +30,7 @@ Ce que cette version doit à d'autres projets, tous sous `GPL-3.0-or-later` sauf
 | Liste des effets | DKSus17/Suspect |
 | Carte figée par les particules (constantes des lots de calcul, comptes bornés) | DKSus17/Suspect |
 | Relectures par la file de copie (`copyback/buffers/aside.rs`) | sanzaru-js/Bedrock, adapté |
-| Protections contre les plantages (`crates/larp-guards`) | 2archiver/Shiraz 4.1, qui en tient la plupart de Mandy classic ; d'autres de Bedrock, Coroq 1.6.0, Darner, Suspect, Polka et qfv ; quatorze de recompdev/tequila 1.1.0, qui en tient une partie de Darner (trustno1-coder), Rum et Coroq, LarpSandwich (MochaMishu), VK (grosterr), sanleesam, Elinchi, PengVIn et VODKA (skuza). Chaque fichier nomme sa source |
+| Protections contre les plantages (`crates/larp-guards`) | 2archiver/Shiraz 4.1, qui en tient la plupart de Mandy classic ; d'autres de Bedrock, Coroq 1.6.0, Darner, Suspect, Polka et qfv ; quatorze de recompdev/tequila 1.1.0, qui en tient une partie de Darner (trustno1-coder), Rum et Coroq, LarpSandwich (MochaMishu), VK (grosterr), sanleesam, Elinchi, PengVIn et VODKA (skuza) ; deux de SavageCore/EngineHook. Chaque fichier nomme sa source |
 | Noms enlevés des journaux (`larp-core/src/private.rs`) | 2archiver/Shiraz 4.1 |
 | Préparer les shaders depuis le launcher | l'idée est de DKSus17/Suspect 3.3, le code est écrit ici |
 | Boucles des shaders sans limite de tours (`structure/stragglers.rs`, `ir/idle_loops.rs`) | [lewisdoesstuff/qfv](https://github.com/lewisdoesstuff/qfv), adapté |

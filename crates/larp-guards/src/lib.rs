@@ -6,7 +6,8 @@
 //! does anything as long as the title is well, but for the order of two steps ([`world_clear`]), the moment of a mark ([`late_mark`]), the room of some pools
 //! and lists ([`texture_room`], [`more_room`]) and a place that stays named ([`steady_places`]).
 //!
-//! [`far_corners`], [`long_rays`], [`own_place`], [`tree_fade`] and [`water_step`] are no guards: they mend what the title draws, and are placed the same way.
+//! [`far_corners`], [`long_rays`], [`own_place`], [`tree_fade`], [`water_step`], [`lamp_maps`], [`first_move`], [`exposure`], [`photo_flash`] and three of
+//! [`few_bytes`] are no guards: they mend what the title draws or counts, and are placed the same way.
 //!
 //! From Shiraz 4.1 (2archiver, `crates/shiraz-fixes`, GPL-3.0-or-later), which has most of them from Mandy classic, and some from Bedrock 0.9.1
 //! (sanzaru-js), Coroq 1.6.0, Darner, Suspect, Polka and QFV, all GPL-3.0-or-later; each file says whose its find is. Changed 2027-01-01 for Satella:
@@ -14,16 +15,23 @@
 //!
 //! [`gone`], [`menu_pages`], [`more_room`], [`own_place`], [`script_fields`], [`steady_places`], [`step_lock`], [`vehicle_contacts`], [`visible`],
 //! [`water_step`] and four places of [`known_faults`] are from Tequila 1.1.0 (recompdev, GPL-3.0-or-later); each file says whose its find is. Added 2027-01-01.
+//!
+//! [`exposure`], [`few_bytes`], [`first_move`], [`lamp_maps`] and [`photo_flash`] are from EngineHook (SavageCore, GPL-3.0-or-later); each file says whose its
+//! find is. Added 2027-01-01.
 #![cfg(windows)]
 
 mod broken_halves;
 mod code;
 mod detail_points;
+mod exposure;
 mod far_corners;
+mod few_bytes;
+mod first_move;
 mod gone;
 mod guard;
 mod in_place;
 mod known_faults;
+mod lamp_maps;
 mod late_mark;
 mod late_unsubscribe;
 mod list_search;
@@ -36,6 +44,7 @@ mod nearest_vehicle;
 mod no_model;
 mod no_type;
 mod own_place;
+mod photo_flash;
 mod place;
 mod reset_pass;
 pub mod saving;
@@ -59,7 +68,7 @@ pub const BUILD: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716
 /// A guard: its name, and what puts it in the program of the BLAKE3 given, mapped at the address given.
 type Guard = (&'static str, fn(&str, usize));
 
-const GUARDS: [Guard; 27] = [
+const GUARDS: [Guard; 29] = [
     ("known_faults", known_faults::install),
     ("script_fields", script_fields::install),
     ("in_place", in_place::install),
@@ -86,16 +95,25 @@ const GUARDS: [Guard; 27] = [
     ("menu_pages", menu_pages::install),
     ("steady_places", steady_places::install),
     ("step_lock", step_lock::install),
+    ("part_list", few_bytes::install::<{ few_bytes::PART_LIST }>),
+    ("settings", few_bytes::install::<{ few_bytes::SETTINGS }>),
     ("notices", tell_now_and_then),
 ];
 
 /// What mends the picture and is no guard.
-const MENDS: [Guard; 5] = [
+const MENDS: [Guard; 12] = [
     ("far_corners", far_corners::install),
     ("long_rays", long_rays::install),
     ("own_place", own_place::install),
     ("tree_fade", tree_fade::install),
     ("water_step", water_step::install),
+    ("lamp_maps", lamp_maps::install),
+    ("first_move", first_move::install),
+    ("exposure", exposure::install),
+    ("photo_flash", photo_flash::install),
+    ("glass", few_bytes::install::<{ few_bytes::GLASS }>),
+    ("milliseconds", few_bytes::install::<{ few_bytes::MILLISECONDS }>),
+    ("probes", few_bytes::install::<{ few_bytes::PROBES }>),
 ];
 
 /// Puts the [`MENDS`] and the guards in the program mapped at `base`, whose original has the BLAKE3 `blake3_hex`; none in another build, and no guard with

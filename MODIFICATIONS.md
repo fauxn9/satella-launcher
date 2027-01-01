@@ -23,13 +23,20 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 - **Câbles électriques** : ils gardent leur largeur au loin.
 - **Vagues au bord de l'eau** : elles avancent à la vraie vitesse, quel que soit le temps que prend une image.
 - **Pluie** (correction de la pluie) : elle attend que le temps ait vraiment changé, puis monte et baisse en douceur.
+- **Lampes** : quand il y en a beaucoup à l'écran, deux d'entre elles dessinaient leurs ombres au même endroit. L'une s'éteignait, ou prenait les ombres de l'autre. Chacune a sa place.
+- **Vitres et eau** : une vitre dessinée après l'eau était noire. On voit ce qu'il y a derrière.
+- **Ombres en ray tracing** : sur un objet qui vient d'apparaître, l'ombre restait granuleuse tant qu'il ne bougeait pas. Elle est propre tout de suite.
+- **Luminosité de l'image** : la carte pouvait la mesurer pendant qu'elle effaçait encore la mesure d'avant. Chaque étape attend la précédente.
+- **Photos du téléphone** : elles attendent la fin du flash blanc.
+- **Comptes à rebours du jeu** : ils prenaient du retard, d'autant plus que les images sont courtes. Ils suivent l'horloge du jeu.
+- **Lumière indirecte** : baissée après « Ultra », elle gardait la grille fine d'« Ultra », et son travail pour la carte, jusqu'au redémarrage.
 
 ### Plantages et sauvegardes
 
 - **Carte qui se fige et jeu qui se ferme** (erreur `0x887A0006`), surtout avec des explosions ou du feu. Quand le jeu envoie un lot de calculs, LarpMoreBetter ne passait à la carte que les constantes des pages déjà rendues, pas celles des pages que le lot lit encore. Les particules pouvaient alors lire un ancien compte et tourner des secondes, jusqu'à ce que Windows relance la carte. Ces pages partent maintenant avec le lot, comme celles du dessin. Le défaut est aussi dans la 1.0.0, où la limite de tours le cachait le plus souvent. La cause et la correction viennent de Suspect.
 - En plus, deux comptes des particules sont bornés à 64 dans 19 calculs : les couches d'une particule (le jeu n'a que 12 cases pour elles) et les groupes d'émetteurs (8 au plus dans le jeu). Aucun vrai compte ne change.
 - **Calcul qui tourne sans fin** : deux calculs qui rendent des places de mémoire s'arrêtaient à zéro tout rond, en comptant à l'envers. Quand le compte était déjà sous zéro, la carte se figeait. Ils s'arrêtent maintenant à zéro ou en dessous.
-- Trente-trois protections à des endroits où le jeu s'arrête tout seul, lit une donnée qui n'est plus là ou reste bloqué : scripts de mission, carrefours, roues, pièces d'objets, menus, sauvegardes, chargements sur un disque lent, listes pleines… La plupart ne font rien tant que tout va bien. Chacune se coupe à part, et `LARP_GUARDS = "0"` les coupe toutes.
+- Trente-cinq protections à des endroits où le jeu s'arrête tout seul, lit une donnée qui n'est plus là ou reste bloqué : scripts de mission, carrefours, roues, pièces d'objets, menus, changement des réglages graphiques, sauvegardes, chargements sur un disque lent, listes pleines… La plupart ne font rien tant que tout va bien. Chacune se coupe à part, et `LARP_GUARDS = "0"` les coupe toutes.
 - Une sauvegarde retenue un instant par un autre programme (antivirus, synchronisation) est retentée pendant 5 secondes.
 - Fermer la fenêtre pendant une sauvegarde la laisse finir, 4 secondes au plus.
 
@@ -174,6 +181,13 @@ Dans `lmb.toml`, sous `[overrides]`, ajouter la ligne voulue :
 | `LARP_LONG_NOISE = "0"` | motif de points sur 64 images |
 | `LARP_TREE_FADE = "0"`, `LARP_TREE_FAR_FADE = "0"` | passage plus doux des arbres, de près et au loin |
 | `LARP_WATER_STEP = "0"` | vagues à la vraie vitesse |
+| `LARP_LAMP_MAPS = "0"` | une place par lampe pour ses ombres |
+| `LARP_WATER_GLASS = "0"` | vitres dessinées après l'eau |
+| `LARP_FIRST_MOVE = "0"` | ombres des objets qui viennent d'apparaître |
+| `LARP_EXPOSURE_WAIT = "0"` | luminosité mesurée étape par étape |
+| `LARP_PHOTO_FLASH = "0"` | photos du téléphone après le flash |
+| `LARP_FRAME_MILLISECONDS = "0"` | comptes à rebours à l'heure |
+| `LARP_PROBE_GRID = "0"` | grille de lumière du réglage choisi |
 | `LARP_STEADY_PLACES = "0"` | endroits gardés entre deux demandes d'un script |
 | `LARP_OPT_ACTIVE = "MESH-FOLD-SEVERAL=0,MESH-FOLD-COMMON=0"` | objets regroupés par 32, et ce qui n'est fait qu'une fois (tous les shaders sont alors à refaire) |
 | `LARP_GUARDS = "0"` | protections contre les plantages |
