@@ -614,6 +614,8 @@ pub fn run(
     larp_hle::modules::lifecycle::log_at_exit(larp_hle::slotfree::log_exit_summary);
     larp_hle::modules::lifecycle::log_at_exit(crate::subrender::log_fast_pop_exit_summary);
     larp_hle::modules::lifecycle::log_at_exit(larp_gpu::pieces::log_answer_shared_exit_summary);
+    // Last of all that changes the title, before any of its code runs (LARP_GUARDS).
+    larp_guards::install(&hash, image.base());
     // Title image writes are complete. These mods can now install their hooks.
     deferred_mods.load();
     // Start only after setup succeeds, immediately before title code runs.

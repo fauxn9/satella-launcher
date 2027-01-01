@@ -571,6 +571,8 @@ pub fn run(
     }
     crate::buffer_deadline::install(&rva_hash_hex, image.base())?;
     crate::mesh_producer::start(image.base());
+    // Last of all that changes the title, before any of its code runs (LARP_GUARDS).
+    larp_guards::install(&rva_hash_hex, image.base());
     // Start only after setup succeeds, immediately before title code runs.
     larp_loader::report_fixup_misses(image.base(), &rva_hash);
     larp_loader::know_watchdog_kills(image.base(), &rva_hash);

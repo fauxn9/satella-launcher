@@ -31,6 +31,9 @@ use super::xgameruntime::{
 use super::{storage, xuser};
 use crate::runtime;
 
+mod patience;
+use patience::{patient, staging};
+
 pub const PROVIDER: Guid = Guid::new(
     0x704c_3f58,
     0xe629,
@@ -337,7 +340,7 @@ fn current(dir: &Path) -> std::io::Result<Option<Version>> {
     committed.sort_unstable_by(|a, b| b.cmp(a));
     for (i, number) in committed.iter().enumerate() {
         let path = dir.join(format!("v{number}"));
-        let manifest = match std::fs::read(path.join(MANIFEST)) {
+        let manifest = match patient("a look at a save", || std::fs::read(path.join(MANIFEST))) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(e),
@@ -391,11 +394,7 @@ fn commit(
     display: &str,
     blobs: &[(&str, Source<'_>)],
 ) -> std::io::Result<()> {
-    let staged = dir.join(format!("v{number}.new"));
-    if staged.exists() {
-        std::fs::remove_dir_all(&staged)?;
-    }
-    std::fs::create_dir_all(&staged)?;
+    let staged = staging(dir, number)?;
     let write = |path: PathBuf, data: &[u8]| -> std::io::Result<()> {
         let mut file = std::fs::File::create(path)?;
         file.write_all(data)?;
@@ -412,8 +411,7 @@ fn commit(
     }
     let names: Vec<&str> = blobs.iter().map(|(n, _)| *n).collect();
     write(staged.join(MANIFEST), &manifest(name, display, &names))?;
-    std::fs::rename(&staged, dir.join(format!("v{number}")))?;
-    Ok(())
+    patient("the last step of a save", || std::fs::rename(&staged, dir.join(format!("v{number}"))))
 }
 
 /// The containers under a provider's root, by exact name; containers in
@@ -895,7 +893,7 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
         .into_iter()
         .map(|name| {
             let i = version.blobs.iter().position(|b| *b == name).ok_or(BLOB_NOT_FOUND)?;
-            let data = std::fs::read(version.blob(i)).map_err(|e| io_error(&c.dir, &e))?;
+            let data = patient("the reading of a save", || std::fs::read(version.blob(i))).map_err(|e| io_error(&c.dir, &e))?;
             Ok((name, data))
         })
         .collect()

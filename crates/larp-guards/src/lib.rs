@@ -1,0 +1,100 @@
+//! Guards in the title's own code (build 1.0.2.1) for where it ends itself, reads what is gone, or stands still: places the console seldom gets to, and a
+//! PC with another number of threads, a slower disk or a fuller card does.
+//!
+//! Each names the code it changes by length and sum ([`code::Code`]) or by its bytes, compares it first, and leaves the title alone where it is other code:
+//! another build, or a place something else in this program changed before. Each has a switch in the environment (`LARP_...=0`) and none is a setting. None
+//! does anything as long as the title is well, but for the order of two steps ([`world_clear`]), the moment of a mark ([`late_mark`]) and the room of one
+//! pool ([`texture_room`]).
+//!
+//! From Shiraz 4.1 (2archiver, `crates/shiraz-fixes`, GPL-3.0-or-later), which has most of them from Mandy classic, and some from Bedrock 0.9.1
+//! (sanzaru-js), Coroq 1.6.0, Darner, Suspect, Polka and QFV, all GPL-3.0-or-later; each file says whose its find is. Changed 2027-01-01 for Satella:
+//! a crate of their own, the switches' names, only the guards against an end or a standstill, and [`list_search`] also where the function's entry is hooked.
+#![cfg(windows)]
+
+mod broken_halves;
+mod code;
+mod detail_points;
+mod guard;
+mod in_place;
+mod known_faults;
+mod late_mark;
+mod late_unsubscribe;
+mod list_search;
+mod many_doors;
+mod missing_part;
+mod nearest_vehicle;
+mod no_model;
+mod no_type;
+mod place;
+mod reset_pass;
+pub mod saving;
+mod script_end;
+mod slot_pools;
+mod switch;
+mod tables;
+mod texture_room;
+mod world_clear;
+
+/// The BLAKE3 of the one program the places are known in (1.0.2.1).
+pub const BUILD: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
+
+/// A guard: its name, and what puts it in the program of the BLAKE3 given, mapped at the address given.
+type Guard = (&'static str, fn(&str, usize));
+
+const GUARDS: [Guard; 19] = [
+    ("known_faults", known_faults::install),
+    ("in_place", in_place::install),
+    ("late_unsubscribe", late_unsubscribe::install),
+    ("slot_pools", slot_pools::install),
+    ("list_search", list_search::install),
+    ("detail_points", detail_points::install),
+    ("late_mark", late_mark::install),
+    ("world_clear", world_clear::install),
+    ("texture_room", texture_room::install),
+    ("reset_pass", reset_pass::install),
+    ("broken_halves", broken_halves::install),
+    ("missing_part", missing_part::install),
+    ("script_end", script_end::install),
+    ("many_doors", many_doors::install),
+    ("nearest_vehicle", nearest_vehicle::install),
+    ("no_model", no_model::install),
+    ("no_type", no_type::install),
+    ("saving", saving::install),
+    ("notices", tell_now_and_then),
+];
+
+/// Puts the guards in the program mapped at `base`, whose original has the BLAKE3 `blake3_hex`; none in another build, and none with `LARP_GUARDS=0`. After all
+/// else that changes the program, before any of its code runs.
+pub fn install(blake3_hex: &str, base: usize) {
+    if blake3_hex != BUILD {
+        tracing::warn!("guards: their places are those of build 1.0.2.1; none is placed in this one");
+        return;
+    }
+    if !switch::on_by_default("LARP_GUARDS") {
+        tracing::info!("guards: off (LARP_GUARDS=0)");
+        return;
+    }
+    for (_, install) in GUARDS {
+        install(blake3_hex, base);
+    }
+    tracing::info!("guards: {} looked for their places in the title's code (LARP_GUARDS=0 leaves them all out)", GUARDS.len() - 1);
+}
+
+fn tell_now_and_then(_: &str, _: usize) {
+    if let Err(e) = std::thread::Builder::new().name("larp-guards".into()).spawn(tell) {
+        tracing::warn!("guards: what they did is not told: {e}");
+    }
+}
+
+/// Writes in the log, now and then, what those did that cannot write it where they stand.
+fn tell() {
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        for line in [list_search::notice(), detail_points::notice(), known_faults::notice()].into_iter().flatten() {
+            tracing::warn!("{line}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
