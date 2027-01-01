@@ -1,5 +1,6 @@
 SATELLA LAUNCHER 1.1.0
 Windows x64
+(English below)
 
 Version modifiée de LarpMoreBetter 0.9.1, datée du 01/01/2027.
 Ce n'est pas la version officielle.
@@ -21,6 +22,12 @@ Les réglages s'ouvrent dès que la préparation est faite.
 Windows peut dire « Windows a protégé votre ordinateur » : le programme n'est
 pas signé. Pour vérifier ton zip, compare son SHA-256 à celui de
 SHA256SUMS.txt, sur la page de la version.
+
+
+LANGUE
+Le launcher prend la langue de Windows : français, anglais, portugais du
+Brésil, arabe ou chinois. Pour en changer, clique sur le bouton avec le globe,
+en bas de l'accueil ou pendant la préparation.
 
 
 RÉGLAGES
@@ -64,9 +71,92 @@ UN SOUCI
 Outils > Rapport de bug fait un zip dans le dossier reports. Relis-le avant de
 l'envoyer, puis ouvre un ticket :
 https://github.com/fauxn9/satella-launcher/issues
+Pour une question : https://discord.gg/2vpbcxqPAG
 Ne demande pas d'aide à LarpMoreBetter pour cette version.
 
 
 LICENCES
 LICENSE : licence GPL-3.0-or-later du programme.
 THIRD-PARTY.txt : bibliothèques livrées et crédits.
+
+
+==============================================================================
+ENGLISH
+==============================================================================
+
+A modified version of LarpMoreBetter 0.9.1, dated 2027-01-01.
+This is not the official version.
+Source, versions and list of changes:
+https://github.com/fauxn9/satella-launcher
+
+No game files are provided. You need your own, legally obtained.
+
+
+FIRST START
+Unzip into a new folder, on an NTFS drive, then open larp-launcher.exe. Native
+Setup opens by itself.
+1. Choose the folder with your files.
+2. Check the install folder and the free space (about 70 GB), then start the
+   setup. It makes larp.exe in the install folder.
+3. Let it finish the textures, then press Play.
+The settings open as soon as the setup is done.
+
+Windows may say "Windows protected your PC": the program is not signed. To
+check your zip, compare its SHA-256 with the one in SHA256SUMS.txt, on the
+version's page.
+
+
+LANGUAGE
+The launcher follows the language of Windows: English, French, Brazilian
+Portuguese, Arabic or Chinese. To change it, click the button with the globe,
+at the bottom of Home or during setup.
+
+
+SETTINGS
+The LOW SPEC card is selected by default: it makes every graphics setting at
+once, tuned on an RTX 2060 6 GB at 1080p. The other cards are in Graphics.
+Everything can still be changed, and Undo takes back the last change. The
+settings are in lmb.toml, next to the launcher.
+
+
+TEXTURES
+You need every texture pack (.txp) to play. The launcher says how many are
+ready. Setup makes them only once, from your files. You can pause it and
+resume it: a finished pack is never made again.
+Do you have packs already? Put them in the packs folder of this install, with
+their subfolders. Those that are complete and match your files are used as
+they are, only the others are made.
+
+
+UPDATES
+When it starts, the launcher looks for a new version in the repository above,
+and nowhere else. Click Update & Restart: it downloads it, checks its SHA-256,
+installs it and opens again. Your settings, saves and textures stay in place.
+If the engine has changed, setup converts the game again, without making the
+textures again.
+In Tools, you can go back to the version before.
+
+
+PREPARE THE SHADERS
+After your first session, Tools > Shader cache > Prepare Shaders makes ahead
+of time what the game would make while you play. Expect a good hour on a small
+PC. You can stop it, and it will resume where it was. Do it again after a new
+driver, or if you move the folder.
+
+
+STEAM
+Close Steam, then choose Add to Steam on Home. Open Steam again and start the
+game from your library.
+
+
+A PROBLEM
+Tools > Bug report makes a zip in the reports folder. Read it before you send
+it, then open an issue:
+https://github.com/fauxn9/satella-launcher/issues
+For a question: https://discord.gg/2vpbcxqPAG
+Do not ask LarpMoreBetter for help with this version.
+
+
+LICENSES
+LICENSE: the program's GPL-3.0-or-later license.
+THIRD-PARTY.txt: shipped libraries and credits.
