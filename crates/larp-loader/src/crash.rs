@@ -55,7 +55,7 @@ pub fn log_crashes_to(file: std::path::PathBuf) {
 pub fn log_crash(text: &str) {
     let text = format!("{text}
 {}", title_output());
-    eprint!("{text}");
+    eprint!("{}", larp_core::private::names_at_a_crash().text(&text));
     append_to_log(&text);
 }
 
@@ -67,6 +67,7 @@ fn append_to_log(text: &str) {
         .map_or(0, |d| d.as_secs());
     let opened = std::fs::OpenOptions::new().create(true).append(true).open(file);
     if let Ok(mut f) = opened {
+        let text = larp_core::private::names_at_a_crash().text(text);
         let _ = write!(f, "unix time {now}, process {}\n{text}\n", std::process::id());
     }
 }
@@ -637,8 +638,9 @@ unsafe fn report(what: &str, info: *const EXCEPTION_POINTERS, to_file: bool) {
     // Printed line by line (a fault while unwinding must not lose the
     // lines before it), and kept for the file.
     let mut text = String::new();
+    let names = larp_core::private::names_at_a_crash();
     let mut line = |l: String| {
-        eprintln!("{l}");
+        eprintln!("{}", names.text(&l));
         text.push_str(&l);
         text.push('\n');
     };

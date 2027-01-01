@@ -462,7 +462,7 @@ impl<'a> Setup<'a> {
 
     fn write_log(&mut self, line: &str) {
         if let Some(log) = &mut self.log {
-            let _ = writeln!(log, "{line}");
+            let _ = writeln!(log, "{}", crate::private::text(line));
         }
     }
 
@@ -510,7 +510,7 @@ impl<'a> Setup<'a> {
         } = self;
         let exit = runner.run(&command, cancel, &mut |stream, line| {
             if let Some(log) = log {
-                let _ = writeln!(log, "{line}");
+                let _ = writeln!(log, "{}", crate::private::text(line));
             }
             on_output(reporter, line);
             match stream {

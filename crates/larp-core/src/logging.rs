@@ -115,6 +115,7 @@ fn write_to_file(file: &Mutex<File>, line: &[u8]) {
 }
 
 fn write_sink_to(stderr: &mut impl Write, file: Option<&Mutex<File>>, line: &[u8], stderr_ansi: bool) {
+    let line = &*crate::private::names().bytes(line);
     if stderr_ansi {
         let _ = stderr.write_all(line);
     } else {

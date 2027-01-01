@@ -4536,6 +4536,64 @@ fn ready_native_install_opens_on_home_and_back_or_esc_returns_there() -> Result<
 }
 
 #[test]
+fn the_shader_page_prepares_the_shaders_without_the_game() -> Result<()> {
+    let fixture = NativeFixture::new(false)?;
+    drop(fixture.set_up()?);
+    let mut app = fixture.open()?;
+    app.start_native_scan()?;
+    finish_scan(&mut app)?;
+    app.goto(Page::Shader);
+    frame(&mut app)?;
+    assert!(app.available(SHADERS_PREPARE));
+    // An engine from before would start the game: it is not asked.
+    assert!(app.activate(SHADERS_PREPARE, 1, None).is_err());
+    let engine = app.root().join("larp_runtime.dll");
+    let mut bytes = fs::read(&engine).unwrap_or_default();
+    bytes.extend_from_slice(b"..larp:prepare-shaders:v1\0..");
+    fs::write(&engine, bytes)?;
+    assert_eq!(app.activate(SHADERS_PREPARE, 1, None)?, Action::PrepareShaders);
+
+    let begin = |app: &mut AppState| {
+        let code = Arc::new(Mutex::new(None));
+        let killed = Arc::new(AtomicBool::new(false));
+        app.begin_preparation(Box::new(Fake { code: code.clone(), killed: killed.clone() }));
+        (code, killed)
+    };
+    let (code, _) = begin(&mut app);
+    assert_eq!(app.page, Page::Launching);
+    frame(&mut app)?;
+    assert!(parts(&app, NAV).is_empty() && !parts(&app, CANCEL).is_empty());
+    write_logs(
+        app.root().to_owned().as_path(),
+        "prewarm-progress.json",
+        r#"{"phase":"preparing_shaders","done":300,"total":1200,"message":"300 of 1200 shaders"}"#,
+    )?;
+    assert_eq!(poll_now(&mut app)?, Action::None);
+    let l = app.launch.as_ref().unwrap();
+    assert_eq!((l.fraction(), l.phase().as_str()), (Some(0.25), "Preparing shaders"));
+    frame(&mut app)?;
+    *code.lock().unwrap() = Some(0);
+    assert_eq!(poll_now(&mut app)?, Action::None, "no window of a game comes back");
+    assert_eq!((app.page, app.launch.is_none()), (Page::Shader, true));
+    assert!(app.message.starts_with("Shaders ready"), "{}", app.message);
+
+    write_logs(app.root().to_owned().as_path(), "prepare-shaders.log", "prepare: …\n15 GB must be free on the drive of C:\\, 3 are\n\n")?;
+    let (code, _) = begin(&mut app);
+    *code.lock().unwrap() = Some(1);
+    poll_now(&mut app)?;
+    assert_eq!(app.message, "Shaders not prepared · 15 GB must be free on the drive of C:\\, 3 are");
+    assert!(app.crash.is_none() && app.launch_error.is_none(), "nothing of the game went wrong");
+
+    let (code, killed) = begin(&mut app);
+    app.activate(CANCEL, 1, None)?;
+    assert!(killed.load(Ordering::Relaxed));
+    *code.lock().unwrap() = Some(1);
+    poll_now(&mut app)?;
+    assert!(app.message.starts_with("Preparation stopped"), "{}", app.message);
+    Ok(())
+}
+
+#[test]
 fn unfinished_native_setup_opens_on_setup_without_a_back_button_and_esc_stays() -> Result<()> {
     let fixture = NativeFixture::new(false)?;
     let mut app = fixture.open()?;

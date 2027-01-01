@@ -1454,7 +1454,7 @@ pub fn launcher_log(root: &Path, message: &str) {
             fs::OpenOptions::new().create(true).append(true).open(p)?,
             "{} {}",
             time::OffsetDateTime::now_utc().unix_timestamp(),
-            message.chars().take(1536).collect::<String>()
+            crate::private::text(&message.chars().take(1536).collect::<String>())
         )?;
         Ok(())
     };
@@ -1761,6 +1761,66 @@ pub fn play_with_options(
     profile: Option<&str>,
     force_v3: bool,
 ) -> Result<i32> {
+    start(root, facts, profile, force_v3, Purpose::Play)
+}
+
+/// What the converted program is started for.
+#[derive(Clone, Copy, PartialEq)]
+enum Purpose {
+    Play,
+    PrepareShaders,
+}
+
+/// What an engine holds that prepares the shaders itself (`apps/larp/src/prepare.rs`).
+const PREPARES: &[u8] = b"larp:prepare-shaders:v1";
+const PREPARE_LOG: &str = "logs/prepare-shaders.log";
+
+/// Whether the installed engine can prepare the shaders without the game. An older one would take the words for the game's and start it.
+pub fn prepares_shaders(root: &Path) -> bool {
+    discover::launch_target(root) == LaunchTarget::NativeDirect
+        && fs::read(root.join("larp_runtime.dll"))
+            .is_ok_and(|dll| dll.windows(PREPARES.len()).any(|here| here == PREPARES))
+}
+
+/// Has the converted program make the shaders its pipelines need, with the settings the game would be started with. The game does not run.
+pub fn prepare_shaders(root: &Path, facts: Option<&str>) -> Result<i32> {
+    start(root, facts, None, false, Purpose::PrepareShaders)
+}
+
+/// The last thing a preparation said, for the window.
+pub fn last_word_of_preparation(root: &Path) -> Option<String> {
+    let log = fs::read(root.join(PREPARE_LOG)).ok()?;
+    let log = String::from_utf8_lossy(&log);
+    log.lines().rev().map(str::trim).find(|line| !line.is_empty()).map(str::to_owned)
+}
+
+pub fn log_preparation_failure(root: &Path, message: &str) -> Result<()> {
+    let log = inside(root, Path::new(PREPARE_LOG))?;
+    fs::create_dir_all(log.parent().unwrap())?;
+    writeln!(fs::OpenOptions::new().create(true).append(true).open(log)?, "{message}")?;
+    Ok(())
+}
+
+/// Both outputs of a preparation in a file of its own: the logs of the last game stay what they are.
+fn preparation_log(root: &Path) -> Result<(fs::File, fs::File)> {
+    let log = inside(root, Path::new(PREPARE_LOG))?;
+    fs::create_dir_all(log.parent().unwrap())?;
+    clean(&log)?;
+    let file = fs::File::create(log)?;
+    Ok((file.try_clone()?, file))
+}
+
+fn start(
+    root: &Path,
+    facts: Option<&str>,
+    profile: Option<&str>,
+    force_v3: bool,
+    purpose: Purpose,
+) -> Result<i32> {
+    ensure!(
+        purpose == Purpose::Play || prepares_shaders(root),
+        "The installed engine cannot prepare shaders. Update it first"
+    );
     let _textures = if discover::launch_target(root) == LaunchTarget::NativeDirect {
         Some(
             native_setup::texture_bake_lock(&resolved_root(root)?)
@@ -1786,7 +1846,7 @@ pub fn play_with_options(
         base,
         r,
         use_v07,
-        argv,
+        mut argv,
         vars,
         env,
         game,
@@ -1805,6 +1865,13 @@ pub fn play_with_options(
     let _slot = claim_cache_slot(root, slot)?;
     if !use_v07 && r.legacy {
         seed_settings(root, &title_id, &r.version, &game, &vars, screen.as_deref())?;
+    }
+
+    if purpose == Purpose::PrepareShaders {
+        argv = vec!["prepare-shaders".into()];
+        let _ = fs::remove_file(root.join("logs/prewarm-progress.json"));
+        let folder = r.exe.parent().context("game folder")?;
+        return spawn(folder, &r.exe, &argv, &vars, &env, preparation_log(root)?)?.wait();
     }
 
     // Trigger non-blocking pre-mod save backup once before the first modded launch when saves exist
@@ -2661,6 +2728,28 @@ mod native_tests {
     }
 
     #[test]
+    fn only_an_engine_that_says_so_is_asked_to_prepare_shaders() {
+        let install = Install::new();
+        install.set_up();
+        let root = &install.root;
+        let engine = root.join("larp_runtime.dll");
+        let before = fs::read(&engine).unwrap_or_default();
+        assert!(!prepares_shaders(root));
+        let refused = prepare_shaders(root, None).unwrap_err().to_string();
+        assert!(refused.contains("cannot prepare shaders"), "{refused}");
+        fs::write(&engine, [before.as_slice(), PREPARES].concat()).unwrap();
+        assert!(prepares_shaders(root));
+
+        assert_eq!(last_word_of_preparation(root), None);
+        drop(preparation_log(root).unwrap());
+        log_preparation_failure(root, "one").unwrap();
+        log_preparation_failure(root, "two\n").unwrap();
+        assert_eq!(last_word_of_preparation(root).as_deref(), Some("two"));
+        drop(preparation_log(root).unwrap());
+        assert_eq!(last_word_of_preparation(root), None, "each preparation begins its own");
+    }
+
+    #[test]
     fn direct_launch_finds_both_dlss_models_in_the_sealed_streamline_directory() {
         let install = Install::new();
         install.set_up();
@@ -3221,3 +3310,4 @@ mod native_tests {
         }
     }
 }
+ 

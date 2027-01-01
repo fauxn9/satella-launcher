@@ -1079,8 +1079,13 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
             Action::Play => {
                 ensure!(!a.busy(), "Wait for the current operation");
                 a.preflight()?;
-                let child = handoff(a.root(), &a.hw).context(crate::GameStart)?;
+                let child = handoff(a.root(), &a.hw, "--play").context(crate::GameStart)?;
                 a.begin_launch(Box::new(child));
+            }
+            Action::PrepareShaders => {
+                ensure!(!a.busy(), "Wait for the current operation");
+                let child = handoff(a.root(), &a.hw, "--prepare-shaders")?;
+                a.begin_preparation(Box::new(child));
             }
             Action::Restart(exe) => return Ok(Some(Action::Restart(exe))),
             Action::Quit => return Ok(Some(Action::Quit)),
@@ -1368,10 +1373,10 @@ fn interact(root: &Path) -> Result<()> {
     drop(state);
     Ok(())
 }
-fn handoff(root: &Path, hw: &discover::Hardware) -> Result<std::process::Child> {
+fn handoff(root: &Path, hw: &discover::Hardware, what: &str) -> Result<std::process::Child> {
     let exe = std::env::current_exe()?;
     Ok(std::process::Command::new(exe)
-        .args(["--play", "--hardware"])
+        .args([what, "--hardware"])
         .arg(serde_json::to_string(hw)?)
         .env("LMB_LAUNCHER_PARENT", "1")
         .env_remove("LMB_GUI_RESTART_PID")

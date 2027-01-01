@@ -27,6 +27,9 @@ enum CliAction {
         force_v3: bool,
     },
     SelfTest,
+    PrepareShaders {
+        hardware: Option<String>,
+    },
     SteamTest(String),
     ReportTest(String),
     Report,
@@ -55,6 +58,12 @@ fn parse_cli_args(args: &[&str]) -> Result<CliAction> {
         ["--native-preflight-json"] => return Ok(CliAction::NativePreflightJson),
         ["--self-test", "--fixture", "v0.6.0", "--no-spawn"] | ["--self-test"] => {
             return Ok(CliAction::SelfTest);
+        }
+        ["--prepare-shaders"] => return Ok(CliAction::PrepareShaders { hardware: None }),
+        ["--prepare-shaders", "--hardware", facts] => {
+            return Ok(CliAction::PrepareShaders {
+                hardware: Some((*facts).into()),
+            });
         }
         ["--steam-test", dir] => return Ok(CliAction::SteamTest((*dir).into())),
         ["--report-test", dir] => return Ok(CliAction::ReportTest((*dir).into())),
@@ -442,6 +451,15 @@ fn run() -> Result<()> {
                 Err(e) => Err(e),
             }
         }
+        CliAction::PrepareShaders { hardware } => {
+            match launch::prepare_shaders(root, hardware.as_deref()) {
+                Ok(code) => std::process::exit(code),
+                Err(e) => {
+                    launch::log_preparation_failure(root, &format!("{e:#}"))?;
+                    Err(e)
+                }
+            }
+        }
         CliAction::SelfTest => self_test(),
         CliAction::SteamTest(dir) => {
             let id = steam_shortcut::fixture(&std::path::absolute(dir)?)?;
@@ -630,6 +648,13 @@ mod cli_tests {
             }
         );
         assert!(parse_cli_args(&["--profile", "PS5 Pro"]).is_err());
+        assert_eq!(
+            parse_cli_args(&["--prepare-shaders", "--hardware", "{}"])?,
+            CliAction::PrepareShaders {
+                hardware: Some("{}".into())
+            }
+        );
+        assert!(parse_cli_args(&["--prepare-shaders", "--play"]).is_err());
         Ok(())
     }
 

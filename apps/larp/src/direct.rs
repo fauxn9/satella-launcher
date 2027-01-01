@@ -66,6 +66,8 @@ pub unsafe extern "system" fn nvi_runtime_init_v1(args: *const NviDirectInitArgs
                 // SAFETY: maintenance mode exits before setting up or entering the title.
                 unsafe { ExitProcess(code) }
             }
+            DirectCommand::Precompile(options) => tool(&exe, || crate::prepare::precompile(options)),
+            DirectCommand::PrepareShaders => tool(&exe, || crate::prepare::run(&exe)),
             DirectCommand::Title(title_args) => initialize(args, &exe, &title_args),
         }
     }) {
@@ -88,6 +90,36 @@ fn report_startup_error(error: anyhow::Error) -> i32 {
 enum DirectCommand {
     Title(Vec<String>),
     NvProfile(Vec<OsString>),
+    /// What makes the title's pipelines beforehand, and its two passes (`prepare.rs`).
+    PrepareShaders,
+    Precompile(Vec<OsString>),
+}
+
+/// Runs `work` with the settings the title would be started with, and ends the process: none of the title's code runs.
+fn tool(exe: &Path, work: impl FnOnce() -> Result<()>) -> Result<()> {
+    let ready = (|| {
+        let exe_dir = exe.parent().context("missing executable directory")?;
+        // The display is the title's to switch.
+        set_default("LARP_HDR_AUTO", "0");
+        set_default("LARP_LOG_FILE", exe_dir.join("larp-prepare.log"));
+        surroundings(exe_dir)?;
+        crate::initialize_process();
+        configure_direct(exe_dir)?;
+        larp_core::i18n::initialize(None);
+        larp_hle::settings::lmb_config::set_active_path(larp_hle::settings::lmb_config::resolve_active_path(None));
+        anyhow::Ok(())
+    })();
+    let code = match ready.and_then(|()| work()) {
+        Ok(()) => 0,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "{error:#}");
+            1
+        }
+    };
+    larp_core::logging::flush(larp_core::logging::FLUSH_LIMIT);
+    let _ = std::io::stdout().flush();
+    // SAFETY: nothing of the title was set up or entered.
+    unsafe { ExitProcess(code) }
 }
 
 impl DirectCommand {
@@ -96,6 +128,11 @@ impl DirectCommand {
         if args.peek().is_some_and(|arg| arg == "nv-profile") {
             args.next();
             Self::NvProfile(args.collect())
+        } else if args.peek().is_some_and(|arg| arg == "prepare-shaders") {
+            Self::PrepareShaders
+        } else if args.peek().is_some_and(|arg| arg == "precompile") {
+            args.next();
+            Self::Precompile(args.collect())
         } else {
             // The Windows process command line is already the title's. Mirror it into
             // the same narrow CRT argument hooks the hosted runner provides.
@@ -108,18 +145,7 @@ fn initialize(args: &NviDirectInitArgsV1, exe: &Path, title_args: &[String]) -> 
     ensure!(exe.is_absolute(), "Windows main-image path must be absolute");
     let exe_dir = exe.parent().context("missing executable directory")?;
     set_default("LARP_LOG_FILE", &exe_dir.join("larp-startup.log"));
-    let cache_dir = exe_dir.join("cache");
-    if cache_dir.join("shaders/shaders.index").is_file() && cache_dir.join("shaders/shaders.data").is_file() {
-        set_default("LARP_CACHE_DIR", &cache_dir);
-        set_default("LARP_SHADER_PACK_ONLY", "1");
-    }
-    let tune = exe_dir.join("shader_tune_table.json");
-    if tune.is_file() {
-        set_default("LARP_SHADER_TUNE_JSON", tune);
-    }
-    load_profile_switches(exe_dir)?;
-    set_default("LARP_REBAR_UPLOADED", "1");
-    configure_directstorage(exe_dir);
+    surroundings(exe_dir)?;
     crate::initialize_process();
     let game_dir = game_dir(exe_dir)?;
     configure_direct(exe_dir)?;
@@ -145,6 +171,23 @@ fn initialize(args: &NviDirectInitArgsV1, exe: &Path, title_args: &[String]) -> 
         hal_path: module_path(args.hal_module)?,
         game_dir,
     })
+}
+
+/// What lies beside the program and says how the title runs: its shaders are made for that.
+fn surroundings(exe_dir: &Path) -> Result<()> {
+    let cache_dir = exe_dir.join("cache");
+    if cache_dir.join("shaders/shaders.index").is_file() && cache_dir.join("shaders/shaders.data").is_file() {
+        set_default("LARP_CACHE_DIR", &cache_dir);
+        set_default("LARP_SHADER_PACK_ONLY", "1");
+    }
+    let tune = exe_dir.join("shader_tune_table.json");
+    if tune.is_file() {
+        set_default("LARP_SHADER_TUNE_JSON", tune);
+    }
+    load_profile_switches(exe_dir)?;
+    set_default("LARP_REBAR_UPLOADED", "1");
+    configure_directstorage(exe_dir);
+    Ok(())
 }
 
 fn configure_directstorage(exe_dir: &Path) {
@@ -452,6 +495,10 @@ mod tests {
             panic!("a leading nv-profile should be handled before the title");
         };
         assert_eq!(options, ["--status"]);
+        let command = |args: &[&str]| DirectCommand::from_args(args.iter().map(Into::into).collect::<Vec<OsString>>().into_iter());
+        assert!(matches!(command(&["prepare-shaders"]), DirectCommand::PrepareShaders));
+        assert!(matches!(command(&["precompile", "--tier", "full"]), DirectCommand::Precompile(rest) if rest == ["--tier", "full"]));
+        assert!(matches!(command(&["--scene", "prepare-shaders"]), DirectCommand::Title(_)), "the title's own words stay its own");
     }
 
     #[test]

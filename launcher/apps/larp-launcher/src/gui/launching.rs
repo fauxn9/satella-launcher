@@ -26,6 +26,8 @@ pub(crate) struct Launch {
     pub next_read: Instant,
     pub hidden: bool,
     pub canceled: bool,
+    /// The shaders are being prepared: no game starts, and no window of one is waited for.
+    pub preparing: bool,
 }
 
 impl Launch {
@@ -37,6 +39,7 @@ impl Launch {
             next_read: Instant::now(),
             hidden: false,
             canceled: false,
+            preparing: false,
         }
     }
     pub fn fraction(&self) -> Option<f32> {

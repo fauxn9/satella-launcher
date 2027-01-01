@@ -6,6 +6,10 @@ use std::{
     path::{Path, PathBuf},
 };
 pub mod store;
+/// Names stay out of the logs: the engine's own file, as both write them.
+#[allow(dead_code)]
+#[path = "../../../../crates/larp-core/src/private.rs"]
+pub mod private;
 /// The French text the launcher shows.
 pub const FRENCH: &str = include_str!("../../../locales/fr.tsv");
 pub fn nonce() -> String {

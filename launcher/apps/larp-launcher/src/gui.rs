@@ -220,6 +220,7 @@ const QUAR_DISMISS: u32 = 2092;
 const ADVANCED_TOGGLE: u32 = 2093;
 const PRESET_UNDO: u32 = 2094;
 const PRESET_KEEP: u32 = 2095;
+const SHADERS_PREPARE: u32 = 2096;
 const ACH_ITEM_BASE: u32 = 2100;
 const CHOICE: u32 = 2700;
 const TEMPLATE: u32 = 3000;
@@ -295,6 +296,7 @@ pub(crate) enum Item {
 pub enum Action {
     None,
     Play,
+    PrepareShaders,
     Pick,
     PickNativeSource,
     PickNativeInstall,
@@ -1941,6 +1943,14 @@ impl AppState {
                     && (!self.native_install()
                         || (self.native_setup.ready_to_play && !self.native_setup.scanning))
             }
+            SHADERS_PREPARE => {
+                self.writable()
+                    && idle
+                    && !self.game_running
+                    && self.native_install()
+                    && self.native_setup.ready_to_play
+                    && !self.native_setup.scanning
+            }
             NEXT => self.page != Page::Setup(1) || self.game.is_some(),
             UPDATE_CHECK => self.update_job.is_none(),
             STEAM if self.page == Page::Setup(3) => true,
@@ -2523,6 +2533,10 @@ impl AppState {
             return Ok(None);
         };
         let l = self.launch.take().unwrap();
+        if l.preparing {
+            self.finish_preparation(code, l.canceled);
+            return Ok(None);
+        }
         self.finish_launch(code, l.started, l.canceled);
         Ok(Some(Action::Restore))
     }
@@ -2533,6 +2547,28 @@ impl AppState {
         self.game_probe = None;
         self.process_running = true;
         self.launch = Some(Launch::new(process, unix_now()));
+    }
+    pub(crate) fn begin_preparation(&mut self, process: Box<dyn GameProcess>) {
+        self.begin_launch(process);
+        if let Some(launch) = &mut self.launch {
+            launch.preparing = true;
+        }
+    }
+    fn finish_preparation(&mut self, code: i32, canceled: bool) {
+        self.process_running = false;
+        self.next_game_probe = Instant::now();
+        self.goto(Page::Shader);
+        let message = match (code, canceled) {
+            (0, _) => "Shaders ready · The next start uses them".into(),
+            (_, true) => "Preparation stopped · It goes on from there the next time".into(),
+            _ => {
+                let why = launch::last_word_of_preparation(&self.root);
+                let why = why.unwrap_or_else(|| format!("code {code}"));
+                self.log(&format!("Shader preparation ended with {code}: {why}"));
+                format!("Shaders not prepared · {why}")
+            }
+        };
+        self.toast(message, None);
     }
     fn finish_launch(&mut self, code: i32, started: i64, canceled: bool) {
         self.game_running = false;
@@ -3801,10 +3837,14 @@ impl AppState {
             CANCEL => {
                 if let Some(l) = &mut self.launch {
                     l.canceled = true;
+                    let stopping = match l.preparing {
+                        true => "Stopping the preparation…",
+                        false => "Stopping the game…",
+                    };
                     if let Err(e) = l.process.kill() {
                         self.log(&format!("Cancel: {e:#}"));
                     }
-                    self.toast("Stopping the game…".into(), None);
+                    self.toast(stopping.into(), None);
                 }
             }
             PRESET..=14 => self.preset((id - PRESET) as usize)?,
@@ -4083,6 +4123,15 @@ impl AppState {
                 return Ok(Action::Open(dir));
             }
             CACHE_CLEAR => self.clear_shader_cache()?,
+            SHADERS_PREPARE => {
+                ensure!(
+                    launch::prepares_shaders(&self.root),
+                    "The installed engine cannot prepare shaders. Update it first"
+                );
+                self.commit_edits(false)?;
+                self.flush()?;
+                return Ok(Action::PrepareShaders);
+            }
             SAVE_BACKUP => {
                 ensure!(self.writable(), "Read only");
                 let tid = self.title_id();

@@ -2268,11 +2268,18 @@ impl AppState {
             "Clear Cache",
             false,
         );
+        self.button(
+            p,
+            SHADERS_PREPARE,
+            Rect::new(x + 768., y + 358., 224., BTN_MD),
+            "Prepare Shaders",
+            true,
+        );
         p.wrap(
             "Choose an empty folder to move your cache. Portable keeps it beside the launcher. Clearing it forces shaders to recompile.",
             x + 48.,
             y + 384.,
-            920.,
+            680.,
             font::LABEL_REG,
             MUTED,
         );
@@ -2450,7 +2457,9 @@ impl AppState {
     fn launching_view(&mut self, p: &mut Painter, x: f32, y: f32) {
         let r = Rect::new(x + 290., y + 210., 700., 340.);
         glassy(p, r);
-        label(p, "Starting the game", r.x + 40., r.y + 64., font::TITLE, WHITE);
+        let preparing = self.launch.as_ref().is_some_and(|l| l.preparing);
+        let title = if preparing { "Preparing the shaders" } else { "Starting the game" };
+        label(p, title, r.x + 40., r.y + 64., font::TITLE, WHITE);
         let (phase, fraction, message) = match &self.launch {
             Some(l) => (
                 self.carry_status()
@@ -2493,7 +2502,11 @@ impl AppState {
         let m = fit(p, &message, r.w - 160., font::LABEL);
         label(p, &m, r.x + 40., r.y + 196., font::LABEL, SUB);
         p.wrap(
-            "The launcher minimizes when the game window opens and comes back when you quit.",
+            if preparing {
+                "This takes from a quarter of an hour to an hour. The game does not start, and you can use the PC meanwhile."
+            } else {
+                "The launcher minimizes when the game window opens and comes back when you quit."
+            },
             r.x + 40.,
             r.y + 240.,
             r.w - 80.,

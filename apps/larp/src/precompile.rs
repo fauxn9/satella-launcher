@@ -35,6 +35,17 @@ const REAP_POLL: Duration = Duration::from_millis(50);
 const WORKER_SENTINEL: &str = ".larp-precompile-worker";
 const WORKER_LOCK: &str = ".worker.lock";
 
+/// The two passes of `larp.exe prepare-shaders`, as their phase in the launcher, and what tells one which of them it is.
+pub(crate) const PASSES: [&str; 2] = ["preparing_shaders", "preparing_objects"];
+pub(crate) const PASS: &str = "LARP_PREPARE_PASS";
+
+/// Tells the launcher how far it is, where one waits for this.
+fn tell(done: usize, total: usize, message: &str) {
+    if let Some(phase) = std::env::var(PASS).ok().and_then(|pass| PASSES.get(pass.parse::<usize>().ok()?)) {
+        larp_gpu::progress::emit(phase, done as u64, total as u64, message);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Tier {
     Full,
@@ -586,6 +597,7 @@ fn parent(args: &Args, effective_settings: Option<&Path>, pipelines: &Path, shad
     let threads = args.threads.map_or(default_threads, |t| t as usize);
 
     let translating = Instant::now();
+    tell(0, 0, "Translating shaders");
     let translation = plan
         .translate(&pending, translate_threads(logical, ram))
         .map_err(anyhow::Error::msg)?;
@@ -798,6 +810,7 @@ fn print_progress(counters: &Counters, total: usize, finished: &AtomicBool, bega
         }
         last = Instant::now();
         let done = counters.done.load(Ordering::Relaxed);
+        tell(done, total, &format!("{done} of {total} shaders"));
         println!(
             "precompile: {done}/{total} compiled, {} made, {} faulty, {:.1}/s",
             counters.made.load(Ordering::Relaxed),

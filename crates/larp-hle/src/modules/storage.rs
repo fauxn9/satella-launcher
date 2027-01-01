@@ -99,7 +99,7 @@ fn used_bytes(dir: &Path) -> u64 {
 }
 
 /// What the host disk under `dir` has free (unlimited if unknown).
-pub(crate) fn disk_free(dir: &Path) -> u64 {
+pub fn disk_free(dir: &Path) -> u64 {
     use std::os::windows::ffi::OsStrExt;
     let wide: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
     let mut free = 0;

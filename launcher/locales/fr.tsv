@@ -371,6 +371,21 @@ Conflict no longer present	Ce conflit n'existe plus
 Game not found	Jeu introuvable
 Choose your game folder first	Choisis d'abord ton dossier du jeu
 Stopping the game…	Arrêt du jeu…
+Prepare Shaders	Préparer les shaders
+Preparing the shaders	Préparation des shaders
+Preparing shaders	Étape 1 sur 2
+Preparing objects	Étape 2 sur 2 : les objets
+Reading the list	Lecture de la liste
+Translating shaders	Traduction des shaders
+{} of {} shaders	{1} shaders sur {2}
+This takes from a quarter of an hour to an hour. The game does not start, and you can use the PC meanwhile.	Ça prend d'un quart d'heure à une heure. Le jeu ne se lance pas, et tu peux te servir du PC pendant ce temps.
+Stopping the preparation…	Arrêt de la préparation…
+Shaders ready · The next start uses them	Shaders prêts · Le prochain démarrage s'en sert
+Preparation stopped · It goes on from there the next time	Préparation arrêtée · Elle reprendra où elle en était
+Shaders not prepared · {}	Shaders non préparés · {1}
+The installed engine cannot prepare shaders. Update it first	Le moteur installé ne sait pas préparer les shaders. Mets-le d'abord à jour
+Play once first: the game itself writes the list of its shaders ({})	Fais d'abord une partie : c'est le jeu qui écrit la liste de ses shaders ({1})
+{} GB must be free on the drive of {}, {} are	Il faut {1} Go libres sur le disque de {2}, il y en a {3}
 Preset already handled	Préréglage déjà traité
 Settings changed since setup	Les réglages ont changé depuis la préparation
 Previous settings restored	Réglages précédents restaurés

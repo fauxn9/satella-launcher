@@ -2,6 +2,15 @@
 //! keeps its own installer and CLI in main.rs.
 #![cfg(windows)]
 
+/// What the start of the title says, without the names of its folders (`larp_core::private`).
+macro_rules! println {
+    ($($text:tt)+) => { ::std::println!("{}", ::larp_core::private::text(&::std::format!($($text)+))) };
+}
+/// The same for what goes wrong.
+macro_rules! eprintln {
+    ($($text:tt)+) => { ::std::eprintln!("{}", ::larp_core::private::text(&::std::format!($($text)+))) };
+}
+
 mod additions;
 mod advisor;
 mod agility;
@@ -47,6 +56,10 @@ mod pieces;
 mod poolfix;
 #[path = "native/poolfull.rs"]
 mod poolfull;
+#[cfg(windows)]
+mod precompile;
+#[cfg(windows)]
+mod prepare;
 mod prompt_switch;
 mod rain;
 #[path = "native/run.rs"]
@@ -54,6 +67,20 @@ mod run;
 #[cfg(test)]
 #[path = "native/flag_child.rs"]
 mod flag_child;
+/// The tool `larp precompile --check-sources` looks through the game's files; what runs the title has no such scanner.
+#[cfg(windows)]
+mod shader {
+    pub(crate) const MAX_FILE: u64 = 0;
+    pub(crate) enum Source {}
+    impl Source {
+        pub(crate) fn bytes(&self) -> Option<Vec<u8>> {
+            match *self {}
+        }
+    }
+    pub(crate) fn sources(_: &[u8]) -> Vec<Source> {
+        Vec::new()
+    }
+}
 #[path = "native/spawn_spot.rs"]
 mod spawn_spot;
 #[path = "native/subrender.rs"]

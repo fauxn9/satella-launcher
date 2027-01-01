@@ -4,6 +4,7 @@
 //! * [`policy`]: the runtime half of rule #1, refusing to write
 //!   game-derived data into the source tree.
 //! * [`logging`]: one tracing setup for all binaries.
+//! * [`private`]: names stay out of the logs.
 
 pub mod config;
 pub mod i18n;
@@ -13,6 +14,7 @@ pub mod pcmem;
 pub mod flight;
 pub mod phase;
 pub mod policy;
+pub mod private;
 pub mod large_pages;
 pub mod ram_hooks;
 pub mod signatures;

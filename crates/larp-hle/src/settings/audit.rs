@@ -128,7 +128,7 @@ pub fn render(audit: &Audit) -> String {
 
 /// Replaces the audit at `path` in one rename, so a reader never sees half a file.
 pub fn write(path: &Path, audit: &Audit) -> std::io::Result<()> {
-    super::lmb_config::write_atomic_bytes(path, render(audit).as_bytes())
+    super::lmb_config::write_atomic_bytes(path, larp_core::private::text(&render(audit)).as_bytes())
 }
 
 static TARGET: Mutex<Option<PathBuf>> = Mutex::new(None);
