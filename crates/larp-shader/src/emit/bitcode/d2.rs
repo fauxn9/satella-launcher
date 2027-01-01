@@ -911,6 +911,9 @@ impl Module {
         let mut lds_out = vec![false; n_blocks];
         let mut unret_read_in = vec![false; n_blocks];
         let mut unret_read_out = vec![false; n_blocks];
+        // Any UAV access at all, a read included.
+        let mut touch_in = vec![false; n_blocks];
+        let mut touch_out = vec![false; n_blocks];
         let mut settled = false;
         for _ in 0..32 {
             let mut df_changed = false;
@@ -918,12 +921,15 @@ impl Module {
                 let new_uav_in = tree.preds[b].iter().any(|&p| uav_out[p]);
                 let new_lds_in = tree.preds[b].iter().any(|&p| lds_out[p]);
                 let new_unret_in = tree.preds[b].iter().any(|&p| unret_read_out[p]);
+                let new_touch_in = tree.preds[b].iter().any(|&p| touch_out[p]);
+                let mut cur_touch = new_touch_in;
                 let mut cur_uav = new_uav_in;
                 let mut cur_lds = new_lds_in;
                 let mut cur_unret = new_unret_in;
                 for &i in &self.blocks[b].body {
                     let eff = self.inst_mem_effect(i, &effects);
                     cur_uav |= eff.uav_write || eff.uav_atomic || eff.rov;
+                    cur_touch |= eff.uav_read || eff.uav_write || eff.uav_atomic || eff.rov;
                     cur_lds |= eff.lds_write;
                     if eff.uav_read && !retired_by_block_condbr(b, i) {
                         cur_unret = true;
@@ -935,7 +941,11 @@ impl Module {
                     || cur_lds != lds_out[b]
                     || new_unret_in != unret_read_in[b]
                     || cur_unret != unret_read_out[b]
+                    || new_touch_in != touch_in[b]
+                    || cur_touch != touch_out[b]
                 {
+                    touch_in[b] = new_touch_in;
+                    touch_out[b] = cur_touch;
                     uav_in[b] = new_uav_in;
                     uav_out[b] = cur_uav;
                     lds_in[b] = new_lds_in;
@@ -954,6 +964,7 @@ impl Module {
             uav_in.fill(true);
             lds_in.fill(true);
             unret_read_in.fill(true);
+            touch_in.fill(true);
         }
 
         // Backward-union reachability over the CFG: whether any UAV read
@@ -963,6 +974,9 @@ impl Module {
         let mut uav_rd_after_out = vec![false; n_blocks];
         let mut uav_wr_after_in = vec![false; n_blocks];
         let mut uav_wr_after_out = vec![false; n_blocks];
+        // Reads that are not part of an atomic.
+        let mut uav_ld_after_in = vec![false; n_blocks];
+        let mut uav_ld_after_out = vec![false; n_blocks];
         let mut bwd_settled = false;
         for _ in 0..32 {
             let mut df_changed = false;
@@ -970,10 +984,13 @@ impl Module {
                 let succs = successors(self.blocks[b].term);
                 let new_rd_out = succs.into_iter().any(|&s| uav_rd_after_in[s]);
                 let new_wr_out = succs.into_iter().any(|&s| uav_wr_after_in[s]);
+                let new_ld_out = succs.into_iter().any(|&s| uav_ld_after_in[s]);
                 let mut cur_rd = new_rd_out;
                 let mut cur_wr = new_wr_out;
+                let mut cur_ld = new_ld_out;
                 for &i in self.blocks[b].body.iter().rev() {
                     let eff = self.inst_mem_effect(i, &effects);
+                    cur_ld |= eff.uav_read && !eff.uav_atomic || eff.rov;
                     cur_rd |= eff.uav_read || eff.uav_atomic || eff.rov;
                     cur_wr |= eff.uav_write || eff.uav_atomic || eff.rov;
                 }
@@ -981,7 +998,11 @@ impl Module {
                     || cur_rd != uav_rd_after_in[b]
                     || new_wr_out != uav_wr_after_out[b]
                     || cur_wr != uav_wr_after_in[b]
+                    || new_ld_out != uav_ld_after_out[b]
+                    || cur_ld != uav_ld_after_in[b]
                 {
+                    uav_ld_after_out[b] = new_ld_out;
+                    uav_ld_after_in[b] = cur_ld;
                     uav_rd_after_out[b] = new_rd_out;
                     uav_rd_after_in[b] = cur_rd;
                     uav_wr_after_out[b] = new_wr_out;
@@ -997,6 +1018,7 @@ impl Module {
         if !bwd_settled {
             uav_rd_after_out.fill(true);
             uav_wr_after_out.fill(true);
+            uav_ld_after_out.fill(true);
         }
 
         // Step 1: Classify individual barriers by resource-class necessity and
@@ -1006,17 +1028,22 @@ impl Module {
             // Precompute per-instruction suffix flags (strictly after `pos`).
             let mut rd_after = vec![false; body.len()];
             let mut wr_after = vec![false; body.len()];
+            let mut ld_after = vec![false; body.len()];
             let mut suf_rd = uav_rd_after_out[b];
             let mut suf_wr = uav_wr_after_out[b];
+            let mut suf_ld = uav_ld_after_out[b];
             for pos in (0..body.len()).rev() {
                 rd_after[pos] = suf_rd;
                 wr_after[pos] = suf_wr;
+                ld_after[pos] = suf_ld;
                 let eff = self.inst_mem_effect(body[pos], &effects);
+                suf_ld |= eff.uav_read && !eff.uav_atomic || eff.rov;
                 suf_rd |= eff.uav_read || eff.uav_atomic || eff.rov;
                 suf_wr |= eff.uav_write || eff.uav_atomic || eff.rov;
             }
             let mut cur_uav = uav_in[b];
             let mut cur_lds = lds_in[b];
+            let mut cur_touch = touch_in[b];
             // Inside the same block `b`, any UAV read before a barrier is not
             // yet retired by `b`'s terminator, so track it conservatively here.
             let mut cur_unret = unret_read_in[b];
@@ -1024,6 +1051,7 @@ impl Module {
                 let Some(mut mode) = self.barrier_mode(i) else {
                     let eff = self.inst_mem_effect(i, &effects);
                     cur_uav |= eff.uav_write || eff.uav_atomic || eff.rov;
+                    cur_touch |= eff.uav_read || eff.uav_write || eff.uav_atomic || eff.rov;
                     cur_lds |= eff.lds_write;
                     cur_unret |= eff.uav_read;
                     continue;
@@ -1034,10 +1062,18 @@ impl Module {
                 if !summary.has_lds_write || !cur_lds {
                     mode &= !BARRIER_TGSM;
                 }
+                // Nothing has touched a UAV yet, so the fence has nothing to hold
+                // back. A plain read after it still keeps it (what other groups
+                // wrote); an atomic works on the memory all groups share, fence
+                // or not. The culling of mesh pieces appends with one after
+                // thirteen barriers, each two to three times dearer with the
+                // fence on a Turing card.
+                let untouched = !cur_touch && !ld_after[pos];
                 if !summary.has_rovs
-                    && (!summary.has_uav_write || !cur_uav)
-                    && !rd_after[pos]
-                    && !(cur_unret && wr_after[pos])
+                    && (untouched
+                        || (!summary.has_uav_write || !cur_uav)
+                            && !rd_after[pos]
+                            && !(cur_unret && wr_after[pos]))
                 {
                     mode &= !(BARRIER_UAV_GLOBAL | BARRIER_UAV_GROUP);
                 }
@@ -5541,6 +5577,85 @@ mod tests {
             let V::Inst(bi) = bar else { unreachable!() };
             assert_eq!(m.barrier_mode(bi), Some(BARRIER_SYNC | BARRIER_UAV_GLOBAL | BARRIER_TGSM));
             m.write();
+        }
+    }
+
+    /// What lies before a barrier and after it, in the order of the program: `a` a UAV atomic, `r` a plain UAV
+    /// read, `w` a UAV store, `|` the barrier. Gives the barrier's mode after the pass.
+    fn barrier_mode_between(order: &str) -> Option<u32> {
+        let (mut m, entry) = base_module();
+        let i32t = m.int(32);
+        let i8t = m.int(8);
+        let i8p = m.ptr(i8t);
+        let voidt = m.void();
+        let handle_ty = m.named_struct("dx.types.Handle", vec![i8p]);
+        let props_ty = m.named_struct("dx.types.ResourceProperties", vec![i32t, i32t]);
+        let bar_ty = m.func_ty(voidt, vec![i32t, i32t]);
+        m.ptr(bar_ty);
+        let bar_fn = m.function("dx.op.barrier", bar_ty, Some(Attr::NoDuplicate), false);
+        let ann_ty = m.func_ty(handle_ty, vec![i32t, handle_ty, props_ty]);
+        m.ptr(ann_ty);
+        let ann_fn = m.function("dx.op.annotateHandle", ann_ty, Some(Attr::ReadNone), false);
+        let atm_ty = m.func_ty(i32t, vec![i32t, handle_ty, i32t, i32t, i32t, i32t, i32t]);
+        m.ptr(atm_ty);
+        let atm_fn = m.function("dx.op.atomicBinOp.i32", atm_ty, None, false);
+        let ld_ty = m.func_ty(i32t, vec![i32t, handle_ty, i32t, i32t]);
+        m.ptr(ld_ty);
+        let ld_fn = m.function("dx.op.bufferLoad.i32", ld_ty, Some(Attr::ReadOnly), false);
+        let st_ty = m.func_ty(voidt, vec![i32t, handle_ty, i32t, i32t, i32t, i32t, i32t, i32t, i8t]);
+        m.ptr(st_ty);
+        let st_fn = m.function("dx.op.bufferStore.i32", st_ty, None, false);
+
+        let arr = m.array(64, i32t);
+        let lds = m.global("lds", arr, 3);
+        let (zero, one, k11, k68, k69, k78, k80, k216) = (
+            m.i32(0), m.i32(1), m.i32(11), m.i32(68), m.i32(69), m.i32(78), m.i32(80), m.i32(216),
+        );
+        let (k_uav_kind, undef_h, undef_i, all) = (m.i32(0x100b), m.undef(handle_ty), m.undef(i32t), m.i8(15));
+        let p_lds = m.element(entry, lds, zero);
+        let props = m.aggregate(props_ty, &[k_uav_kind, zero]);
+        let h = m.call(entry, ann_fn, vec![k216, undef_h, props]);
+        m.store(entry, p_lds, one);
+        let mut bar = None;
+        for c in order.chars() {
+            match c {
+                'a' => { m.call(entry, atm_fn, vec![k78, h, zero, zero, undef_i, undef_i, one]); }
+                'r' => { let v = m.call(entry, ld_fn, vec![k68, h, zero, undef_i]); m.store(entry, p_lds, v); }
+                'w' => { m.call(entry, st_fn, vec![k69, h, zero, undef_i, one, one, one, one, all]); }
+                _ => {
+                    let V::Inst(i) = m.call(entry, bar_fn, vec![k80, k11]) else { unreachable!() };
+                    bar = Some(i);
+                    let v = m.load(entry, p_lds);
+                    m.store(entry, p_lds, v);
+                }
+            }
+        }
+        m.terminate(entry, Term::Ret);
+        let ctx = compute_ctx([256, 1, 1], Some(32), 32);
+        m.pass_barrier(&ctx);
+        let mode = m.barrier_mode(bar.unwrap());
+        m.write();
+        mode
+    }
+
+    #[test]
+    fn a_barrier_before_the_first_uav_access_needs_no_uav_fence_for_an_atomic() {
+        let light = Some(BARRIER_SYNC | BARRIER_TGSM);
+        let heavy = Some(BARRIER_SYNC | BARRIER_UAV_GLOBAL | BARRIER_TGSM);
+        for (order, wanted) in [
+            ("|a", light),
+            ("|aw", light),
+            ("|w", light),
+            // A plain read after it, or any access before it: as it was.
+            ("|r", heavy),
+            ("|ar", heavy),
+            ("a|a", heavy),
+            ("w|a", heavy),
+            ("r|a", heavy),
+            ("r|w", heavy),
+            ("w|r", heavy),
+        ] {
+            assert_eq!(barrier_mode_between(order), wanted, "{order}");
         }
     }
 
