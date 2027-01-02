@@ -255,7 +255,8 @@ impl Table {
                     }
                 }
             }
-            return Some(shown);
+            // `{1} Go`: the number between the words is still the program's.
+            return Some(units(self.language, &shown).unwrap_or(shown));
         }
         for mark in ['\n', '·'] {
             if s.contains(mark) {
@@ -275,7 +276,8 @@ impl Table {
 
 /// Sizes and percentages the way the language writes them: `1.5 GB` is `1,5 Go` in French.
 fn units(language: Language, s: &str) -> Option<String> {
-    const FRENCH: [(&str, &str); 10] = [
+    // The last seven: a text already in French still has the number the program wrote.
+    const FRENCH: [(&str, &str); 17] = [
         ("GiB", "Gio"),
         ("MiB", "Mio"),
         ("KiB", "Kio"),
@@ -286,6 +288,13 @@ fn units(language: Language, s: &str) -> Option<String> {
         ("bytes", "octets"),
         ("B", "o"),
         ("%", "%"),
+        ("Gio", "Gio"),
+        ("Mio", "Mio"),
+        ("Kio", "Kio"),
+        ("To", "To"),
+        ("Go", "Go"),
+        ("Mo", "Mo"),
+        ("Ko", "Ko"),
     ];
     const PORTUGUESE: [(&str, &str); 10] = [
         ("GiB", "GiB"),
@@ -434,7 +443,8 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "# comment\nOff\tDésactivé\nQuality\tQualité\nMods\tMods\nGPU\tCarte graphique\n\
-        Moved {} to {}\t{2} contient {1}\n{} free\t{1} libres\nHello\\nthere\tSalut\\ntoi\nMod on {}\tMod sur {1}\n";
+        Moved {} to {}\t{2} contient {1}\n{} free\t{1} libres\nHello\\nthere\tSalut\\ntoi\nMod on {}\tMod sur {1}\n\
+        Limit {} GB\tLimite : {1} Go\n";
 
     fn shown(s: &str) -> String {
         shown_in(Language::French, s)
@@ -459,6 +469,8 @@ mod tests {
         assert_eq!(shown("Moved Off to D:\\Games"), "D:\\Games contient Désactivé");
         assert_eq!(shown("12.5 GB free"), "12,5\u{a0}Go libres");
         assert_eq!(shown("Mod on Off"), "Mod sur Désactivé");
+        assert_eq!(shown("Limit 31.9 GB"), "Limite : 31,9\u{a0}Go");
+        assert_eq!(shown("Mod on v0.9.1"), "Mod sur v0.9.1");
     }
 
     #[test]

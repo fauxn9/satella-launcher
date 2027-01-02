@@ -60,6 +60,8 @@ Après ta première partie, Outils > Cache de shaders > Préparer les shaders
 fabrique d'avance ce que le jeu ferait en jouant. Compte une bonne heure sur un
 petit PC. Tu peux l'arrêter, il reprendra où il en était. À refaire après un
 nouveau pilote, ou si tu déplaces le dossier.
+Quand une mise à jour change les shaders, le launcher le dit et ouvre un cache
+neuf. L'ancien ne sert plus : efface-le sur la même page, il prend de la place.
 
 
 STEAM
@@ -142,6 +144,8 @@ After your first session, Tools > Shader cache > Prepare Shaders makes ahead
 of time what the game would make while you play. Expect a good hour on a small
 PC. You can stop it, and it will resume where it was. Do it again after a new
 driver, or if you move the folder.
+When an update changes the shaders, the launcher says so and starts a new cache.
+The old one is of no more use: delete it on the same page to free its space.
 
 
 STEAM

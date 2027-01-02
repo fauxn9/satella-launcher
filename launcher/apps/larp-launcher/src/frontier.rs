@@ -1424,7 +1424,22 @@ fn rotate_cache_slot(
 }
 
 const PIPELINE_CATALOG_DIR: &str = "pipelines";
-const PIPELINE_CATALOG: [&str; 2] = ["created-pipelines.bin", "created-shaders.bin"];
+/// What a fresh slot takes from the old one: the lists the engine makes its pipelines from, none of them tied to a
+/// version of the shaders. Left behind, the first game would meet again, one by one, what the lists already name.
+const PIPELINE_CATALOG: [&str; 6] = [
+    "created-pipelines.bin",
+    "created-shaders.bin",
+    "dispatched-compute.txt",
+    "drawn-pipelines.txt",
+    "quad-pipelines.txt",
+    "root-signatures.bin",
+];
+/// The programs an AMD card was lost on, which the engine has worked around since.
+const LEARNED: [&str; 1] = ["no-live-quads-learned.txt"];
+const CARRIED: [(&str, &[&str]); 2] = [
+    (PIPELINE_CATALOG_DIR, &PIPELINE_CATALOG),
+    ("shaders", &LEARNED),
+];
 const CARRY_SUFFIX: &str = ".carrying";
 const SLOT_WAIT: Duration = Duration::from_secs(120);
 const COPY_LIMIT: Duration = Duration::from_secs(60);
@@ -1517,11 +1532,10 @@ impl CatalogCarry {
     }
 
     fn missing(&self) -> Vec<(&'static str, PathBuf, PathBuf)> {
-        let from = self.from.join(PIPELINE_CATALOG_DIR);
-        let into = self.into.join(PIPELINE_CATALOG_DIR);
-        PIPELINE_CATALOG
+        CARRIED
             .into_iter()
-            .map(|name| (name, from.join(name), into.join(name)))
+            .flat_map(|(dir, names)| names.iter().map(move |name| (*name, Path::new(dir).join(name))))
+            .map(|(name, file)| (name, self.from.join(&file), self.into.join(&file)))
             .filter(|(_, source, target)| {
                 fs::symlink_metadata(source).is_ok_and(|found| found.is_file())
                     && fs::symlink_metadata(target).is_err()
@@ -1545,17 +1559,20 @@ impl CatalogCarry {
         if self.missing().is_empty() {
             return Ok(());
         }
-        let from = self.from.join(PIPELINE_CATALOG_DIR);
-        let into = self.into.join(PIPELINE_CATALOG_DIR);
         ensure_safe_managed_cache(&self.from)?;
         ensure_safe_managed_cache(&self.into)?;
-        no_link(&from)?;
-        no_link(&into)?;
-        for name in PIPELINE_CATALOG {
-            no_link(&from.join(name))?;
+        for (dir, names) in CARRIED {
+            let from = self.from.join(dir);
+            no_link(&from)?;
+            no_link(&self.into.join(dir))?;
+            for name in names {
+                no_link(&from.join(name))?;
+            }
         }
         state.live()?;
-        remove_stale_partials(&into);
+        for (dir, _) in CARRIED {
+            remove_stale_partials(&self.into.join(dir));
+        }
         let missing = self.missing();
         for (_, source, _) in &missing {
             state
@@ -1563,8 +1580,9 @@ impl CatalogCarry {
                 .fetch_add(fs::metadata(source)?.len(), Ordering::Relaxed);
         }
         for (name, source, target) in missing {
-            fs::create_dir_all(&into)?;
-            let partial = next_partial(&into, name);
+            let into = target.parent().context("shader cache folder")?;
+            fs::create_dir_all(into)?;
+            let partial = next_partial(into, name);
             stage_catalog_file(&source, &partial, state)
                 .and_then(|()| state.publish(&partial, &target))
                 .with_context(|| format!("copying {name}"))?;
@@ -1792,7 +1810,7 @@ fn is_partial(file_name: &str) -> bool {
         text.strip_prefix(label)
             .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
     };
-    PIPELINE_CATALOG.iter().any(|name| {
+    CARRIED.iter().flat_map(|(_, names)| *names).any(|name| {
         file_name
             .strip_prefix(name)
             .and_then(|rest| rest.strip_suffix(CARRY_SUFFIX))
@@ -3181,8 +3199,11 @@ mod tests {
             ("shaders/0a1b.dxil", b"translated shader"),
             ("pipelines/created-pipelines.bin", b"VICPSOS1 pipeline list"),
             ("pipelines/created-shaders.bin", b"shader container list"),
-            ("pipelines/quad-pipelines.txt", b"quad keys"),
+            ("pipelines/dispatched-compute.txt", b"dispatched keys"),
             ("pipelines/drawn-pipelines.txt", b"drawn keys"),
+            ("pipelines/quad-pipelines.txt", b"quad keys"),
+            ("pipelines/root-signatures.bin", b"VICROOT1 root signatures"),
+            ("shaders/no-live-quads-learned.txt", b"learned programs"),
             ("pipelines/pipelines.pack", b"driver pipeline blobs"),
             ("dxcache/nv.bin", b"driver cache"),
         ] {
@@ -3191,6 +3212,25 @@ mod tests {
             fs::write(path, bytes)?;
         }
         Ok(())
+    }
+
+    /// What a slot made from that one holds, where `kept` was already there.
+    fn carried_from_that_slot(kept: &[(&str, &str)]) -> Vec<(String, Vec<u8>)> {
+        [
+            ("pipelines/created-pipelines.bin", "VICPSOS1 pipeline list"),
+            ("pipelines/created-shaders.bin", "shader container list"),
+            ("pipelines/dispatched-compute.txt", "dispatched keys"),
+            ("pipelines/drawn-pipelines.txt", "drawn keys"),
+            ("pipelines/quad-pipelines.txt", "quad keys"),
+            ("pipelines/root-signatures.bin", "VICROOT1 root signatures"),
+            ("shaders/no-live-quads-learned.txt", "learned programs"),
+        ]
+        .into_iter()
+        .map(|(name, bytes)| {
+            let there = kept.iter().find(|(file, _)| *file == name);
+            (name.into(), there.map_or(bytes, |(_, held)| *held).into())
+        })
+        .collect()
     }
 
     fn plan_rotation_from_v070_to_v080(
@@ -3246,9 +3286,11 @@ mod tests {
     }
 
     fn catalog_of(dir: &Path, fill: u8, len: usize) -> Result<()> {
-        fs::create_dir_all(dir.join(PIPELINE_CATALOG_DIR))?;
-        for name in PIPELINE_CATALOG {
-            fs::write(dir.join(PIPELINE_CATALOG_DIR).join(name), vec![fill; len])?;
+        for (folder, names) in CARRIED {
+            fs::create_dir_all(dir.join(folder))?;
+            for name in names {
+                fs::write(dir.join(folder).join(name), vec![fill; len])?;
+            }
         }
         Ok(())
     }
@@ -3304,16 +3346,10 @@ mod tests {
         finished(job)?.carried?;
         assert_eq!(
             files_under(&fresh)?,
-            [
-                (
-                    "pipelines/created-pipelines.bin".to_owned(),
-                    b"VICPSOS1 pipeline list".to_vec()
-                ),
-                (
-                    "pipelines/created-shaders.bin".to_owned(),
-                    b"written by a launch that got halfway".to_vec()
-                ),
-            ]
+            carried_from_that_slot(&[(
+                "pipelines/created-shaders.bin",
+                "written by a launch that got halfway"
+            )])
         );
         let copied = files_under(&fresh)?;
         let playing = held(&fresh)?;
@@ -3380,7 +3416,7 @@ mod tests {
     }
 
     #[test]
-    fn only_numbered_partials_of_the_two_catalogs_are_recognized() -> Result<()> {
+    fn only_numbered_partials_of_what_is_carried_are_recognized() -> Result<()> {
         assert_eq!(
             partial_name("created-pipelines.bin", 4100, 7),
             "created-pipelines.bin.pid-4100.seq-7.carrying"
@@ -3388,6 +3424,8 @@ mod tests {
         for partial in [
             partial_name("created-pipelines.bin", 4100, 0),
             partial_name("created-shaders.bin", 1, u64::MAX),
+            partial_name("quad-pipelines.txt", 4100, 7),
+            partial_name("no-live-quads-learned.txt", 4100, 7),
         ] {
             assert!(is_partial(&partial), "{partial}");
         }
@@ -3403,7 +3441,7 @@ mod tests {
             "created-shaders.bin.pid-41 00.seq-7.carrying",
             "created-shaders.bin.pid-4100.seq-7.carrying.bak",
             "created-shaders.bin.backup.pid-4100.seq-7.carrying",
-            "quad-pipelines.txt.pid-4100.seq-7.carrying",
+            "pipelines.pack.pid-4100.seq-7.carrying",
         ] {
             assert!(!is_partial(kept), "{kept}");
         }
@@ -3488,7 +3526,12 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 "pipelines/created-pipelines.bin",
-                "pipelines/created-shaders.bin"
+                "pipelines/created-shaders.bin",
+                "pipelines/dispatched-compute.txt",
+                "pipelines/drawn-pipelines.txt",
+                "pipelines/quad-pipelines.txt",
+                "pipelines/root-signatures.bin",
+                "shaders/no-live-quads-learned.txt"
             ]
         );
         let launcher = carried[0].1[0];
@@ -3538,8 +3581,8 @@ mod tests {
         finished(job)?.carried?;
         assert_eq!(
             launch.recv_timeout(Duration::from_secs(30))??,
-            2,
-            "the launch started before both catalogs were published"
+            7,
+            "the launch started before every list was published"
         );
         let running = launcher.join().expect("launch thread")?;
 
@@ -3548,7 +3591,7 @@ mod tests {
             carry_now(carry.clone()).unwrap_err().to_string(),
             "another launcher is using this shader cache"
         );
-        assert_eq!(files_under(&fresh)?.len(), 1);
+        assert_eq!(files_under(&fresh)?.len(), 6);
         assert_eq!(
             launch_into(&fresh, None)
                 .claim_within(Duration::from_millis(100))
@@ -3559,7 +3602,7 @@ mod tests {
 
         drop(running);
         carry_now(carry)?;
-        assert_eq!(files_under(&fresh)?.len(), 2);
+        assert_eq!(files_under(&fresh)?.len(), 7);
         Ok(())
     }
 
@@ -3601,6 +3644,11 @@ mod tests {
                 ("pipelines/created-pipelines.bin".to_owned(), 4096),
                 ("pipelines/created-shaders.bin".to_owned(), 4096),
                 ("pipelines/created-shaders.bin.carrying".to_owned(), 30),
+                ("pipelines/dispatched-compute.txt".to_owned(), 4096),
+                ("pipelines/drawn-pipelines.txt".to_owned(), 4096),
+                ("pipelines/quad-pipelines.txt".to_owned(), 4096),
+                ("pipelines/root-signatures.bin".to_owned(), 4096),
+                ("shaders/no-live-quads-learned.txt".to_owned(), 4096),
             ]
         );
         Ok(())
@@ -3677,7 +3725,7 @@ mod tests {
         drop(claim._slot);
         assert!(launch_into(&fresh, None).claim()?._slot.is_some());
         carry_now(carry)?;
-        assert_eq!(files_under(&fresh)?.len(), 2);
+        assert_eq!(files_under(&fresh)?.len(), 7);
         Ok(())
     }
 
@@ -3782,7 +3830,7 @@ mod tests {
             .context("managed slot")?
             .claim()?;
         claim.carried?;
-        assert_eq!(files_under(&fresh)?.len(), 2);
+        assert_eq!(files_under(&fresh)?.len(), 7);
         drop(claim._slot);
 
         let caller = std::thread::current().id();
@@ -3925,16 +3973,7 @@ mod tests {
             claim.carried?;
             assert_eq!(
                 files_under(&fresh)?,
-                [
-                    (
-                        "pipelines/created-pipelines.bin".to_owned(),
-                        b"VICPSOS1 pipeline list".to_vec()
-                    ),
-                    (
-                        "pipelines/created-shaders.bin".to_owned(),
-                        b"shader container list".to_vec()
-                    ),
-                ],
+                carried_from_that_slot(&[]),
                 "{prior}"
             );
             assert_eq!(files_under(&old)?, old_files, "{prior}");
@@ -3958,7 +3997,7 @@ mod tests {
     }
 
     #[test]
-    fn rotation_carries_only_the_pipeline_catalog_into_the_fresh_slot() -> Result<()> {
+    fn rotation_carries_the_lists_and_no_shader_into_the_fresh_slot() -> Result<()> {
         for prior in [
             "larp-more-better/cache-v07",
             "larp-more-better/cache-v06",
@@ -3981,16 +4020,7 @@ mod tests {
             assert_eq!(cfg.meta.shader_hash, "aa", "{prior}");
             assert_eq!(
                 files_under(&fresh)?,
-                [
-                    (
-                        "pipelines/created-pipelines.bin".to_owned(),
-                        b"VICPSOS1 pipeline list".to_vec()
-                    ),
-                    (
-                        "pipelines/created-shaders.bin".to_owned(),
-                        b"shader container list".to_vec()
-                    ),
-                ],
+                carried_from_that_slot(&[]),
                 "{prior}"
             );
             assert_eq!(files_under(&old)?, old_files, "{prior}");
@@ -4021,16 +4051,7 @@ mod tests {
         assert!(rotate_from_v070_to_v080(root, &local, &mut cfg).changed);
         assert_eq!(
             files_under(&fresh)?,
-            [
-                (
-                    "pipelines/created-pipelines.bin".to_owned(),
-                    b"written by v0.8.0".to_vec()
-                ),
-                (
-                    "pipelines/created-shaders.bin".to_owned(),
-                    b"shader container list".to_vec()
-                ),
-            ]
+            carried_from_that_slot(&[("pipelines/created-pipelines.bin", "written by v0.8.0")])
         );
         Ok(())
     }

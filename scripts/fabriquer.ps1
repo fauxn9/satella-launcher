@@ -7,6 +7,10 @@
 # outils sont repris aussi : la mise à jour ne reconvertit alors rien chez les
 # gens. Le numéro de version est celui de launcher/apps/larp-launcher/Cargo.toml ;
 # launcher/Cargo.lock et la première ligne de README.txt doivent porter le même.
+#
+# Le cache de shaders porte l'empreinte du traducteur. Quand elle change, les shaders
+# déjà faits chez les gens ne servent plus : leur launcher le leur dit, ouvre un cache
+# neuf avec les mêmes listes, et propose d'effacer l'ancien dans Outils.
 param(
     [Parameter(Mandatory)][string]$Avant,
     [Parameter(Mandatory)][string]$Sortie,
@@ -52,9 +56,17 @@ function Invoke-Cargo([string]$ou, [string]$option, [string[]]$quoi) {
     Push-Location (Join-Path $source $ou)
     $env:CARGO_ENCODED_RUSTFLAGS = (@('-C', $option) + $anonyme) -join [char]0x1f
     try {
-        & cargo build --locked @quoi
+        & cargo build --locked --message-format=json-render-diagnostics @quoi | ForEach-Object {
+            if ($_ -match '"build-script-executed"' -and $_ -match 'larp-shader-abi[#@]') { $script:traducteur = ($_ | ConvertFrom-Json).out_dir }
+        }
         if ($LASTEXITCODE -ne 0) { throw "La compilation a échoué : $ou $quoi" }
     } finally { Remove-Item Env:CARGO_ENCODED_RUSTFLAGS; Pop-Location }
+}
+function Get-NomDuCache([string]$dossier) {
+    $lignes = @(Get-Content -LiteralPath (Join-Path $dossier 'translator_digest.rs') -Encoding UTF8 | Where-Object { $_ -match '^pub const (DATA|TRANSLATOR|PC_ABI)_DIGEST:' })
+    if ($lignes.Count -ne 3) { throw 'Empreinte du traducteur de shaders illisible.' }
+    $sha = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($lignes -join "`n"))
+    'satella-' + ([BitConverter]::ToString($sha, 0, 4) -replace '-').ToLowerInvariant()
 }
 $cible = 'x86_64-pc-windows-msvc'
 $nous = [ordered]@{
@@ -94,6 +106,9 @@ foreach ($f in $nous.Keys) {
     $manifeste.files.$f = [pscustomobject]@{ sha256 = Get-Empreinte $but; size = (Get-Item -LiteralPath $but).Length }
 }
 $manifeste.components.launcher.commit = $commit
-if (-not $LanceurSeul) { foreach ($c in 'runtime', 'shader_baker') { $manifeste.components.$c.commit = $commit } }
+if (-not $LanceurSeul) {
+    foreach ($c in 'runtime', 'shader_baker') { $manifeste.components.$c.commit = $commit }
+    $manifeste.shader_cache_epoch = $manifeste.cache_version = Get-NomDuCache $script:traducteur
+}
 [IO.File]::WriteAllText((Join-Path $Sortie 'release-manifest.json'), (($manifeste | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n", $sansBom)
 Write-Host "Version $version prête dans $Sortie. Ensuite : scripts\publier.ps1."

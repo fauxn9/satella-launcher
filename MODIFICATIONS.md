@@ -4,7 +4,7 @@ Satella Launcher est une **version modifiée de LarpMoreBetter 0.9.1**. Ce n'est
 
 Les temps donnés ici viennent d'une RTX 2060 6 Go. « Hors du jeu » veut dire mesuré avec un petit programme d'essai, pas pendant une partie.
 
-## 1.1.0 (1er janvier 2027)
+## 1.1.0 (2 janvier 2027)
 
 Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui changeaient ce que le jeu dessine ou calcule. Elle corrige aussi des défauts d'image, protège de plantages connus et allège le travail de la carte graphique. Tout est vérifié hors du jeu sur une RTX 2060. Rien n'a été essayé sur une carte AMD ou Intel.
 
@@ -85,6 +85,7 @@ Cette version enlève les raccourcis hérités de LarpMoreBetter 0.9.1 qui chang
 - **Cinq langues** : français, anglais, portugais du Brésil, arabe et chinois simplifié. Au premier lancement, il prend celle de Windows, ou l'anglais si Windows est dans une autre langue. On en change avec le bouton au globe, sur l'accueil et pendant la préparation du jeu. Le choix est gardé dans `%LOCALAPPDATA%\LarpLauncher\language.txt`, et reste après une mise à jour. En arabe, toute la fenêtre se lit de droite à gauche. Les lettres arabes et chinoises viennent des polices de Windows. Les menus du jeu (F10) ne changent pas.
 - **Discord** : un bouton sur l'accueil et pendant la préparation ouvre notre serveur dans le navigateur.
 - **Préparer les shaders**, dans Outils > Cache de shaders : le launcher les fabrique avant de jouer, sans lancer le jeu. À refaire après un nouveau pilote ou si le dossier change de place. On peut l'arrêter et reprendre plus tard. Il faut avoir joué une fois : c'est le jeu qui écrit la liste.
+- **Cache de shaders** : il porte maintenant l'empreinte du traducteur. Quand une version change les shaders, le launcher le dit, ouvre un cache neuf et propose d'effacer l'ancien dans Outils > Cache de shaders. Avant, il annonçait qu'il n'y avait rien à recompiler, et les vieux shaders restaient pour toujours sur le disque. Le cache neuf reprend les listes que le jeu a déjà écrites (LarpMoreBetter n'en reprend que deux).
 - Choisir LOW SPEC avec F10, en jeu, change aussi tout de suite la foule et le trafic.
 - Les journaux et les rapports de plantage ne contiennent plus le nom du compte Windows, le nom du PC ni le chemin des dossiers.
 
